@@ -10,14 +10,15 @@ Updated 2026-12-26. Numbers are in `measurements.md`.
 | Search: matching, typing mistakes, history, pins, aliases | Built |
 | Actions of a row | Built |
 | `config.lua`, extensions, the `kill` extension, sums | Built |
-| Shortcut, panel, glass | Next. AUI has what they need |
+| Shortcut, panel with static or no glass, tray icon, Open at Login | Built |
 
 | Folder | Holds |
 | --- | --- |
 | `src/core` | What is found and in which order, and the files. Nothing of Windows |
 | `src/platform` | What Windows is asked and told |
 | `src/lua` | The configuration and the extensions |
-| `src/app` | `Session`: the rows, actions and settings as the panel needs them. The panel only draws it |
+| `src/app` | `Session`: the rows, actions and settings without the window. `PanelModel`: opening, keys, selection. `Panel`: the views |
+| `tools/test-panel.ps1` | Pictures of the panel after given keys, and the time it takes to open |
 | `extensions` | Come with the launcher; `launcher.d.lua` describes what they can call |
 
 ## Rows and actions
@@ -44,7 +45,7 @@ One program, not elevated, that starts with Windows and stays running.
 
 | Part | Does |
 | --- | --- |
-| Shortcut | `RegisterHotKey`, Alt+Space as in Flow Launcher. Windows lets the program that gets the key take the focus. |
+| Shortcut | `RegisterHotKey`, Alt+Space as in Flow Launcher, on a thread that sleeps: AUI's main thread takes no window messages. Windows lets the program that gets the key take the focus. |
 | Panel | An AUI window without a frame: search field, results, glass. Made at the start, then only shown and hidden. |
 | Index | Start menu, Windows apps and settings pages, with their icons. Kept in memory and in a file for the next start. |
 | Search | Matching and ranking, on the main thread: a few hundred items. |
@@ -59,14 +60,14 @@ It stays running because a new graphics device takes about 100 ms, too slow to m
 3. The first picture appears with its glass. Typing works from here; the opening animation runs on top of it.
 4. Only then the index is read again, in the background. That finds new programs without watching any folder.
 
-Measure from the key to the first picture on the screen, and set the limit from the first prototype.
+Measured from asking for the panel to its first picture: about 10 ms. The start of it is `PanelModel::show`.
 
 ## Glass
 
 | Setting | How | State |
 | --- | --- | --- |
-| Static | The screen copied once on opening. Glass still bends and moves over it; a video behind it stands still. | First |
-| None | A plain background. For the least work. | Easy, after static |
+| Static | The screen copied once on opening. Glass still bends and moves over it; a video behind it stands still. | Built |
+| None | A plain background. For the least work. | Built |
 | Live | Copied up to 60 times a second while open. | Later |
 
 Live has one problem: a copy of the screen contains the launcher too, so its glass would show itself. Windows can leave a
@@ -90,53 +91,12 @@ Used daily and therefore needed to replace Flow: programs, aliases, ending a pro
 
 ## Next
 
-1. The panel: adopt the `launcher` entry in AUI's `docs/aui-changes.md`, over `Session`: shortcut, static glass, rows with
-   icons, the actions on the right arrow.
-2. Measure opening, memory and wakeups while closed, against Flow Launcher.
-3. Then: going to a program that already runs, a settings window, more extensions (web requests need an API first).
+1. The owner uses it daily in place of Flow Launcher and says what is missing or feels wrong.
+2. Going to a program that already runs, with a modifier to start another.
+3. A settings window, with the choice of the data folder. More extensions (web requests need an API first).
+4. An icon of its own for the program.
 
-## Opening
-
-1. The shortcut arrives. The panel is laid out already, with the last results or none.
-2. The screen behind the panel is copied, on the graphics card, before the panel shows.
-3. The first picture appears with its glass. Typing works from here; the opening animation runs on top of it.
-4. Only then the index is read again, in the background. That finds new programs without watching any folder.
-
-Measure from the key to the first picture on the screen, and set the limit from the first prototype.
-
-## Glass
-
-| Setting | How | State |
-| --- | --- | --- |
-| Static | The screen copied once on opening. Glass still bends and moves over it; a video behind it stands still. | First |
-| None | A plain background. For the least work. | Easy, after static |
-| Live | Copied up to 60 times a second while open. | Later |
-
-Live has one problem: a copy of the screen contains the launcher too, so its glass would show itself. Windows can leave a
-window out of copies (`WDA_EXCLUDEFROMCAPTURE`), but then OBS and screenshots miss it as well, which the owner rejects.
-Ideas to try when live's turn comes, neither tested:
-
-- Capture the windows behind the panel one by one (Windows.Graphics.Capture) and put them together ourselves.
-- DWM's private shared visual of several windows, which is said to take a list of windows to leave out. It needs research
-  first, and private functions can change with Windows.
-
-## Better than Flow Launcher
-
-- One alias matches while it is typed. Flow needs one shortcut for every prefix. Built.
-- What was chosen for a query before comes first, recent choices counting more (half after two weeks). Built.
-- Enter goes to the program if it already runs; with a modifier it starts another.
-- Small typing mistakes still match: swapped, missing and extra letters. Built: one from four letters, two from eight,
-  and only when nothing begins like the query.
-- Manuals, websites and uninstallers that come with programs are below the programs. Built.
-
-Used daily and therefore needed to replace Flow: programs, aliases, ending a program, settings pages, a small calculator.
-
-## Next
-
-1. AUI: the rows for `launcher` in its `docs/aui-notes.md`. The first two block the prototype's window; the third its glass.
-2. Prototype: shortcut, panel with static glass, icons, over the index and search that exist. No Lua, no settings.
-3. Measure opening, memory and wakeups while closed, against Flow Launcher.
-4. Then: aliases, actions, extensions, settings.
+Not tested yet: run as administrator, show in folder, copying, other scalings than 100%, the light appearance, `glass = "none"`.
 
 ## Open
 

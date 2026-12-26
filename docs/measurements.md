@@ -17,6 +17,8 @@ good for the size of a number, not for its last digit.
 | Starting from the launcher's own files, icons included | 27 to 29 ms, once at the start of the program |
 | Loading the saved index, 396 items with the settings pages | 1.8 ms |
 | One search over those 396 items | under 0.1 ms, 0.3 ms with a typing mistake |
+| Panel, from asking for it to its first picture on the screen | median 10 to 11 ms, slowest 14 ms, over 30 openings. From a message, not a real key |
+| Launcher closed | no CPU time in 10 s, 71 wakeups a second (NVIDIA's thread is about 65), 79 MB private |
 
 Flow Launcher 2.1.4 closed, with the owner's settings: 204 to 219 MB private, 328 modules, about 0.04% of one core. It keeps a
 keyboard hook, listens to every window that moves (Dialog Jump) and updates its clock every second.

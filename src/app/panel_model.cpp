@@ -34,7 +34,7 @@ PanelModel::PanelModel()
               .changed = [this] { changed(); }}),
       maximumRows_(session_.config().results),
       glass_(session_.config().glass),
-      shortcut_([this](Shortcut::Request what) { request(what); }) {
+      shortcut_([this](Shortcut::Request what) { DispatchQueue::main.async([this, what] { request(what); }); }) {
     session_.setQuery("");
 }
 

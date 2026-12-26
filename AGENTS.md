@@ -1,10 +1,10 @@
 # launcher
 
 The owner's own app launcher for Windows, in place of Flow Launcher. "launcher" is a working name. It stays running,
-opens on a shortcut, and is drawn with AppleUIKit (AUI). Everything behind the
-window is built; the window is not.
+opens on a shortcut, and is drawn with AppleUIKit (AUI).
 
-Build with `./dev.ps1`, test with `./dev.ps1 test`. There is no command-line version (owner).
+Build with `./dev.ps1`, test with `./dev.ps1 test`, start with `./dev.ps1 launch`. `tools/test-panel.ps1` pictures and times
+the panel. There is no command-line version (owner).
 
 Read `docs/plan.md` when a session starts, and keep it current: what is decided, open and next, no history.
 
