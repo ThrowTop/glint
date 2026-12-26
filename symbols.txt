@@ -1,0 +1,16 @@
+app
+arrow.up.forward.app
+chevron.right
+doc
+doc.on.doc
+equal
+exclamationmark.triangle.fill
+folder
+gear
+globe
+lock.shield
+magnifyingglass
+pin
+pin.fill
+pin.slash
+puzzlepiece.extension

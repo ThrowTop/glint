@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 4.3)
-project(launcher LANGUAGES CXX)
+project(launcher LANGUAGES C CXX)
 
 set(CMAKE_CXX_EXTENSIONS OFF)
 enable_testing()
@@ -19,8 +19,9 @@ launcher_target(launcher_core)
 
 add_library(launcher_platform STATIC
     src/platform/windows_index.cpp src/platform/settings_pages.cpp src/platform/windows_text.cpp
-    src/platform/windows_icons.cpp src/platform/windows_actions.cpp src/platform/windows_folders.cpp)
-target_link_libraries(launcher_platform PUBLIC launcher_core PRIVATE ole32 shell32 propsys uuid user32 gdi32)
+    src/platform/windows_icons.cpp src/platform/windows_actions.cpp src/platform/windows_folders.cpp
+    src/platform/windows_shortcut.cpp src/platform/windows_startup.cpp)
+target_link_libraries(launcher_platform PUBLIC launcher_core PRIVATE ole32 shell32 propsys uuid user32 gdi32 advapi32)
 launcher_target(launcher_platform)
 target_compile_options(launcher_platform PRIVATE -Wno-language-extension-token) # __uuidof
 
@@ -33,6 +34,16 @@ launcher_target(launcher_lua)
 add_library(launcher_app STATIC src/app/session.cpp)
 target_link_libraries(launcher_app PUBLIC launcher_lua launcher_platform PRIVATE ole32)
 launcher_target(launcher_app)
+
+set(LAUNCHER_AUI_DIR "C:/custom/code/AppleUIKit" CACHE PATH "AppleUIKit source directory")
+# The SF Symbols the panel draws, added to AppleUIKit's symbol catalog.
+set(AUI_APP_SYMBOL_LISTS "${CMAKE_CURRENT_SOURCE_DIR}/symbols.txt" CACHE STRING "" FORCE)
+add_subdirectory("${LAUNCHER_AUI_DIR}" AppleUIKit EXCLUDE_FROM_ALL)
+
+add_executable(launcher src/app/main.cpp src/app/panel.cpp src/app/panel_model.cpp)
+target_link_libraries(launcher PRIVATE launcher_app AppleUIKit::AppleUIKit)
+target_link_options(launcher PRIVATE -Wl,/SUBSYSTEM:WINDOWS -Wl,/ENTRY:mainCRTStartup)
+launcher_target(launcher)
 
 # The extensions that come with the launcher, beside it.
 add_custom_target(launcher_extensions ALL

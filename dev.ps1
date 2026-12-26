@@ -6,9 +6,11 @@ launcher: build and test with little output.
 ./dev.ps1                          # build everything (release)
 ./dev.ps1 test                     # build, then run the tests
 ./dev.ps1 rebuild                  # build from nothing
+./dev.ps1 launch                   # build, then start it
+./dev.ps1 stop                     # end the one started from here
 #>
 param(
-    [ValidateSet('build', 'rebuild', 'test')]
+    [ValidateSet('build', 'rebuild', 'test', 'launch', 'stop')]
     [string]$Task = 'build'
 )
 
@@ -28,6 +30,15 @@ function Invoke-Step([string]$Label, [string]$Program, [string[]]$Arguments) {
     Write-Host ('{0} succeeded in {1:n1} s.' -f $Label, $watch.Elapsed.TotalSeconds)
 }
 
+# Windows cannot replace a program that runs.
+$program = Join-Path $output 'launcher.exe'
+$running = @(Get-Process launcher -ErrorAction SilentlyContinue | Where-Object Path -EQ $program)
+if ($running) {
+    $running | Stop-Process -Force
+    $running | Wait-Process -Timeout 10
+}
+if ($Task -eq 'stop') { return }
+
 Push-Location $PSScriptRoot
 try {
     if ($Task -eq 'rebuild' -and (Test-Path -LiteralPath $output)) {
@@ -40,6 +51,7 @@ try {
     if ($Task -eq 'test') {
         Invoke-Step 'Tests' 'ctest' @('--test-dir', $work, '--output-on-failure', '--parallel', '6')
     }
+    if ($Task -eq 'launch' -or $running) { Start-Process -FilePath $program }
 } finally {
     Pop-Location
 }
