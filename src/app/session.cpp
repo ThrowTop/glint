@@ -286,7 +286,17 @@ Row Session::rowFor(const Activity& activity) const {
     if (activity.state == Activity::State::running)
         row.actions.push_back({ActionKind::stopActivity, "Stop", "stop.circle"});
     else
+{
+        if (!activity.file.empty()) {
+            row.iconOf = activity.file;
+            // As a file from an alias, so it opens and shows like one.
+            row.item = {.id = activity.file, .title = activity.title, .path = activity.file, .kind = ItemKind::link};
+            row.actions.push_back({ActionKind::openFile, "Open", "arrow.up.forward.app"});
+            row.actions.push_back({ActionKind::showInFolder, "Show in Folder", "folder", "ctrl+o"});
+            row.actions.push_back({ActionKind::copyPath, "Copy Path", "doc.on.doc", "ctrl+shift+c"});
+        }
         row.actions.push_back({ActionKind::stopActivity, "Remove", "xmark"});
+    }
     return row;
 }
 
@@ -510,6 +520,7 @@ bool Session::perform(const Row& row, const RowAction& action, size_t index) {
             saveHistory(folders_.data / L"history.tsv", history_);
         return true;
     }
+    case ActionKind::openFile: return openItem(row.item.id, OpenMode::normal);
     case ActionKind::closeWindow: return closeWindow(row.window);
     case ActionKind::showInFolder: return showInFolder(row.item.path);
     case ActionKind::copyPath: return copyText(row.item.path);

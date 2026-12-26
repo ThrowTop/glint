@@ -1,0 +1,53 @@
+-- "n text" writes a line down; "n" lists what was written. Kept in notes.md in Documents, one line each.
+-- Settings: file = "C:/notes.md"
+
+local file = launcher.settings.file or launcher.userFolder("documents") .. "/notes.md"
+
+local function read()
+    local lines = {}
+    local open = io.open(file, "r")
+    if open then
+        for line in open:lines() do lines[#lines + 1] = line end
+        open:close()
+    end
+    return lines
+end
+
+local function write(lines)
+    local open = assert(io.open(file, "w"))
+    open:write(table.concat(lines, "\n"), #lines > 0 and "\n" or "")
+    open:close()
+end
+
+launcher.command("n", { title = "Notes", subtitle = "n and what to remember", symbol = "note.text", words = "todo write" },
+    function(query)
+        local rows = {}
+        if query ~= "" then
+            rows[1] = { title = query, subtitle = "Write it down", symbol = "square.and.pencil", actionTitle = "Write",
+                action = function()
+                    local lines = read()
+                    lines[#lines + 1] = "- " .. query
+                    write(lines)
+                end }
+        end
+        local lines = read()
+        for i = #lines, 1, -1 do
+            local line = lines[i]
+            local text = line:gsub("^%- ", "")
+            if text ~= "" and text:lower():find(query:lower(), 1, true) then
+                rows[#rows + 1] = { title = text, symbol = "note.text", actions = {
+                    { title = "Copy", symbol = "doc.on.doc", action = function() launcher.copy(text) end },
+                    { title = "Remove", symbol = "trash", shortcut = "ctrl+delete", keepOpen = true, action = function()
+                        local now = read()
+                        for j = #now, 1, -1 do
+                            if now[j] == line then table.remove(now, j) break end
+                        end
+                        write(now)
+                    end },
+                    { title = "Open the File", symbol = "doc.text", shortcut = "ctrl+o",
+                        action = function() launcher.open(file) end },
+                } }
+            end
+        end
+        return rows
+    end)

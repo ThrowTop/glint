@@ -245,10 +245,12 @@ const Shown* PanelModel::preview() {
         .color = row->color,
         .text = given.text,
         .code = given.code};
+    // Also ends the wait for the row before.
+    const int number = ++previews_;
     if (file.empty())
         return &preview_;
     // Moving through the rows quickly reads only the last one's file.
-    DispatchQueue::main.asyncAfter(DispatchTime::now() + 0.05, [this, file, number = ++previews_] {
+    DispatchQueue::main.asyncAfter(DispatchTime::now() + 0.05, [this, file, number] {
         if (number != previews_ || !shown_)
             return;
         std::thread([this, file, number] {

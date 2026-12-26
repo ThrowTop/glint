@@ -50,7 +50,7 @@ WebAnswer fetch(const WebRequest& request, std::stop_token stop) {
     // A generic name: servers refuse requests without one.
     const Internet session(WinHttpOpen(L"Mozilla/5.0", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, nullptr, nullptr, 0));
     WinHttpSetTimeouts(session.get(), 10000, 10000, 20000, 20000);
-    DWORD decompress = WINHTTP_DECOMPRESSION_FLAG_ALL;
+    DWORD decompress = WINHTTP_DECOMPRESSION_FLAG_GZIP; // it cannot read what some servers send as deflate
     WinHttpSetOption(session.get(), WINHTTP_OPTION_DECOMPRESSION, &decompress, sizeof(decompress));
     const Internet connection(WinHttpConnect(session.get(), host.c_str(), parts.nPort, 0));
     std::atomic<void*> open =

@@ -83,6 +83,7 @@ struct Activity {
     State state = State::running;
     std::string title;
     std::string text;
+    std::string file; // what came of it, to open
     double progress = -1;
 };
 

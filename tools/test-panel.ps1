@@ -6,7 +6,8 @@ are real and pressed only while the panel has the focus; the pictures come from 
 .EXAMPLE
 ./tools/test-panel.ps1 -Out C:/temp/panel -Steps 'note', '{down}', '{right}'
 Saves panel-0.png as it opens and one more after each step. A step is text or one of {up} {down} {left} {right} {enter}
-{esc} {back} {tab}, also as {ctrl+shift+c}.
+{esc} {back} {tab}, also as {ctrl+shift+c}. After a "-" no picture is
+taken.
 
 .EXAMPLE
 ./tools/test-panel.ps1 -Measure 30
@@ -127,12 +128,15 @@ Start-Sleep -Milliseconds $Wait
 Save-Panel 0
 $number = 0
 foreach ($step in $Steps) {
+    $quiet = $step.StartsWith('-')
+    if ($quiet) { $step = $step.Substring(1) }
     if ($step -match '^\{(.+)\}$') {
         [Panel]::Key($window, [uint16[]]@($Matches[1] -split '\+' | ForEach-Object {
             if ($keys.ContainsKey($_)) { $keys[$_] } else { [int][char]$_.ToUpper() } }))
     } else {
         [Panel]::Type($window, $step)
     }
+    if ($quiet) { Start-Sleep -Milliseconds 40; continue }
     Start-Sleep -Milliseconds $Wait
     Save-Panel (++$number)
 }

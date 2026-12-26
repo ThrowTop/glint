@@ -119,6 +119,8 @@ int activity(lua_State* state) {
         shown.title = std::move(title);
     if (std::string text = stringField(state, "text"); !text.empty())
         shown.text = std::move(text);
+    if (std::string file = stringField(state, "file"); !file.empty())
+        shown.file = std::move(file);
     lua_getfield(state, 1, "progress");
     if (lua_isnumber(state, -1))
         shown.progress = lua_tonumber(state, -1);

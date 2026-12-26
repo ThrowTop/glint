@@ -24,6 +24,7 @@ namespace launcher {
 
 enum class ActionKind {
     open,
+    openFile, // not remembered in the history
     switchTo, // the open window of a program
     closeWindow,
     openAsAdministrator,

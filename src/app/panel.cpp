@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include <format>
 #include <optional>
 #include <string>
 
@@ -22,6 +23,9 @@ Font face(const PanelModel* model, float size, Font::Weight weight = Font::Weigh
 void picture(const NSImage& image, const std::string& symbol, float size) {
     if (image) {
         Image(image).resizable().frame({.width = size, .height = size});
+    } else if (!symbol.empty() && static_cast<unsigned char>(symbol[0]) >= 0x80) {
+        // Any other character, such as an emoji.
+        Text(symbol).font(Font::system(size * 0.75f)).frame({.width = size, .height = size});
     } else {
         Image({.systemName = symbol.empty() ? Str("puzzlepiece.extension") : Str(symbol)})
             .font(Font::system(size * 0.56f, Font::Weight::Medium))
@@ -57,11 +61,14 @@ std::string pressed(const KeyPress& press) {
         text += "ctrl+";
     if (press.modifiers.contains(EventModifiers::Option))
         text += "alt+";
-    if (text.empty())
+    const char32_t key = press.key.character;
+    const bool function = key >= NSF1FunctionKey && key < NSF1FunctionKey + 24;
+    if (text.empty() && !function)
         return "";
     if (press.modifiers.contains(EventModifiers::Shift))
         text += "shift+";
-    const char32_t key = press.key.character;
+    if (function)
+        return std::format("{}f{}", text, static_cast<int>(key - NSF1FunctionKey) + 1);
     if (press.key == KeyEquivalent::Return)
         return text + "enter";
     if (press.key == KeyEquivalent::DeleteForward)
@@ -206,11 +213,11 @@ bool Panel::key(const KeyPress& press) {
             model->move(-1);
             return true;
         }
+        if (shortcut == "f1") {
+            model->togglePreview();
+            return true;
+        }
         return false;
-    }
-    if (press.key == KeyEquivalent::F1) {
-        model->togglePreview();
-        return true;
     }
     const auto page = static_cast<int>(model->visibleRows());
     if (press.key == KeyEquivalent::UpArrow)
