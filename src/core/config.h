@@ -8,6 +8,7 @@
 namespace launcher {
 
 enum class GlassSetting { fixed, none };
+enum class AppearanceSetting { automatic, light, dark };
 enum class DisplaySetting { main, pointer, activeWindow };
 
 struct Alias {
@@ -23,6 +24,8 @@ struct Config {
     std::string hotkey = "alt+space";
     int results = 8;
     GlassSetting glass = GlassSetting::fixed;
+    std::string font; // a family; empty for the system's
+    AppearanceSetting appearance = AppearanceSetting::automatic;
     bool preview = false; // shown from the start
     DisplaySetting display = DisplaySetting::main;
     std::vector<Alias> aliases;

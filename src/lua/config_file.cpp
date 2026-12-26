@@ -33,6 +33,14 @@ void readSetting(Config& config, std::string_view name, std::string_view value) 
             config.display = value == "main"      ? DisplaySetting::main
                              : value == "pointer" ? DisplaySetting::pointer
                                                   : DisplaySetting::activeWindow;
+    } else if (name == "font") {
+        config.font = value;
+    } else if (name == "appearance") {
+        good = value == "auto" || value == "light" || value == "dark";
+        if (good)
+            config.appearance = value == "light"  ? AppearanceSetting::light
+                                : value == "dark" ? AppearanceSetting::dark
+                                                  : AppearanceSetting::automatic;
     } else if (name == "preview") {
         good = value == "true" || value == "false";
         if (good)
@@ -52,8 +60,8 @@ int settings(lua_State* state) {
         // A copy of the name, because reading a number as text changes it where it is, which confuses lua_next.
         lua_pushvalue(state, -2);
         const char* const name = lua_tostring(state, -1);
-        const char* const value = lua_isboolean(state, -2) ? (lua_toboolean(state, -2) ? "true" : "false")
-                                                           : lua_tostring(state, -2);
+        const char* const value =
+            lua_isboolean(state, -2) ? (lua_toboolean(state, -2) ? "true" : "false") : lua_tostring(state, -2);
         readSetting(configOf(state), name ? name : "?", value ? value : luaL_typename(state, -2));
         lua_pop(state, 2);
     }
@@ -95,6 +103,8 @@ launcher.settings {
     -- hotkey = "alt+space",
     -- results = 8,          -- rows at most, 1 to 20
     -- glass = "static",     -- or "none"
+    -- font = "JetBrainsMono NF",  -- any installed font, by the name of its family
+    -- appearance = "auto",  -- or "light", "dark"
     -- preview = false,      -- true shows the preview at once; Ctrl+Y shows and hides it
     -- display = "main",     -- or "pointer", "active": where the pointer or the active window is
 }

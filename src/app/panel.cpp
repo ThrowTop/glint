@@ -12,6 +12,12 @@ namespace {
 
 constexpr float panelRadius = layout::rowRadius + layout::padding;
 
+// The owner's font, or the system's.
+Font face(const PanelModel* model, float size, Font::Weight weight = Font::Weight::Regular) {
+    const std::string& family = model->font();
+    return family.empty() ? Font::system(size, weight) : Font::custom(family, size).weight(weight);
+}
+
 // An item's picture, or a symbol where it has none.
 void picture(const NSImage& image, const std::string& symbol, float size) {
     if (image) {
@@ -85,14 +91,14 @@ struct RowView {
                     picture(props.image, props.symbol, 32);
                 VStack({.alignment = HorizontalAlignment::Leading, .spacing = 1}, [&] {
                     HStack({.alignment = VerticalAlignment::Center, .spacing = 6}, [&] {
-                        Text(props.title).font(Font::system(14, Font::Weight::Medium)).lineLimit(1);
+                        Text(props.title).font(face(props.model, 14, Font::Weight::Medium)).lineLimit(1);
                         // As below an open program in the Dock.
                         if (props.running)
                             Circle{}.fill(ShapeStyle::Secondary).frame({.width = 4, .height = 4});
                     });
                     if (!props.subtitle.empty())
                         Text(props.subtitle)
-                            .font(Font::system(11))
+                            .font(face(props.model, 11))
                             .foregroundStyle(ShapeStyle::Secondary)
                             .lineLimit(1)
                             .truncationMode(TextTruncationMode::Middle);
@@ -101,7 +107,7 @@ struct RowView {
                 }).frame({.maxWidth = infinity, .alignment = Alignment::Leading});
                 if (!props.accessory.empty())
                     Text(props.accessory)
-                        .font(Font::system(12))
+                        .font(face(props.model, 12))
                         .monospacedDigit()
                         .foregroundStyle(ShapeStyle::Secondary)
                         .lineLimit(1);
@@ -163,7 +169,7 @@ void Panel::field() {
                     }),
                 cursor)
                 .textFieldStyle(TextFieldStyle::Plain)
-                .font(Font::system(22))
+                .font(face(props.model, 22))
                 .focused(focused)
                 .onAppear([this] { focused = true; })
                 .onChange(model->written.get(),
@@ -302,7 +308,7 @@ void Panel::preview(const Shown& shown, float height) {
                 ScrollView([&] {
                     Text(shown.text)
                         .font(shown.code ? Font::system(11, Font::Weight::Regular, Font::Design::Monospaced)
-                                         : Font::system(13))
+                                         : face(props.model, 13))
                         .padding(10)
                         .frame({.maxWidth = infinity, .alignment = Alignment::Leading});
                 })
@@ -311,14 +317,17 @@ void Panel::preview(const Shown& shown, float height) {
                     .frame({.maxWidth = infinity, .maxHeight = infinity});
             }
             VStack({.spacing = 3}, [&] {
-                Text(shown.title).font(Font::system(13, Font::Weight::Semibold)).lineLimit(1);
+                Text(shown.title).font(face(props.model, 13, Font::Weight::Semibold)).lineLimit(1);
                 if (shown.facts.empty() && !shown.subtitle.empty())
-                    Text(shown.subtitle).font(Font::system(11)).foregroundStyle(ShapeStyle::Secondary).lineLimit(2);
+                    Text(shown.subtitle)
+                        .font(face(props.model, 11))
+                        .foregroundStyle(ShapeStyle::Secondary)
+                        .lineLimit(2);
                 for (const auto& [name, value] : shown.facts) {
                     HStack({.spacing = 8}, [&] {
                         Text(name).foregroundStyle(ShapeStyle::Secondary);
                         Text(value).lineLimit(1).frame({.maxWidth = infinity, .alignment = Alignment::Trailing});
-                    }).font(Font::system(11));
+                    }).font(face(props.model, 11));
                 }
             });
         })
@@ -353,7 +362,7 @@ void Panel::body() {
                         Image({.systemName = "exclamationmark.triangle.fill"}).foregroundStyle(ShapeStyle::Secondary);
                         Text(notice).lineLimit(1).frame({.maxWidth = infinity, .alignment = Alignment::Leading});
                     })
-                    .font(Font::system(12))
+                    .font(face(props.model, 12))
                     .foregroundStyle(ShapeStyle::Secondary)
                     .padding(Edge::Set::Horizontal, 14)
                     .frame({.height = layout::noticeHeight});
@@ -368,6 +377,7 @@ void Panel::body() {
         .scaleEffect(model->settled.get() ? 1.0f : 0.97f, UnitPoint::Top)
         .padding(layout::margin)
         .frame({.maxWidth = infinity, .maxHeight = infinity, .alignment = Alignment::Top})
+        .preferredColorScheme(model->appearance())
         .onChange(appearsActive.get(), [model](bool, bool active) {
             if (!active)
                 model->hide();

@@ -65,6 +65,8 @@ public:
 
     size_t visibleRows() const { return static_cast<size_t>(maximumRows_); }
     GlassSetting glass() const { return glass_; }
+    const std::string& font() const { return font_; }
+    std::optional<aui::ColorScheme> appearance() const;
     const Folders& folders() const { return session_.folders(); }
 
     void setQuery(std::string text);
@@ -120,6 +122,7 @@ private:
     Session session_;
     int maximumRows_;
     GlassSetting glass_;
+    std::string font_;
     Shortcut shortcut_;
 };
 

@@ -46,6 +46,7 @@ PanelModel::PanelModel()
               .changed = [this] { changed(); }}),
       maximumRows_(session_.config().results),
       glass_(session_.config().glass),
+      font_(session_.config().font),
       shortcut_([this](Shortcut::Request what) { DispatchQueue::main.async([this, what] { request(what); }); }) {
     session_.setQuery("");
 }
@@ -121,6 +122,7 @@ void PanelModel::changed() {
     wasRefreshing_ = session_.refreshing();
     if (finished) {
         useShortcut();
+        font_ = session_.config().font;
         // Rows on the screen stay as they are, unless there were none to begin with.
         if (!shown_ || (session_.rows().empty() && !session_.depth()))
             session_.setQuery(query.get());
@@ -139,6 +141,15 @@ void PanelModel::changed() {
 const std::vector<Session::Page>& PanelModel::pages() const {
     (void)revision_.get();
     return session_.pages();
+}
+
+std::optional<ColorScheme> PanelModel::appearance() const {
+    switch (session_.config().appearance) {
+    case AppearanceSetting::light: return ColorScheme::Light;
+    case AppearanceSetting::dark: return ColorScheme::Dark;
+    case AppearanceSetting::automatic: break;
+    }
+    return std::nullopt;
 }
 
 std::string PanelModel::notice() const {
