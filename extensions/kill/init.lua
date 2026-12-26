@@ -32,7 +32,8 @@ launcher.command("kill", about, function(query)
             title = process.name,
             subtitle = "Process " .. process.id,
             accessory = size(process.memory),
-            symbol = "xmark.octagon",
+            iconOf = process.path,
+            symbol = "app",
             actions = {
                 { title = "End", symbol = "xmark", keepOpen = true, action = function() launcher.endProcess(process.id, process.name) end },
             },

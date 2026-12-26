@@ -6,7 +6,9 @@
 #include "platform/windows_desktop.h"
 #include "platform/windows_program.h"
 #include "platform/windows_web.h"
+#include "platform/windows_winrt.h"
 
+#include <algorithm>
 #include <chrono>
 #include <condition_variable>
 #include <cstring>
@@ -54,11 +56,35 @@ int command(lua_State* state) {
         command.shown.title = stringField(state, "title");
         command.shown.subtitle = stringField(state, "subtitle");
         command.shown.symbol = stringField(state, "symbol");
+        command.shown.words = stringField(state, "words");
     }
     Extension& extension = extensionOf(state);
+    command.shown.extension = extension.name;
+    command.shown.index = extension.index;
     if (command.shown.title.empty())
         command.shown.title = extension.name;
     extension.commands[command.shown.keyword] = std::move(command);
+    return 0;
+}
+
+int item(lua_State* state) {
+    luaL_checktype(state, 1, LUA_TTABLE);
+    lua_settop(state, 1);
+    lua_getfield(state, 1, "title");
+    luaL_argcheck(state, lua_isstring(state, -1), 1, "needs a title");
+    lua_getfield(state, 1, "action");
+    luaL_argcheck(state, lua_isfunction(state, -1), 1, "needs an action");
+    const int function = luaL_ref(state, LUA_REGISTRYINDEX);
+    lua_settop(state, 1);
+    Extension& extension = extensionOf(state);
+    extension.items.push_back({.extension = extension.name,
+        .function = function,
+        .title = stringField(state, "title"),
+        .subtitle = stringField(state, "subtitle"),
+        .symbol = stringField(state, "symbol"),
+        .iconOf = stringField(state, "iconOf"),
+        .words = stringField(state, "words"),
+        .index = extension.index});
     return 0;
 }
 
@@ -140,10 +166,11 @@ int processes(lua_State* state) {
     lua_createtable(state, static_cast<int>(running.size()), 0);
     int position = 0;
     for (const Process& process : running) {
-        lua_createtable(state, 0, 3);
+        lua_createtable(state, 0, 4);
         lua_pushnumber(state, process.id);
         lua_setfield(state, -2, "id");
         setField(state, "name", process.name);
+        setField(state, "path", process.path);
         lua_pushnumber(state, static_cast<double>(process.memory));
         lua_setfield(state, -2, "memory");
         lua_rawseti(state, -2, ++position);
@@ -362,16 +389,108 @@ int execute(lua_State* state) {
     return lua_yield(state, 0);
 }
 
-constexpr std::pair<const char*, lua_CFunction> api[] = {{"command", command}, {"query", query}, {"show", show},
-    {"activity", activity}, {"open", open}, {"run", run}, {"showFile", showFile}, {"copy", copy},
+void pushFiles(lua_State* state, const std::vector<FoundFile>& files) {
+    lua_createtable(state, static_cast<int>(files.size()), 0);
+    int position = 0;
+    for (const FoundFile& file : files) {
+        lua_createtable(state, 0, 4);
+        setField(state, "path", file.path);
+        lua_pushboolean(state, file.folder);
+        lua_setfield(state, -2, "folder");
+        lua_pushnumber(state, static_cast<double>(file.size));
+        lua_setfield(state, -2, "size");
+        lua_pushnumber(state, static_cast<double>(file.time));
+        lua_setfield(state, -2, "time");
+        lua_rawseti(state, -2, ++position);
+    }
+}
+
+int findFiles(lua_State* state) {
+    luaL_checkstring(state, 1);
+    const double count = luaL_optnumber(state, 2, 50);
+    if (!canWait(state))
+        return luaL_error(state, onlyInHandlers);
+    std::vector<std::string> folders;
+    if (lua_istable(state, 3)) {
+        for (size_t i = 1; i <= lua_objlen(state, 3); ++i) {
+            lua_rawgeti(state, 3, static_cast<int>(i));
+            folders.push_back(text(state, -1));
+            lua_pop(state, 1);
+        }
+    }
+    waiting(state,
+        [&files = extensionOf(state).files(), wanted = text(state, 1), folders = std::move(folders),
+            count = static_cast<size_t>(std::clamp(count, 1.0, 1000.0))](
+            std::stop_token stop, const auto&) -> LuaResults {
+            return [found = files.find(wanted, folders, count, stop)](lua_State* state) {
+                pushFiles(state, found);
+                return 1;
+            };
+        });
+    return lua_yield(state, 0);
+}
+
+// Gives nothing while Windows keeps no history.
+int clipboardHistoryOf(lua_State* state) {
+    if (!canWait(state))
+        return luaL_error(state, onlyInHandlers);
+    std::error_code error;
+    const std::string folder = toUtf8Text(std::filesystem::temp_directory_path(error) / "launcher-clipboard");
+    waiting(state, [folder](std::stop_token, const auto&) -> LuaResults {
+        return [history = clipboardHistory(folder)](lua_State* state) {
+            if (!history.enabled)
+                return 0;
+            lua_createtable(state, static_cast<int>(history.entries.size()), 0);
+            int position = 0;
+            for (const ClipboardEntry& entry : history.entries) {
+                lua_createtable(state, 0, 4);
+                setField(state, "id", entry.id);
+                if (!entry.text.empty())
+                    setField(state, "text", entry.text);
+                else
+                    setField(state, "image", entry.image);
+                lua_pushnumber(state, static_cast<double>(entry.time));
+                lua_setfield(state, -2, "time");
+                lua_rawseti(state, -2, ++position);
+            }
+            return 1;
+        };
+    });
+    return lua_yield(state, 0);
+}
+
+int restoreClipboard(lua_State* state) {
+    luaL_checkstring(state, 1);
+    lua_pushboolean(state, restoreClipboardEntry(text(state, 1)));
+    return 1;
+}
+
+int deleteClipboard(lua_State* state) {
+    luaL_checkstring(state, 1);
+    lua_pushboolean(state, deleteClipboardEntry(text(state, 1)));
+    return 1;
+}
+
+int notifyOwner(lua_State* state) {
+    luaL_checkstring(state, 1);
+    luaL_optstring(state, 2, "");
+    notify(text(state, 1), text(state, 2));
+    return 0;
+}
+
+constexpr std::pair<const char*, lua_CFunction> api[] = {{"command", command}, {"item", item}, {"query", query},
+    {"show", show}, {"activity", activity}, {"open", open}, {"run", run}, {"showFile", showFile}, {"copy", copy},
     {"clipboard", clipboard}, {"processes", processes}, {"endProcess", endProcess}, {"windows", windows},
     {"showWindow", showWindow}, {"closeWindow", closeWindow}, {"userFolder", userFolder}, {"list", list},
-    {"decode", decode}, {"encode", encode}, {"wait", wait}, {"fetch", fetch}, {"execute", execute}};
+    {"decode", decode}, {"encode", encode}, {"wait", wait}, {"fetch", fetch}, {"execute", execute},
+    {"findFiles", findFiles}, {"clipboardHistory", clipboardHistoryOf}, {"restoreClipboard", restoreClipboard},
+    {"deleteClipboard", deleteClipboard}, {"notify", notifyOwner}};
 
 } // namespace
 
 void ExtensionApi::install(Extension& extension) {
     lua_State* const state = extension.lua.get();
+    lua_settop(state, 0);
     lua_newtable(state);
     const auto add = [&](const char* name, lua_CFunction function) {
         lua_pushlightuserdata(state, &extension);
@@ -396,6 +515,13 @@ void ExtensionApi::install(Extension& extension) {
         lua_pushboolean(state, replaceFile(storageOf(extension, extension.host.storage_), toJson(state, 1)));
         return 1;
     });
+    const ExtensionHost::Settings& settings = extension.settings();
+    const auto setting = settings.find(extension.name);
+    if (setting == settings.end() || !pushJson(state, setting->second) || !lua_istable(state, -1)) {
+        lua_settop(state, 1);
+        lua_newtable(state);
+    }
+    lua_setfield(state, -2, "settings");
     push(state, toUtf8Text(extension.lua.folder()));
     lua_setfield(state, -2, "folder");
     lua_setglobal(state, "launcher");

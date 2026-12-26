@@ -1,5 +1,7 @@
 #pragma once
 
+#include "platform/windows_files.h"
+
 #include <lua.hpp>
 
 #include <atomic>
@@ -56,11 +58,17 @@ struct ExtensionRow {
     uint64_t query = 0;
 };
 
+// What the search finds of an extension: the word that calls it, or something it does at once.
 struct ExtensionCommand {
-    std::string keyword;
+    std::string keyword; // empty for an item
+    std::string extension;
+    int function = 0; // of an item
     std::string title;
     std::string subtitle;
     std::string symbol;
+    std::string iconOf;
+    std::string words; // more that find it
+    size_t index = 0;  // of the extension
     bool operator==(const ExtensionCommand&) const = default;
 };
 
@@ -97,9 +105,13 @@ public:
         std::function<void(std::string text)> report;
     };
 
+    // By the extension's name, as JSON. "false" keeps it from being loaded.
+    using Settings = std::map<std::string, std::string>;
+
     // Every folder in these with an init.lua is an extension; a later one replaces an earlier one of the same name. The
     // storage folder is for what they save.
-    ExtensionHost(std::vector<std::filesystem::path> folders, std::filesystem::path storage, Callbacks callbacks);
+    ExtensionHost(std::vector<std::filesystem::path> folders, std::filesystem::path storage, Settings settings,
+        Callbacks callbacks);
     // Ends what is running and waits for it.
     ~ExtensionHost();
 
@@ -113,6 +125,11 @@ public:
         std::vector<uint64_t> kept;
     };
     void query(Query query);
+
+    // Does what an item does.
+    void run(const ExtensionCommand& item);
+    // The panel has closed: what was only kept to answer faster can go.
+    void closed();
 
     // Does an action of a row that is still in use.
     void run(const ExtensionRow& row, size_t action);
@@ -150,6 +167,8 @@ private:
 
     std::vector<std::filesystem::path> folders_;
     std::filesystem::path storage_;
+    Settings settings_;
+    FileSearch files_;
     Callbacks callbacks_;
 
     // Only on the thread.

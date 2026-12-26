@@ -242,6 +242,7 @@ const Shown* PanelModel::preview() {
         .subtitle = row->subtitle,
         .image = icon(*row),
         .symbol = row->symbol,
+        .color = row->color,
         .text = given.text,
         .code = given.code};
     if (file.empty())

@@ -1,6 +1,7 @@
 #include "lua/config_file.h"
 
 #include "core/hotkey.h"
+#include "lua/json.h"
 #include "lua/state.h"
 
 #include <format>
@@ -78,6 +79,13 @@ int alias(lua_State* state) {
     return 0;
 }
 
+int extension(lua_State* state) {
+    const char* const name = luaL_checkstring(state, 1);
+    luaL_argcheck(state, lua_istable(state, 2) || lua_isboolean(state, 2), 2, "has to be a table or false");
+    configOf(state).extensions[name] = toJson(state, 2);
+    return 0;
+}
+
 } // namespace
 
 Config loadConfig(const std::filesystem::path& file) {
@@ -85,7 +93,7 @@ Config loadConfig(const std::filesystem::path& file) {
     LuaState lua(file.parent_path(), [&config](std::string text) { config.problems.push_back(std::move(text)); });
     lua_newtable(lua.get());
     for (const auto& [name, function] :
-        {std::pair<const char*, lua_CFunction>{"settings", settings}, {"alias", alias}}) {
+        {std::pair<const char*, lua_CFunction>{"settings", settings}, {"alias", alias}, {"extension", extension}}) {
         lua_pushlightuserdata(lua.get(), &config);
         lua_pushcclosure(lua.get(), function, 1);
         lua_setfield(lua.get(), -2, name);
@@ -105,13 +113,17 @@ launcher.settings {
     -- glass = "static",     -- or "none"
     -- font = "JetBrainsMono NF",  -- any installed font, by the name of its family
     -- appearance = "auto",  -- or "light", "dark"
-    -- preview = false,      -- true shows the preview at once; Ctrl+Y shows and hides it
+    -- preview = false,      -- true shows the preview at once; F1 shows and hides it
     -- display = "main",     -- or "pointer", "active": where the pointer or the active window is
 }
 
 -- Short names for programs, addresses and files. They match while they are being typed.
 -- launcher.alias("vs", "Visual Studio")
 -- launcher.alias("wiki", "https://en.wikipedia.org", "Wikipedia")
+
+-- What an extension is told, or false to switch it off.
+-- launcher.extension("youtube", { folder = "D:/Videos" })
+-- launcher.extension("emoji", false)
 )";
 }
 

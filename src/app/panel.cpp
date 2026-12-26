@@ -208,6 +208,10 @@ bool Panel::key(const KeyPress& press) {
         }
         return false;
     }
+    if (press.key == KeyEquivalent::F1) {
+        model->togglePreview();
+        return true;
+    }
     const auto page = static_cast<int>(model->visibleRows());
     if (press.key == KeyEquivalent::UpArrow)
         model->move(-1);
@@ -299,7 +303,9 @@ void Panel::preview(const Shown& shown, float height) {
         [&] {
             if (shown.text.empty() || !shown.icon) {
                 ZStack([&] {
-                    if (shown.icon)
+                    if (const auto color = colorOf(shown.color))
+                        RoundedRectangle{layout::rowRadius}.fill(*color);
+                    else if (shown.icon)
                         picture(shown.image, shown.symbol, 96);
                     else
                         Image(shown.image).resizable().scaledToFit().clipShape(RoundedRectangle{8});

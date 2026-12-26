@@ -34,6 +34,7 @@ enum class ActionKind {
     pin,
     unpin,
     command,      // puts its word into the field
+    item,         // does what an extension's item does
     extension,    // the function of an extension
     stopActivity, // or removes one that has ended
 };

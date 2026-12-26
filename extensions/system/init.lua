@@ -1,0 +1,64 @@
+-- Things to do with the PC, found by their name.
+
+local function run(program, arguments)
+    return function() launcher.run(program, arguments or "", true) end
+end
+
+local ffi = require("ffi")
+ffi.cdef [[
+    int LockWorkStation(void);
+    int SendMessageTimeoutW(void* window, unsigned message, uintptr_t first, intptr_t second, unsigned flags,
+        unsigned milliseconds, uintptr_t* result);
+    int SHEmptyRecycleBinW(void* window, const wchar_t* drive, unsigned flags);
+    void keybd_event(unsigned char key, unsigned char scan, unsigned flags, uintptr_t extra);
+    int SetSuspendState(unsigned char hibernate, unsigned char force, unsigned char noWake);
+]]
+local user = ffi.load("user32")
+
+local function key(code)
+    return function()
+        user.keybd_event(code, 0, 0, 0)
+        user.keybd_event(code, 0, 2, 0)
+    end
+end
+
+local function item(title, symbol, words, action, subtitle)
+    launcher.item { title = title, symbol = symbol, words = words, action = action, subtitle = subtitle or "System" }
+end
+
+item("Lock", "lock", "lock screen", function() user.LockWorkStation() end)
+item("Sleep", "moon", "standby suspend", function() ffi.load("powrprof").SetSuspendState(0, 0, 0) end)
+item("Restart", "restart", "reboot", run("shutdown", "/r /t 0"))
+item("Restart to Firmware", "cpu", "bios uefi", run("shutdown", "/r /fw /t 0"), "Opens the UEFI settings of the mainboard")
+item("Shut Down", "power", "turn off power", run("shutdown", "/s /t 0"))
+item("Sign Out", "person", "log out off", run("shutdown", "/l"))
+item("Turn Off Displays", "display", "screen monitor black", function()
+    launcher.wait(0.5) -- the key that chose this would switch them on again
+    user.SendMessageTimeoutW(ffi.cast("void*", 0xFFFF), 0x112, 0xF170, 2, 2, 1000, nil)
+end)
+item("Empty Recycle Bin", "trash", "trash delete", function()
+    ffi.load("shell32").SHEmptyRecycleBinW(nil, nil, 0)
+end)
+item("Open Recycle Bin", "trash", "trash", function() launcher.open("shell:RecycleBinFolder") end)
+item("Restart Explorer", "arrow.clockwise", "taskbar desktop", function()
+    for _, process in ipairs(launcher.processes()) do
+        if process.name:lower() == "explorer.exe" then
+            launcher.endProcess(process.id, process.name)
+        end
+    end
+    launcher.wait(1)
+    -- Windows usually starts it again itself.
+    for _, process in ipairs(launcher.processes()) do
+        if process.name:lower() == "explorer.exe" then return end
+    end
+    launcher.run("explorer.exe")
+end)
+item("Restart Graphics Driver", "display", "gpu reset win ctrl shift b", function()
+    for _, code in ipairs { 0x5B, 0x11, 0x10, 0x42 } do user.keybd_event(code, 0, 0, 0) end
+    for _, code in ipairs { 0x42, 0x10, 0x11, 0x5B } do user.keybd_event(code, 0, 2, 0) end
+end, "The screen is black for a moment")
+item("Play or Pause", "play", "music media", key(0xB3), "Media")
+item("Next Track", "music.note", "music media skip", key(0xB0), "Media")
+item("Previous Track", "music.note", "music media back", key(0xB1), "Media")
+item("Mute", "speaker.slash", "sound volume unmute", key(0xAD), "Media")
+item("Flush DNS", "network", "ipconfig cache", run("ipconfig", "/flushdns"))

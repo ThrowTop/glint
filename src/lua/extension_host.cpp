@@ -146,9 +146,10 @@ std::pair<std::string, std::string> splitCommand(std::string_view text) {
 }
 
 ExtensionHost::ExtensionHost(
-    std::vector<std::filesystem::path> folders, std::filesystem::path storage, Callbacks callbacks)
+    std::vector<std::filesystem::path> folders, std::filesystem::path storage, Settings settings, Callbacks callbacks)
     : folders_(std::move(folders)),
       storage_(std::move(storage)),
+      settings_(std::move(settings)),
       callbacks_(std::move(callbacks)),
       thread_([this] { work(); }) {}
 
@@ -180,6 +181,16 @@ void ExtensionHost::run(const ExtensionRow& row, size_t action) {
     }
     wake_.notify_one();
 }
+
+void ExtensionHost::run(const ExtensionCommand& item) {
+    {
+        const std::lock_guard lock(mutex_);
+        runs_.push_back({item.index, 0, {.function = item.function}});
+    }
+    wake_.notify_one();
+}
+
+void ExtensionHost::closed() { files_.forget(); }
 
 void ExtensionHost::stop(uint64_t activity) {
     {
@@ -256,6 +267,8 @@ void ExtensionHost::load() {
     for (const auto& [name, folder] : found) {
         if (stop_)
             return;
+        if (const auto setting = settings_.find(name); setting != settings_.end() && setting->second == "false")
+            continue;
         auto extension = std::make_unique<Extension>(name, folder, extensions_.size(), *this);
         ExtensionApi::install(*extension);
         const LuaState::Call loaded = extension->lua.run(folder / "init.lua", 5s, [this] { return stop_.load(); });
@@ -265,6 +278,7 @@ void ExtensionHost::load() {
             continue;
         for (const auto& [keyword, command] : extension->commands)
             commands.push_back(command.shown);
+        commands.append_range(extension->items);
         extensions_.push_back(std::move(extension));
     }
     callbacks_.commands(std::move(commands));
@@ -314,6 +328,11 @@ void ExtensionHost::act(const Run& run) {
     if (run.extension >= extensions_.size() || !run.action.function)
         return;
     Extension& extension = *extensions_[run.extension];
+    if (!run.query) {
+        if (std::ranges::contains(extension.items, run.action.function, &ExtensionCommand::function))
+            start(extension, run.action.function, nullptr, 0, 0, false);
+        return;
+    }
     const auto known = extension.functions.find(run.query);
     if (known != extension.functions.end() && std::ranges::contains(known->second, run.action.function))
         start(extension, run.action.function, nullptr, 0, 0, run.action.keepsOpen);

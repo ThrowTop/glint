@@ -74,11 +74,15 @@ std::vector<Process> runningProcesses() {
         return processes;
     PROCESSENTRY32W entry = {.dwSize = sizeof(entry)};
     for (BOOL more = Process32FirstW(snapshot, &entry); more; more = Process32NextW(snapshot, &entry)) {
-        Process process = {entry.th32ProcessID, toUtf8(entry.szExeFile), 0};
+        Process process = {entry.th32ProcessID, toUtf8(entry.szExeFile), "", 0};
         if (const HANDLE handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, process.id)) {
             PROCESS_MEMORY_COUNTERS_EX memory = {.cb = sizeof(memory)};
             if (GetProcessMemoryInfo(handle, reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&memory), sizeof(memory)))
                 process.memory = memory.PrivateUsage;
+            wchar_t path[1024];
+            DWORD length = 1024;
+            if (QueryFullProcessImageNameW(handle, 0, path, &length))
+                process.path = toUtf8({path, length});
             CloseHandle(handle);
         }
         processes.push_back(std::move(process));

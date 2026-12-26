@@ -21,11 +21,13 @@ add_library(launcher_platform STATIC
     src/platform/windows_index.cpp src/platform/settings_pages.cpp src/platform/windows_text.cpp
     src/platform/windows_icons.cpp src/platform/windows_actions.cpp src/platform/windows_folders.cpp
     src/platform/windows_shortcut.cpp src/platform/windows_startup.cpp src/platform/windows_desktop.cpp
-    src/platform/windows_program.cpp src/platform/windows_preview.cpp
+    src/platform/windows_program.cpp src/platform/windows_preview.cpp src/platform/windows_files.cpp
+    src/platform/windows_winrt.cpp
     src/platform/windows_web.cpp)
 target_link_libraries(launcher_platform PUBLIC launcher_core PRIVATE ole32 shell32 propsys uuid user32 gdi32 advapi32
-    dwmapi winhttp)
+    dwmapi winhttp runtimeobject)
 launcher_target(launcher_platform)
+set_source_files_properties(src/platform/windows_winrt.cpp PROPERTIES COMPILE_OPTIONS "-w") # Windows' headers
 target_compile_options(launcher_platform PRIVATE -Wno-language-extension-token) # __uuidof
 
 include(cmake/LuaJIT.cmake)

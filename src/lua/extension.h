@@ -30,6 +30,8 @@ class Extension {
 public:
     Extension(std::string name, const std::filesystem::path& folder, size_t index, ExtensionHost& host);
 
+    const ExtensionHost::Settings& settings() const { return host.settings_; }
+    FileSearch& files() const { return host.files_; }
     const ExtensionHost::Callbacks& callbacks() const { return host.callbacks_; }
     void report(std::string_view text) const { host.callbacks_.report(name + ": " + std::string(text)); }
 
@@ -48,6 +50,7 @@ public:
     ExtensionHost& host;
     LuaState lua;
     std::map<std::string, Command> commands; // by keyword
+    std::vector<ExtensionCommand> items;
     std::vector<int> queries;
     std::map<uint64_t, std::vector<int>> functions; // of the rows, by query
     ExtensionTask* running = nullptr;

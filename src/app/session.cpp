@@ -33,7 +33,11 @@ bool sameText(std::string_view a, std::string_view b) {
     });
 }
 
-constexpr std::string_view commandId = "command:";
+// How the history knows a command or item.
+std::string idOf(const ExtensionCommand& command) {
+    return command.keyword.empty() ? std::format("item:{}:{}", command.extension, command.title)
+                                   : "command:" + command.keyword;
+}
 
 } // namespace
 
@@ -112,7 +116,7 @@ void Session::startExtensions() {
     arrange(top());
     activities_.clear();
     extensions_ = std::make_unique<ExtensionHost>(std::vector{folders_.extensions, folders_.data / L"extensions"},
-        folders_.data / L"storage",
+        folders_.data / L"storage", config_.extensions,
         ExtensionHost::Callbacks{
             .commands =
                 [this](std::vector<ExtensionCommand> commands) {
@@ -161,10 +165,10 @@ void Session::setItems(std::vector<Item> items) {
     if (indexed_.empty())
         aliasProblems_.clear();
     for (const ExtensionCommand& command : commands_) {
-        named.push_back({.id = std::string(commandId) + command.keyword,
-            .title = command.title,
-            .kind = ItemKind::command,
-            .aliases = {command.keyword}});
+        Item& item = named.emplace_back(
+            Item{.id = idOf(command), .title = command.title, .keywords = command.words, .kind = ItemKind::command});
+        if (!command.keyword.empty())
+            item.aliases = {command.keyword};
     }
     search_ = Search(std::move(named));
 }
@@ -187,17 +191,20 @@ Row Session::rowFor(const Item& item) const {
     row.iconKey = iconKey(item);
     row.pinned = pins_.has(folded_, item.id);
     if (item.kind == ItemKind::command) {
-        const auto command = std::ranges::find_if(commands_, [&](const ExtensionCommand& command) {
-            return std::string_view(item.id).substr(commandId.size()) == command.keyword;
-        });
+        const auto command =
+            std::ranges::find_if(commands_, [&](const ExtensionCommand& command) { return idOf(command) == item.id; });
         if (command != commands_.end()) {
             row.subtitle = command->subtitle;
             row.symbol = command->symbol;
             row.accessory = command->keyword;
+            row.iconOf = command->iconOf;
         }
         if (row.symbol.empty())
             row.symbol = "puzzlepiece.extension";
-        row.actions.push_back({ActionKind::command, "Use", "arrow.right"});
+        if (command != commands_.end() && command->keyword.empty())
+            row.actions.push_back({ActionKind::item, "Do It", "arrow.right"});
+        else
+            row.actions.push_back({ActionKind::command, "Use", "arrow.right"});
     } else if (const OpenWindow* const window = windowOf(item)) {
         row.running = true;
         row.window = window->id;
@@ -339,7 +346,10 @@ void Session::fillSearch(Page& page) {
             page.own.push_back(rowFor(activity));
     }
     const std::string keyword = splitCommand(page.query).first;
-    if (std::ranges::contains(commands_, keyword, &ExtensionCommand::keyword))
+    if (!keyword.empty() && std::ranges::contains(commands_, keyword, &ExtensionCommand::keyword))
+        return;
+    // A path is not the name of a program; what lies there comes from an extension.
+    if (page.query.size() > 2 && page.query[1] == ':' && (page.query[2] == '\\' || page.query[2] == '/'))
         return;
     if (const auto result = calculate(page.query)) {
         Row row;
@@ -439,6 +449,7 @@ std::optional<size_t> Session::back() {
 
 void Session::reset() {
     pages_.resize(1);
+    extensions_->closed();
     setQuery("");
 }
 
@@ -516,11 +527,19 @@ bool Session::perform(const Row& row, const RowAction& action, size_t index) {
         callbacks_.changed();
         return true;
     case ActionKind::command:
+    case ActionKind::item: {
         history_.choose(folded_, row.item.id, now());
         if (dataAvailable_)
             saveHistory(folders_.data / L"history.tsv", history_);
-        setQuery(row.item.id.substr(commandId.size()) + " ");
+        const auto command = std::ranges::find(commands_, row.item.id, idOf);
+        if (command == commands_.end())
+            return false;
+        if (action.kind == ActionKind::item)
+            extensions_->run(*command);
+        else
+            setQuery(command->keyword + " ");
         return true;
+    }
     case ActionKind::stopActivity: {
         const auto known = std::ranges::find(activities_, row.activity, &Activity::id);
         if (known == activities_.end())

@@ -2,6 +2,7 @@
 
 #include "core/item.h"
 
+#include <map>
 #include <string>
 #include <vector>
 
@@ -29,6 +30,7 @@ struct Config {
     bool preview = false; // shown from the start
     DisplaySetting display = DisplaySetting::main;
     std::vector<Alias> aliases;
+    std::map<std::string, std::string> extensions; // what each is given, as JSON; "false" for one that is off
 
     // What is wrong in the file, for the owner to read. The settings it concerns keep their defaults.
     std::vector<std::string> problems;

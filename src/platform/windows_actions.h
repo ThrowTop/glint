@@ -24,6 +24,7 @@ bool copyText(std::string_view text);
 struct Process {
     uint32_t id = 0;
     std::string name;
+    std::string path;    // empty for what may not be asked
     uint64_t memory = 0; // private, in bytes; 0 for what may not be asked
 };
 

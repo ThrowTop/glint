@@ -35,7 +35,7 @@ struct Shown {
     std::string key; // of the row; another one is another preview
     std::string title, subtitle;
     aui::NSImage image;
-    std::string symbol;
+    std::string symbol, color;
     bool icon = true; // the image is only that
     std::string text;
     bool code = false;

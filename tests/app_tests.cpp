@@ -99,7 +99,7 @@ void testTimeLimit() {
 class Host {
 public:
     explicit Host(std::vector<std::filesystem::path> folders)
-        : host_(std::move(folders), root / "storage",
+        : host_(std::move(folders), root / "storage", {},
               {.commands = [this](std::vector<ExtensionCommand> commands) { commands_ = std::move(commands); },
                   .rows =
                       [this](uint64_t query, size_t handler, std::vector<ExtensionRow> rows) {
@@ -308,8 +308,11 @@ void testWaiting() {
     Host host({root / "extensions"});
     auto rows = host.ask("wait x");
     expect(rows.size() == 1 && rows[0].title == "late x" && host.shows() == 2, "Rows can come first and be replaced");
-    expect(host.commands().size() == 9 &&
-               std::ranges::contains(host.commands(), ExtensionCommand{"wait", "Works", "for a test", "gear"}),
+    expect(host.commands().size() == 9 && std::ranges::contains(host.commands(), ExtensionCommand{.keyword = "wait",
+                                                                                     .extension = "work",
+                                                                                     .title = "Works",
+                                                                                     .subtitle = "for a test",
+                                                                                     .symbol = "gear"}),
         "Commands tell what they are");
 
     auto start = std::chrono::steady_clock::now();
