@@ -1,0 +1,35 @@
+#pragma once
+
+#include <cstdint>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace launcher {
+
+enum class OpenMode { normal, administrator, inBackground };
+
+// Opens an item by its id, a file or an address. False when Windows refuses or the user says no to running it as
+// administrator. Can take a while: hide the window first.
+bool openItem(const std::string& id, OpenMode mode);
+
+// Starts a program with arguments, without a console window of its own when it is a console program and hidden.
+bool runProgram(const std::string& program, const std::string& arguments, bool hidden);
+
+// Opens the folder a file is in, with the file selected.
+bool showInFolder(const std::string& path);
+
+bool copyText(std::string_view text);
+
+struct Process {
+    uint32_t id = 0;
+    std::string name;
+    uint64_t memory = 0; // private, in bytes; 0 for what may not be asked
+};
+
+std::vector<Process> runningProcesses();
+
+// The name guards against another program having got the number since.
+bool endProcess(uint32_t id, std::string_view name);
+
+} // namespace launcher

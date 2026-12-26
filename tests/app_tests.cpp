@@ -1,0 +1,391 @@
+// Lua, the extensions, the folders and the session. Opens nothing. Each part is run by its name in a process and folder
+// of its own, so the parts can run at the same time and one that hangs is known.
+
+#include "app/session.h"
+#include "core/store.h"
+#include "lua/config_file.h"
+#include "lua/state.h"
+#include "platform/windows_actions.h"
+
+#include <windows.h>
+
+#include <objbase.h>
+
+#include <algorithm>
+#include <chrono>
+#include <condition_variable>
+#include <deque>
+#include <filesystem>
+#include <format>
+#include <map>
+#include <mutex>
+#include <print>
+#include <string>
+#include <string_view>
+#include <vector>
+
+using namespace launcher;
+using namespace std::chrono_literals;
+
+namespace {
+
+int failures = 0;
+
+void expect(bool condition, std::string_view what) {
+    if (condition)
+        return;
+    std::println("FAIL: {}", what);
+    ++failures;
+}
+
+double seconds(std::chrono::steady_clock::time_point start) {
+    return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+}
+
+// With a letter outside the system's code page. Set by main, for the part.
+std::filesystem::path root;
+
+void testConfig() {
+    const auto file = root / "config" / "config.lua";
+    replaceFile(root / "config" / "more.lua", "return 'pointer'");
+    replaceFile(file, R"(
+        launcher.settings { hotkey = "ctrl+k", results = 5, glass = "none", display = require("more") }
+        launcher.alias("vs", "Visual Studio")
+        launcher.alias("w", "https://example.org", "Example"))");
+    Config config = loadConfig(file);
+    expect(config.problems.empty(), config.problems.empty() ? "" : config.problems.front());
+    expect(config.hotkey == "ctrl+k" && config.results == 5 && config.glass == GlassSetting::none &&
+               config.display == DisplaySetting::pointer,
+        "The settings are read, with require");
+    expect(config.aliases == std::vector<Alias>{{"vs", "Visual Studio", ""}, {"w", "https://example.org", "Example"}},
+        "The aliases are read");
+
+    replaceFile(file, R"(launcher.settings { hotkey = "k", results = 500, color = "red", [1] = true }
+        launcher.alias("a", "b") error("stop"))");
+    config = loadConfig(file);
+    expect(config.problems.size() == 5, std::format("Five problems, got {}", config.problems.size()));
+    expect(config.hotkey == "alt+space" && config.results == 8 && config.aliases.size() == 1,
+        "Wrong settings keep their defaults and the rest counts");
+
+    replaceFile(file, "launcher.settings {");
+    expect(loadConfig(file).problems.size() == 1, "A file that is not Lua is one problem");
+
+    replaceFile(file, newConfigFile());
+    config = loadConfig(file);
+    expect(config.problems.empty() && config.hotkey == "alt+space", "The new file is right");
+}
+
+void testTimeLimit() {
+    // Loops that LuaJIT compiles, and one that catches the error.
+    for (const std::string_view code : {"local x = 0 while true do x = x + 1 end", "for i = 1, 1e18 do end",
+             "while true do pcall(function() while true do end end) end"}) {
+        LuaState lua(root, [](std::string) {});
+        luaL_loadbuffer(lua.get(), code.data(), code.size(), "endless");
+        const auto start = std::chrono::steady_clock::now();
+        const auto result = lua.call(0, 0, 100ms);
+        expect(result.outcome == LuaState::Outcome::failed && seconds(start) < 1, std::format("Stopped: {}", code));
+        luaL_loadstring(lua.get(), "answer = 42");
+        expect(lua.call(0, 0, 1s).outcome == LuaState::Outcome::done, "The state works on");
+    }
+    LuaState lua(root, [](std::string) {});
+    luaL_loadstring(lua.get(), "while true do end");
+    const auto start = std::chrono::steady_clock::now();
+    const auto result = lua.call(0, 0, 10s, [&] { return seconds(start) > 0.05; });
+    expect(result.outcome == LuaState::Outcome::abandoned && seconds(start) < 1, "A call can be abandoned");
+}
+
+// The answers of a host, waited for.
+class Host {
+public:
+    explicit Host(std::vector<std::filesystem::path> folders)
+        : host_(std::move(folders), {.rows =
+                                            [this](uint64_t query, std::vector<ExtensionRow> rows, bool last) {
+                                                const std::lock_guard lock(mutex_);
+                                                for (ExtensionRow& row : rows)
+                                                    rows_[query].push_back(std::move(row));
+                                                if (last)
+                                                    finished_ = query;
+                                                wake_.notify_all();
+                                            },
+                                        .report =
+                                            [this](std::string text) {
+                                                const std::lock_guard lock(mutex_);
+                                                reports_.push_back(std::move(text));
+                                            }}) {}
+
+    std::vector<ExtensionRow> ask(std::string text) {
+        host_.query(++number_, std::move(text));
+        std::unique_lock lock(mutex_);
+        expect(wake_.wait_for(lock, 20s, [&] { return finished_ == number_; }), "The extensions answer");
+        return rows_[number_];
+    }
+    void start(std::string text) { host_.query(++number_, std::move(text)); }
+    void run(const ExtensionRow& row, size_t action = 0) { host_.run(row, action); }
+    std::vector<std::string> reports() {
+        const std::lock_guard lock(mutex_);
+        return std::exchange(reports_, {});
+    }
+
+private:
+    std::mutex mutex_;
+    std::condition_variable wake_;
+    std::map<uint64_t, std::vector<ExtensionRow>> rows_;
+    std::vector<std::string> reports_;
+    uint64_t finished_ = 0, number_ = 0;
+    ExtensionHost host_; // last, because its thread uses the rest
+};
+
+void testExtensions() {
+    const auto folder = root / "extensions";
+    replaceFile(folder / "echo" / "init.lua", R"(
+        local words = require("lib.words")
+        launcher.query(function(query)
+            return { { title = words.loud(query), subtitle = 7, icon = "icon.png",
+                action = function() print("did " .. query) end,
+                actions = { { title = "More", action = function() error("no more") end } } } }
+        end)
+        launcher.command("Say", function(query) return { { title = "said " .. query } } end)
+        launcher.command("bad", function() error({}) end)
+        launcher.command("odd", function() return { 1, {}, { title = "good" }, setmetatable({}, { __index = error }) } end)
+        launcher.command("number", function() return 5 end)
+        launcher.command("slow", function() while true do end end))");
+    replaceFile(folder / "echo" / "lib" / "words.lua", "return { loud = string.upper }");
+    replaceFile(folder / "broken" / "init.lua", "this is not Lua");
+    replaceFile(root / "replacing" / "broken" / "init.lua",
+        "launcher.command('fixed', function() return { { title = 'yes' } } end)");
+
+    {
+        Host host({folder});
+        auto rows = host.ask("abc");
+        expect(host.reports().size() == 1, "A broken extension is reported and the others work");
+        expect(rows.size() == 1 && rows[0].title == "ABC" && rows[0].subtitle == "7" &&
+                   rows[0].icon.ends_with("icon.png") && rows[0].actions.size() == 2 &&
+                   rows[0].actions[1].title == "More",
+            "An extension gives rows");
+
+        const ExtensionRow old = rows.at(0);
+        host.run(old);
+        host.run(old, 1);
+        rows = host.ask("say  hello there");
+        auto reports = host.reports();
+        expect(reports.size() == 2 && reports[0] == "echo: did abc" && reports[1].contains("no more"),
+            "Actions run, and their errors are reported");
+        expect(rows.size() == 1 && rows[0].title == "said hello there", "A command answers alone");
+        expect(host.ask("saying").at(0).title == "SAYING", "A longer word is no command");
+        expect(host.ask("").empty(), "Nothing is asked for nothing");
+
+        host.ask("one");
+        host.ask("two");
+        host.run(old);
+        host.ask("three");
+        expect(host.reports().empty(), "Rows long gone do nothing");
+
+        expect(host.ask("bad").empty() && host.reports().size() == 1, "An odd error is reported");
+        expect(host.ask("number").empty() && host.reports().size() == 1, "A number is no list");
+        rows = host.ask("odd");
+        expect(rows.size() == 1 && rows[0].title == "good", "Good rows among bad ones are kept");
+        host.reports();
+
+        const auto start = std::chrono::steady_clock::now();
+        host.start("slow");
+        std::this_thread::sleep_for(30ms);
+        expect(host.ask("next").size() == 1 && seconds(start) < 0.5, "Typing on gives up a slow answer");
+        expect(host.reports().empty(), "and that is no error");
+        host.start("slow");
+        std::this_thread::sleep_for(30ms);
+    }
+    Host host({folder, root / "replacing"});
+    expect(host.ask("fixed").size() == 1, "A later folder replaces an extension");
+}
+
+struct Loop {
+    std::mutex mutex;
+    std::condition_variable wake;
+    std::deque<std::function<void()>> functions;
+
+    void post(std::function<void()> function) {
+        const std::lock_guard lock(mutex);
+        functions.push_back(std::move(function));
+        wake.notify_one();
+    }
+    template <class Waiting> void runWhile(Waiting waiting) {
+        while (waiting()) {
+            std::unique_lock lock(mutex);
+            if (!wake.wait_for(lock, 20s, [this] { return !functions.empty(); })) {
+                expect(false, "Something is still to come");
+                return;
+            }
+            const auto function = std::move(functions.front());
+            functions.pop_front();
+            lock.unlock();
+            function();
+        }
+    }
+};
+
+void testSession() {
+    const Folders folders = {root / "cache", root / "data", root / "bundled"};
+    saveIndex(folders.cache / "index.tsv",
+        {{"id:one", "Portal 2", "", "C:\\one.exe", ItemKind::application, true, "", {}},
+            {"id:two", "Portal Revolution", "", "", ItemKind::application, false, "", {}}});
+    replaceFile(folders.extensions / "echo" / "init.lua",
+        "launcher.query(function(q) return { { title = 'echo ' .. q } } end)");
+    replaceFile(folders.data / "history.tsv", "damaged");
+    Loop loop;
+    const Session::Callbacks callbacks = {
+        .post = [&loop](std::function<void()> function) { loop.post(std::move(function)); }, .changed = [] {}};
+    {
+        Session session(folders, callbacks);
+        expect(session.problems().size() == 1 && std::filesystem::exists(folders.data / "history.tsv.damaged"),
+            "A damaged history is kept aside and said");
+        expect(std::filesystem::exists(folders.data / "config.lua"), "A first start writes the configuration");
+
+        session.setQuery("portal");
+        expect(session.rows().size() == 2 && session.rows()[0].title == "Portal 2", "Items are there at once");
+        const Row first = session.rows()[0];
+        std::vector<ActionKind> kinds;
+        for (const RowAction& action : first.actions)
+            kinds.push_back(action.kind);
+        expect(kinds == std::vector{ActionKind::open, ActionKind::openAsAdministrator, ActionKind::showInFolder,
+                            ActionKind::copyPath, ActionKind::pin},
+            "A program has its actions");
+        expect(session.rows()[1].actions.size() == 2, "A game has fewer");
+        loop.runWhile([&] { return session.waitingForExtensions(); });
+        expect(session.rows().size() == 3 && session.rows()[2].title == "echo portal", "Extensions come below");
+
+        expect(session.act(1, 1) && session.rows()[0].title == "Portal Revolution" && session.rows()[0].pinned,
+            "A row can be kept on top");
+        session.setQuery("6*7");
+        expect(session.rows().size() == 1 && session.rows()[0].title == "42", "A sum is a row");
+        expect(!session.act(5, 0), "A row that is not there does nothing");
+    }
+    replaceFile(folders.data / "config.lua", "launcher.settings { results = 1 } launcher.alias('pp', 'portal 2')");
+    {
+        Session session(folders, callbacks);
+        expect(session.problems().empty(), "No problems the second time");
+        session.setQuery("portal");
+        expect(session.rows().size() == 1 && session.rows()[0].title == "Portal Revolution", "The pin was remembered");
+        session.setQuery("pp");
+        expect(session.rows()[0].title == "Portal 2", "The alias works");
+        session.refresh();
+        const auto start = std::chrono::steady_clock::now();
+        while (seconds(start) < 0.3) {
+        }
+    } // The end does not wait for the loop, nor for all the icons.
+    loop.runWhile([&] { return !loop.functions.empty(); });
+
+    const Folders gone = {root / "cache", L"?:\\nowhere", root / "bundled"};
+    Session session(gone, callbacks);
+    expect(!session.problems().empty(), "A missing data folder is said");
+    session.setQuery("portal");
+    expect(!session.rows().empty(), "and the rest works");
+}
+
+void testProcesses() {
+    const uint32_t self = GetCurrentProcessId();
+    bool found = false;
+    for (const Process& process : runningProcesses())
+        found = found || (process.id == self && process.name == "launcher-app-tests.exe" && process.memory > 0);
+    expect(found, "This process is listed");
+    expect(!endProcess(self, "another.exe"), "A process with another name is not ended");
+}
+
+// The extension that comes with the launcher, against a copy of this program under a name of its own.
+void testKill() {
+    std::wstring self(32768, L'\0');
+    self.resize(GetModuleFileNameW(nullptr, self.data(), static_cast<DWORD>(self.size())));
+    std::filesystem::create_directories(root);
+    const std::filesystem::path victim = root / "launcher-test-victim.exe";
+    std::filesystem::copy_file(self, victim);
+    std::wstring command = L"victim wait";
+    STARTUPINFOW startup = {.cb = sizeof(startup)};
+    PROCESS_INFORMATION process = {};
+    if (!CreateProcessW(victim.c_str(), command.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr,
+            &startup, &process)) {
+        expect(false, "The victim starts");
+        return;
+    }
+    Host host({LAUNCHER_EXTENSIONS});
+    const auto rows = host.ask("kill launcher-test-VICTIM");
+    expect(rows.size() == 1 && rows[0].title == "launcher-test-victim.exe" && rows[0].actions.size() == 1,
+        "The program is listed");
+    if (rows.size() == 1)
+        host.run(rows[0]);
+    expect(WaitForSingleObject(process.hProcess, 5000) == WAIT_OBJECT_0, "and ended");
+    expect(host.ask("kill launcher-test-victim").empty(), "and no longer listed");
+    expect(host.reports().empty(), "without an error");
+    CloseHandle(process.hThread);
+    CloseHandle(process.hProcess);
+}
+
+void testDataFolder() {
+    const Folders now = {root / "cache", root / "old", root / "bundled"};
+    replaceFile(now.data / "config.lua", "-- mine");
+    replaceFile(now.data / "extensions" / "one" / "init.lua", "-- one");
+    const auto location = [&] { return readFile(now.cache / "data-folder.txt").value_or(""); };
+
+    expect(setDataFolder(now, "somewhere").has_value() && location().empty(), "Only a full path will do");
+    const auto fresh = root / L"new \u0416";
+    expect(!setDataFolder(now, fresh) && location() == toUtf8Text(fresh), "Another folder is remembered");
+    expect(readFile(fresh / "config.lua") == "-- mine" &&
+               readFile(fresh / "extensions" / "one" / "init.lua") == "-- one" &&
+               readFile(now.data / "config.lua") == "-- mine",
+        "The data is copied there and also stays");
+    replaceFile(root / "synced" / "config.lua", "-- from another PC");
+    expect(!setDataFolder(now, root / "synced") && readFile(root / "synced" / "config.lua") == "-- from another PC" &&
+               !std::filesystem::exists(root / "synced" / "extensions"),
+        "A folder with launcher data is used as it is");
+}
+
+// The real apps of this PC, saved only in the test's folder.
+void testWindows() {
+    Loop loop;
+    Session session({root / "cache", root / "data", root / "bundled"},
+        {.post = [&loop](std::function<void()> function) { loop.post(std::move(function)); }, .changed = [] {}});
+    for (const std::string_view round : {"first", "again"}) {
+        const auto start = std::chrono::steady_clock::now();
+        session.refresh();
+        loop.runWhile([&] { return session.refreshing(); });
+        std::println("{} time: {} items and {} icons in {:.0f} ms", round, session.itemCount(),
+            session.icons().icons.size(), seconds(start) * 1000);
+    }
+    size_t without = 0;
+    for (const char letter : std::string_view("abcdefghijklmnopqrstuvwxyz")) {
+        session.setQuery(std::string(1, letter));
+        expect(!session.rows().empty() || letter == 'j' || letter == 'z', "Every common letter finds something");
+        for (const Row& row : session.rows())
+            without += session.icons().find(row.iconKey) == nullptr;
+    }
+    expect(without == 0, std::format("{} rows have no icon", without));
+    const auto start = std::chrono::steady_clock::now();
+    Session next({root / "cache", root / "data", root / "bundled"},
+        {.post = [&loop](std::function<void()> function) { loop.post(std::move(function)); }, .changed = [] {}});
+    std::println("Ready from its files in {:.1f} ms", seconds(start) * 1000);
+}
+
+} // namespace
+
+int main(int count, char** arguments) {
+    constexpr std::pair<std::string_view, void (*)()> parts[] = {{"config", testConfig}, {"limit", testTimeLimit},
+        {"extensions", testExtensions}, {"session", testSession}, {"processes", testProcesses}, {"kill", testKill},
+        {"folder", testDataFolder}, {"windows", testWindows}};
+    const std::string_view name = count == 2 ? arguments[1] : "";
+    // What the kill part starts and ends.
+    if (name == "wait") {
+        Sleep(20000);
+        return 0;
+    }
+    const auto part = std::ranges::find(parts, name, &std::pair<std::string_view, void (*)()>::first);
+    if (part == std::end(parts)) {
+        std::println("Name a part: config, limit, extensions, session, processes, kill, folder, windows");
+        return 2;
+    }
+    if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED)))
+        return 1;
+    root = std::filesystem::temp_directory_path() / L"launcher-tests-\u0416" / name;
+    std::filesystem::remove_all(root);
+    part->second();
+    std::filesystem::remove_all(root);
+    std::println("{}", failures ? std::format("{} failed", failures) : "All passed");
+    return failures ? 1 : 0;
+}

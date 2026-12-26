@@ -1,0 +1,105 @@
+#include "platform/windows_actions.h"
+
+#include "platform/windows_text.h"
+
+#include <windows.h>
+
+#include <objbase.h>
+#include <psapi.h>
+#include <shellapi.h>
+#include <shlobj.h>
+#include <tlhelp32.h>
+
+#include <cstring>
+
+namespace launcher {
+namespace {
+
+bool execute(const std::wstring& file, const std::wstring& arguments, const wchar_t* verb, int show) {
+    SHELLEXECUTEINFOW info = {.cbSize = sizeof(info)};
+    info.fMask = SEE_MASK_FLAG_NO_UI | SEE_MASK_NOASYNC;
+    info.lpVerb = verb;
+    info.lpFile = file.c_str();
+    info.lpParameters = arguments.empty() ? nullptr : arguments.c_str();
+    info.nShow = show;
+    return ShellExecuteExW(&info) != FALSE;
+}
+
+} // namespace
+
+bool openItem(const std::string& id, OpenMode mode) {
+    return execute(toWide(id), {}, mode == OpenMode::administrator ? L"runas" : nullptr,
+        mode == OpenMode::inBackground ? SW_SHOWMINNOACTIVE : SW_SHOWNORMAL);
+}
+
+bool runProgram(const std::string& program, const std::string& arguments, bool hidden) {
+    return execute(toWide(program), toWide(arguments), nullptr, hidden ? SW_HIDE : SW_SHOWNORMAL);
+}
+
+bool showInFolder(const std::string& path) {
+    PIDLIST_ABSOLUTE item = nullptr;
+    if (FAILED(SHParseDisplayName(toWide(path).c_str(), nullptr, &item, 0, nullptr)))
+        return false;
+    const HRESULT result = SHOpenFolderAndSelectItems(item, 0, nullptr, 0);
+    CoTaskMemFree(item);
+    return SUCCEEDED(result);
+}
+
+bool copyText(std::string_view text) {
+    const std::wstring wide = toWide(text);
+    // Another program can have the clipboard open for a moment.
+    bool open = false;
+    for (int attempt = 0; attempt < 10 && !(open = OpenClipboard(nullptr)); ++attempt)
+        Sleep(5);
+    if (!open)
+        return false;
+    bool copied = false;
+    const size_t bytes = (wide.size() + 1) * sizeof(wchar_t);
+    if (const HGLOBAL memory = GlobalAlloc(GMEM_MOVEABLE, bytes)) {
+        std::memcpy(GlobalLock(memory), wide.c_str(), bytes);
+        GlobalUnlock(memory);
+        EmptyClipboard();
+        copied = SetClipboardData(CF_UNICODETEXT, memory) != nullptr;
+        if (!copied)
+            GlobalFree(memory);
+    }
+    CloseClipboard();
+    return copied;
+}
+
+std::vector<Process> runningProcesses() {
+    std::vector<Process> processes;
+    const HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snapshot == INVALID_HANDLE_VALUE)
+        return processes;
+    PROCESSENTRY32W entry = {.dwSize = sizeof(entry)};
+    for (BOOL more = Process32FirstW(snapshot, &entry); more; more = Process32NextW(snapshot, &entry)) {
+        Process process = {entry.th32ProcessID, toUtf8(entry.szExeFile), 0};
+        if (const HANDLE handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, process.id)) {
+            PROCESS_MEMORY_COUNTERS_EX memory = {.cb = sizeof(memory)};
+            if (GetProcessMemoryInfo(handle, reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&memory), sizeof(memory)))
+                process.memory = memory.PrivateUsage;
+            CloseHandle(handle);
+        }
+        processes.push_back(std::move(process));
+    }
+    CloseHandle(snapshot);
+    return processes;
+}
+
+bool endProcess(uint32_t id, std::string_view name) {
+    const HANDLE process = OpenProcess(PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, id);
+    if (!process)
+        return false;
+    wchar_t path[MAX_PATH * 2];
+    DWORD length = static_cast<DWORD>(std::size(path));
+    bool ended = false;
+    if (QueryFullProcessImageNameW(process, 0, path, &length)) {
+        const std::wstring_view full(path, length);
+        ended = toUtf8(full.substr(full.find_last_of(L'\\') + 1)) == name && TerminateProcess(process, 1);
+    }
+    CloseHandle(process);
+    return ended;
+}
+
+} // namespace launcher

@@ -1,0 +1,305 @@
+#include "core/calculator.h"
+#include "core/config.h"
+#include "core/hotkey.h"
+#include "core/icon_store.h"
+#include "core/search.h"
+#include "core/store.h"
+
+#include <chrono>
+#include <filesystem>
+#include <format>
+#include <fstream>
+#include <print>
+#include <string>
+#include <string_view>
+#include <vector>
+
+using namespace launcher;
+
+namespace {
+
+int failures = 0;
+
+void expect(bool condition, std::string_view what) {
+    if (condition)
+        return;
+    std::println("FAIL: {}", what);
+    ++failures;
+}
+
+constexpr int64_t day = 24 * 60 * 60;
+constexpr int64_t today = 20000 * day;
+
+Item app(std::string title, std::string keywords = "", ItemKind kind = ItemKind::application) {
+    std::string id = "id:" + title;
+    return {std::move(id), std::move(title), std::move(keywords), "", kind, false, "", {}};
+}
+
+const Search& sample() {
+    static const Search search({
+        app("Counter-Strike 2"),
+        app("Counter-Strike Global Offensive"),
+        app("Visual Studio"),
+        app("Visual Studio Code", "Code"),
+        app("Visual Studio Installer"),
+        app("Discord"),
+        app("Steam"),
+        app("Steam Desktop Authenticator"),
+        app("Steam Support Center", "", ItemKind::extra),
+        app("Registry Editor", "regedit"),
+        app("Remote Desktop Connection", "mstsc"),
+        app("7-Zip File Manager", "7zFM"),
+        app("NVCleanstall"),
+        app("Don't Touch this Button!"),
+        app("TrackMania\u00B2 Stadium"),
+        app("Uninstall ShareX", "", ItemKind::extra),
+        app("ShareX"),
+        app("Portal 2"),
+        app("Portal Revolution"),
+        app("Core Temp"),
+        app("Spotify"),
+        app("Caf\u00E9 M\u00FCller"),
+        app("Sound", "audio volume", ItemKind::setting),
+        app("Night Light", "blue", ItemKind::setting),
+        app("Bluetooth", "devices", ItemKind::setting),
+        app("Volume Mixer", "audio sound", ItemKind::setting),
+    });
+    return search;
+}
+
+std::vector<std::string> titles(
+    std::string_view query, const History& history = {}, const Pins& pins = {}, const Search& search = sample()) {
+    std::vector<std::string> result;
+    for (const Result& found : search.find(query, history, pins, today, 8))
+        result.push_back(found.item->title);
+    return result;
+}
+
+void expectFirst(std::string_view query, std::string_view title, const History& history = {}) {
+    const auto found = titles(query, history);
+    expect(!found.empty() && found.front() == title,
+        std::format("\"{}\" finds {} first, got {}", query, title, found.empty() ? "nothing" : found.front()));
+}
+
+void testMatching() {
+    expectFirst("steam", "Steam");
+    expectFirst("STEAM", "Steam");
+    expectFirst("disc", "Discord");
+    expectFirst("code", "Visual Studio Code");
+    expectFirst("vsc", "Visual Studio Code");
+    expectFirst("vscode", "Visual Studio Code");
+    expectFirst("visual studio", "Visual Studio");
+    expectFirst("visualstudio", "Visual Studio");
+    expectFirst("studio code", "Visual Studio Code");
+    expectFirst("code visual", "Visual Studio Code");
+    expectFirst("cs2", "Counter-Strike 2");
+    expectFirst("csgo", "Counter-Strike Global Offensive");
+    expectFirst("counterstrike", "Counter-Strike 2");
+    expectFirst("regedit", "Registry Editor");
+    expectFirst("mstsc", "Remote Desktop Connection");
+    expectFirst("7zip", "7-Zip File Manager");
+    expectFirst("cleanstall", "NVCleanstall");
+    expectFirst("dont touch", "Don't Touch this Button!");
+    expectFirst("trackmania2", "TrackMania\u00B2 Stadium");
+    expectFirst("cafe muller", "Caf\u00E9 M\u00FCller");
+    expectFirst("caf\u00E9", "Caf\u00E9 M\u00FCller");
+    expectFirst("sharex", "ShareX");
+    expectFirst("portal", "Portal 2");
+    expectFirst("sound", "Sound");
+    expectFirst("blue", "Bluetooth");
+    expect(titles("blue").size() == 2, "A keyword still finds its page");
+    expectFirst("audio mixer", "Volume Mixer");
+    expectFirst("cord", "Discord");
+
+    expect(titles("qqq").empty(), "Nonsense finds nothing");
+    expect(titles("!?").empty(), "Only punctuation finds nothing");
+    expect(titles("steam qqq").empty(), "Every word has to match");
+    expect(titles("\xC3").empty(), "Broken UTF-8 is harmless");
+}
+
+void testTypos() {
+    expectFirst("setam", "Steam");
+    expectFirst("disocrd", "Discord");
+    expectFirst("dicord", "Discord");
+    expectFirst("discorrd", "Discord");
+    expectFirst("spotfy", "Spotify");
+    expectFirst("tseam", "Steam");
+    expectFirst("visaul stduio", "Visual Studio");
+    expect(titles("dsi").empty(), "Short queries have no mistakes");
+    for (const std::string& title : titles("code"))
+        expect(title != "Core Temp", "A query that matches is not also taken as mistyped");
+}
+
+void testHistory() {
+    History history;
+    history.choose(fold("vs").letters, "id:Visual Studio Code", today);
+    expectFirst("vs", "Visual Studio Code", history);
+    expectFirst("v", "Visual Studio Code", history);
+    expectFirst("visual studio", "Visual Studio", history);
+
+    history.choose(fold("vs").letters, "id:Visual Studio", today);
+    history.choose(fold("vs").letters, "id:Visual Studio", today);
+    expectFirst("vs", "Visual Studio", history);
+
+    History older;
+    for (int i = 0; i < 3; ++i)
+        older.choose(fold("steam").letters, "id:Steam Desktop Authenticator", today - 60 * day);
+    expectFirst("steam", "Steam Desktop Authenticator", older);
+    older.choose(fold("steam").letters, "id:Steam", today);
+    expectFirst("steam", "Steam", older);
+
+    expect(titles("").empty(), "An empty query without a history finds nothing");
+    expect(titles("", older) == std::vector<std::string>{"Steam", "Steam Desktop Authenticator"},
+        "An empty query gives what was used");
+    expect(
+        titles("disc", history) == std::vector<std::string>{"Discord"}, "The history adds nothing that does not match");
+
+    older.prune(today + 365 * day);
+    expect(older.records.empty(), "A year later nothing counts");
+}
+
+void testStore() {
+    const std::filesystem::path folder = std::filesystem::temp_directory_path() / "launcher-tests";
+    std::filesystem::remove_all(folder);
+
+    const auto indexFile = folder / "index.tsv";
+    expect(!loadIndex(indexFile), "A missing index gives nothing");
+    expect(saveIndex(indexFile, sample().items()), "The index is saved");
+    expect(saveIndex(indexFile, sample().items()), "The index is replaced");
+    expect(loadIndex(indexFile) == sample().items(), "The index comes back as it was");
+
+    std::vector<Item> odd = {app("Tab\there\nand line")};
+    expect(saveIndex(indexFile, odd), "A title with a tab is saved");
+    const auto loaded = loadIndex(indexFile);
+    expect(loaded && loaded->size() == 1 && loaded->front().title == "Tab here and line",
+        "A tab in a title breaks nothing");
+
+    std::ofstream(indexFile, std::ios::binary | std::ios::trunc) << "launcher index 1\n0\tid\tcut off";
+    expect(!loadIndex(indexFile), "A damaged index gives nothing");
+    std::ofstream(indexFile, std::ios::binary | std::ios::trunc) << "launcher index 999\n";
+    expect(!loadIndex(indexFile), "Another version gives nothing");
+
+    History history;
+    history.choose(fold("caf\u00E9 2").letters, "id:Caf\u00E9 M\u00FCller", today);
+    history.choose({}, "id:Steam", today);
+    history.choose({}, "id:Steam", today + day);
+    const auto historyFile = folder / "history.tsv";
+    expect(saveHistory(historyFile, history), "The history is saved");
+    const auto back = loadHistory(historyFile);
+    expect(back && back->records.size() == 2 && back->records[0].query == U"cafe2" && back->records[1].query.empty() &&
+               back->records[1].weight == history.records[1].weight && back->records[1].last == today + day,
+        "The history comes back as it was");
+
+    Pins pins;
+    pins.add(fold("portal").letters, "id:Portal Revolution");
+    pins.add({}, "id:Steam");
+    expect(savePins(folder / "pins.tsv", pins), "The pins are saved");
+    const auto pinsBack = loadPins(folder / "pins.tsv");
+    expect(pinsBack && pinsBack->records == pins.records, "The pins come back as they were");
+
+    IconStore icons;
+    const IconPixels pixels(size_t(IconStore::size) * IconStore::size * 4, uint8_t(7));
+    icons.icons["one"] = {"stamp", std::make_shared<const IconPixels>(pixels)};
+    icons.icons["two"] = {"", std::make_shared<const IconPixels>(pixels)};
+    const auto iconFile = folder / "icons.bin";
+    expect(saveIcons(iconFile, icons), "The icons are saved");
+    const IconStore iconsBack = loadIcons(iconFile);
+    expect(iconsBack.icons.size() == 2 && iconsBack.find("one") && iconsBack.find("one")->stamp == "stamp" &&
+               *iconsBack.find("one")->pixels == pixels,
+        "The icons come back as they were");
+    std::filesystem::resize_file(iconFile, std::filesystem::file_size(iconFile) - 1);
+    expect(loadIcons(iconFile).icons.empty(), "Damaged icons give nothing");
+
+    std::filesystem::remove_all(folder);
+}
+
+void testPins() {
+    History history;
+    history.choose(fold("portal").letters, "id:Portal 2", today);
+    Pins pins;
+    pins.add(fold("portal").letters, "id:Portal Revolution");
+    expect(titles("Portal", history, pins) == std::vector<std::string>{"Portal Revolution", "Portal 2"},
+        "A pin is above what was chosen");
+    expect(titles("porta", history, pins).front() == "Portal 2", "A pin is only for its query");
+    pins.add(fold("portal").letters, "id:Steam");
+    expect(titles("portal", history, pins).front() == "Steam", "The latest pin is first, even if it does not match");
+    pins.remove(fold("portal").letters, "id:Steam");
+    pins.add(fold("portal").letters, "id:gone");
+    expect(titles("portal", history, pins).front() == "Portal Revolution", "A pinned item that is gone is left out");
+    pins.add({}, "id:Spotify");
+    expect(
+        titles("", history, pins) == std::vector<std::string>{"Spotify", "Portal 2"}, "An empty query can have pins");
+}
+
+void testAliases() {
+    std::vector<Item> items = sample().items();
+    const auto problems = applyAliases(items,
+        {{"vs", "visual studio", ""}, {"steam", "Discord", ""}, {"csfloat", "https://csfloat.com/search", "CSFloat"},
+            {"notes", "C:/notes.txt", ""}, {"x", "qqq", ""}});
+    expect(problems.size() == 1, "Only the alias of nothing is a problem");
+    const Search search(items);
+    const auto first = [&](std::string_view query) { return titles(query, {}, {}, search).front(); };
+    expect(first("vs") == "Visual Studio", "An alias finds its item");
+    expect(first("csf") == "CSFloat", "An alias matches while it is typed");
+    expect(first("notes") == "C:/notes.txt", "A file can have an alias");
+    expect(first("steam") == "Discord", "An alias in full is above a title");
+    expect(first("stea") == "Steam", "An alias in part is not");
+}
+
+void testCalculator() {
+    const std::pair<std::string_view, std::string_view> sums[] = {{"1+2", "3"}, {"2*(3+4)", "14"}, {"2 + 3 * 4", "14"},
+        {"0.1+0.2", "0.3"}, {"2^3^2", "512"}, {"-2^2", "-4"}, {"15% * 80", "12"}, {"10 % 4", "2"}, {"10 mod 4", "2"},
+        {"sqrt(16)", "4"}, {"SQRT(16) + 1", "5"}, {"2*pi", "6.28318530718"}, {"(1+2", "3"}, {"1/3", "0.333333333333"},
+        {"6 \u00D7 7", "42"}, {"0*-1", "0"}, {"2^40", "1099511627776"}, {"50%", "0.5"}};
+    for (const auto& [sum, result] : sums) {
+        const auto found = calculate(sum);
+        expect(found == result, std::format("{} is {}, got {}", sum, result, found.value_or("nothing")));
+    }
+    for (const std::string_view text :
+        {"", "7", "7-zip", "e", "pi", "1/0", "1+", "()", "steam", "2 3", "excel", "1+2)", "-5", "--"})
+        expect(!calculate(text), std::format("\"{}\" is no sum", text));
+    expect(!calculate(std::string(100000, '(')), "Many brackets are harmless");
+}
+
+void testHotkeys() {
+    expect(parseHotkey("Alt + Space") == Hotkey{1, 0x20}, "alt+space");
+    expect(parseHotkey("ctrl+shift+k") == Hotkey{6, 'K'}, "ctrl+shift+k");
+    expect(parseHotkey("f13") == Hotkey{0, 0x7C}, "f13");
+    for (const std::string_view text : {"", "k", "shift+k", "alt", "alt+", "alt+nothing", "f25", "hyper+k"})
+        expect(!parseHotkey(text), std::format("\"{}\" is no shortcut", text));
+}
+
+// Typing waits for the search, so a query over far more items than Windows has must stay well inside one picture.
+void testSpeed() {
+    std::vector<Item> many;
+    for (int i = 0; i < 100; ++i) {
+        for (const Item& item : sample().items()) {
+            many.push_back(item);
+            many.back().id += std::to_string(i);
+        }
+    }
+    const Search search(std::move(many));
+    for (const std::string_view query : {"s", "visual studio code", "visaul stduio cdoe"}) {
+        const auto start = std::chrono::steady_clock::now();
+        search.find(query, {}, {}, today, 8);
+        const double took = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+        std::println("\"{}\" over {} items: {:.2f} ms", query, search.items().size(), took);
+        expect(took < 50, "A search is fast");
+    }
+}
+
+} // namespace
+
+int main() {
+    testMatching();
+    testTypos();
+    testHistory();
+    testStore();
+    testPins();
+    testAliases();
+    testCalculator();
+    testHotkeys();
+    testSpeed();
+    std::println("{}", failures ? std::format("{} failed", failures) : "All passed");
+    return failures ? 1 : 0;
+}

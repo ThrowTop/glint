@@ -1,0 +1,36 @@
+#pragma once
+
+#include <string>
+#include <vector>
+
+namespace launcher {
+
+enum class ItemKind {
+    application,
+    // Manuals, websites, uninstallers: what installers put in the Start menu beside the program.
+    extra,
+    setting,
+    // An address or file from an alias in the configuration. Never in the saved index.
+    link,
+};
+
+struct Item {
+    // What Windows opens: "shell:AppsFolder\..." or "ms-settings:...". Also names the item in the history.
+    std::string id;
+    std::string title;
+    // More words that find the item, separated by spaces.
+    std::string keywords;
+    // The program or file behind it. Empty for Windows apps and settings pages.
+    std::string path;
+    ItemKind kind = ItemKind::application;
+    // Whether Windows can run it as administrator.
+    bool elevates = false;
+    // Changes when a Windows app is updated, and its icon perhaps with it. Empty for programs.
+    std::string version;
+    // From the configuration, so not in the saved index either.
+    std::vector<std::string> aliases;
+
+    bool operator==(const Item&) const = default;
+};
+
+} // namespace launcher

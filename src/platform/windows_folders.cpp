@@ -1,0 +1,66 @@
+#include "platform/windows_folders.h"
+
+#include "core/store.h"
+#include "platform/windows_text.h"
+
+#include <windows.h>
+
+#include <objbase.h>
+#include <shlobj.h>
+
+#include <algorithm>
+#include <array>
+#include <system_error>
+
+namespace launcher {
+namespace {
+
+constexpr const wchar_t* locationFile = L"data-folder.txt";
+constexpr std::array dataNames = {L"config.lua", L"history.tsv", L"pins.tsv", L"extensions"};
+
+std::filesystem::path knownFolder(const KNOWNFOLDERID& id) {
+    PWSTR text = nullptr;
+    SHGetKnownFolderPath(id, KF_FLAG_DEFAULT, nullptr, &text);
+    std::filesystem::path path = text ? text : L".";
+    CoTaskMemFree(text);
+    return path;
+}
+
+} // namespace
+
+Folders launcherFolders() {
+    Folders folders;
+    folders.cache = knownFolder(FOLDERID_LocalAppData) / L"launcher";
+    folders.data = knownFolder(FOLDERID_RoamingAppData) / L"launcher";
+    if (const auto location = readFile(folders.cache / locationFile); location && !location->empty())
+        folders.data = toWide(*location);
+    std::wstring program(32768, L'\0');
+    program.resize(GetModuleFileNameW(nullptr, program.data(), static_cast<DWORD>(program.size())));
+    folders.extensions = std::filesystem::path(program).parent_path() / L"extensions";
+    return folders;
+}
+
+std::optional<std::string> setDataFolder(const Folders& now, const std::filesystem::path& folder) {
+    if (!folder.is_absolute())
+        return "The folder has to be a full path.";
+    std::error_code error;
+    std::filesystem::create_directories(folder, error);
+    if (!std::filesystem::is_directory(folder, error))
+        return "The folder cannot be made.";
+    const bool used = std::ranges::any_of(
+        dataNames, [&](const wchar_t* name) { return std::filesystem::exists(folder / name, error); });
+    if (!used) {
+        for (const wchar_t* name : dataNames) {
+            if (!std::filesystem::exists(now.data / name, error))
+                continue;
+            std::filesystem::copy(now.data / name, folder / name, std::filesystem::copy_options::recursive, error);
+            if (error)
+                return "Not everything could be copied there; the old folder stays in use.";
+        }
+    }
+    if (!replaceFile(now.cache / locationFile, toUtf8(folder.wstring())))
+        return "The choice could not be saved.";
+    return std::nullopt;
+}
+
+} // namespace launcher

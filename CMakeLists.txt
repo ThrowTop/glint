@@ -1,0 +1,60 @@
+cmake_minimum_required(VERSION 4.3)
+project(launcher LANGUAGES CXX)
+
+set(CMAKE_CXX_EXTENSIONS OFF)
+enable_testing()
+
+function(launcher_target name)
+    target_compile_features(${name} PRIVATE cxx_std_23)
+    target_compile_options(${name} PRIVATE -Wall -Wextra -Wpedantic -Wno-missing-field-initializers)
+    target_compile_definitions(${name} PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _WIN32_WINNT=0x0A00)
+endfunction()
+
+# What to find and in which order, without anything of Windows or AppleUIKit.
+add_library(launcher_core STATIC
+    src/core/match.cpp src/core/history.cpp src/core/search.cpp src/core/store.cpp src/core/config.cpp
+    src/core/hotkey.cpp src/core/calculator.cpp src/core/icon_store.cpp)
+target_include_directories(launcher_core PUBLIC src)
+launcher_target(launcher_core)
+
+add_library(launcher_platform STATIC
+    src/platform/windows_index.cpp src/platform/settings_pages.cpp src/platform/windows_text.cpp
+    src/platform/windows_icons.cpp src/platform/windows_actions.cpp src/platform/windows_folders.cpp)
+target_link_libraries(launcher_platform PUBLIC launcher_core PRIVATE ole32 shell32 propsys uuid user32 gdi32)
+launcher_target(launcher_platform)
+target_compile_options(launcher_platform PRIVATE -Wno-language-extension-token) # __uuidof
+
+include(cmake/LuaJIT.cmake)
+add_library(launcher_lua STATIC src/lua/state.cpp src/lua/config_file.cpp src/lua/extension_host.cpp)
+target_link_libraries(launcher_lua PUBLIC launcher_core luajit PRIVATE launcher_platform ole32)
+launcher_target(launcher_lua)
+
+# What the panel shows and does, without AppleUIKit.
+add_library(launcher_app STATIC src/app/session.cpp)
+target_link_libraries(launcher_app PUBLIC launcher_lua launcher_platform PRIVATE ole32)
+launcher_target(launcher_app)
+
+# The extensions that come with the launcher, beside it.
+add_custom_target(launcher_extensions ALL
+    COMMAND "${CMAKE_COMMAND}" -E copy_directory_if_different
+        "${CMAKE_CURRENT_SOURCE_DIR}/extensions" "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/extensions")
+
+function(launcher_test_program name)
+    add_executable(launcher-${name}-tests tests/${name}_tests.cpp)
+    target_link_libraries(launcher-${name}-tests PRIVATE ${ARGN})
+    launcher_target(launcher-${name}-tests)
+    set_target_properties(launcher-${name}-tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests")
+endfunction()
+
+launcher_test_program(core launcher_core)
+launcher_test_program(app launcher_app ole32)
+
+target_compile_definitions(launcher-app-tests PRIVATE LAUNCHER_EXTENSIONS="${CMAKE_CURRENT_SOURCE_DIR}/extensions")
+
+add_test(NAME core COMMAND launcher-core-tests)
+set_tests_properties(core PROPERTIES TIMEOUT 20)
+# Each part in a process of its own, so ctest runs them at the same time.
+foreach(part config limit extensions session processes kill folder windows)
+    add_test(NAME ${part} COMMAND launcher-app-tests ${part})
+    set_tests_properties(${part} PROPERTIES TIMEOUT 20)
+endforeach()

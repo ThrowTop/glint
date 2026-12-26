@@ -1,0 +1,102 @@
+#include "lua/config_file.h"
+
+#include "core/hotkey.h"
+#include "lua/state.h"
+
+#include <format>
+
+namespace launcher {
+namespace {
+
+using namespace std::chrono_literals;
+
+Config& configOf(lua_State* state) { return *static_cast<Config*>(lua_touserdata(state, lua_upvalueindex(1))); }
+
+void readSetting(Config& config, std::string_view name, std::string_view value) {
+    bool good = true;
+    if (name == "hotkey") {
+        good = parseHotkey(value).has_value();
+        if (good)
+            config.hotkey = value;
+    } else if (name == "results") {
+        const int number = std::atoi(std::string(value).c_str());
+        good = number >= 1 && number <= 20;
+        if (good)
+            config.results = number;
+    } else if (name == "glass") {
+        good = value == "static" || value == "none";
+        if (good)
+            config.glass = value == "none" ? GlassSetting::none : GlassSetting::fixed;
+    } else if (name == "display") {
+        good = value == "main" || value == "pointer" || value == "active";
+        if (good)
+            config.display = value == "main"      ? DisplaySetting::main
+                             : value == "pointer" ? DisplaySetting::pointer
+                                                  : DisplaySetting::activeWindow;
+    } else {
+        config.problems.push_back(std::format("there is no setting \"{}\"", name));
+    }
+    if (!good)
+        config.problems.push_back(std::format("{} cannot be \"{}\"", name, value));
+}
+
+int settings(lua_State* state) {
+    luaL_checktype(state, 1, LUA_TTABLE);
+    lua_settop(state, 1);
+    lua_pushnil(state);
+    while (lua_next(state, 1)) {
+        // A copy of the name, because reading a number as text changes it where it is, which confuses lua_next.
+        lua_pushvalue(state, -2);
+        const char* const name = lua_tostring(state, -1);
+        const char* const value = lua_tostring(state, -2);
+        readSetting(configOf(state), name ? name : "?", value ? value : luaL_typename(state, -2));
+        lua_pop(state, 2);
+    }
+    return 0;
+}
+
+int alias(lua_State* state) {
+    const char* const text = luaL_checkstring(state, 1);
+    const char* const target = luaL_checkstring(state, 2);
+    const char* const title = luaL_optstring(state, 3, "");
+    luaL_argcheck(state, *text != 0, 1, "is empty");
+    luaL_argcheck(state, *target != 0, 2, "is empty");
+    configOf(state).aliases.push_back({text, target, title});
+    return 0;
+}
+
+} // namespace
+
+Config loadConfig(const std::filesystem::path& file) {
+    Config config;
+    LuaState lua(file.parent_path(), [&config](std::string text) { config.problems.push_back(std::move(text)); });
+    lua_newtable(lua.get());
+    for (const auto& [name, function] :
+        {std::pair<const char*, lua_CFunction>{"settings", settings}, {"alias", alias}}) {
+        lua_pushlightuserdata(lua.get(), &config);
+        lua_pushcclosure(lua.get(), function, 1);
+        lua_setfield(lua.get(), -2, name);
+    }
+    lua_setglobal(lua.get(), "launcher");
+    if (const LuaState::Call result = lua.run(file, 1s); result.outcome != LuaState::Outcome::done)
+        config.problems.push_back(result.error);
+    return config;
+}
+
+std::string_view newConfigFile() {
+    return R"(-- The launcher's settings. It reads them again when it opens after a change.
+
+launcher.settings {
+    -- hotkey = "alt+space",
+    -- results = 8,          -- rows at most, 1 to 20
+    -- glass = "static",     -- or "none"
+    -- display = "main",     -- or "pointer", "active": where the pointer or the active window is
+}
+
+-- Short names for programs, addresses and files. They match while they are being typed.
+-- launcher.alias("vs", "Visual Studio")
+-- launcher.alias("wiki", "https://en.wikipedia.org", "Wikipedia")
+)";
+}
+
+} // namespace launcher
