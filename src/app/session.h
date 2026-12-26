@@ -7,12 +7,15 @@
 #include "core/pins.h"
 #include "core/search.h"
 #include "lua/extension_host.h"
+#include "platform/windows_desktop.h"
 #include "platform/windows_folders.h"
 
 #include <atomic>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -21,6 +24,8 @@ namespace launcher {
 
 enum class ActionKind {
     open,
+    switchTo, // the open window of a program
+    closeWindow,
     openAsAdministrator,
     showInFolder,
     copyPath,
@@ -28,32 +33,45 @@ enum class ActionKind {
     copyResult,
     pin,
     unpin,
-    extension
+    command,      // puts its word into the field
+    extension,    // the function of an extension
+    stopActivity, // or removes one that has ended
 };
 
 struct RowAction {
     ActionKind kind = ActionKind::open;
     std::string title;
-    std::string symbol; // an SF Symbol
+    std::string symbol;   // an SF Symbol
+    std::string shortcut; // "ctrl+shift+c"
+    size_t index = 0;     // in the extension's row
 };
 
 struct Row {
     std::string title;
     std::string subtitle;
-    // In the icon store, or an image file, or neither: then the symbol.
+    // The first of these that is there: in the icon store, an image file, the icon of a file, a color, the symbol.
     std::string iconKey;
     std::string iconFile;
+    std::string iconOf;
+    std::string color;
     std::string symbol;
+    std::string accessory;
+    double progress = -1; // 0 to 1
     bool pinned = false;
+    bool running = false;
     // The first is what Enter does; the right arrow shows them all.
     std::vector<RowAction> actions;
 
     Item item;
     ExtensionRow extension;
-    std::string result; // of a sum
+    std::string result;  // of a sum
+    uint64_t window = 0; // the front one of a program
+    uint64_t activity = 0;
 };
 
 // Everything the panel shows and does, without the panel. For the window's thread, except where a function says so.
+//
+// There is a stack of pages: the search, on it the actions of a row, or a page of an extension. Typing concerns the top.
 class Session {
 public:
     struct Callbacks {
@@ -61,6 +79,25 @@ public:
         std::function<void(std::function<void()>)> post;
         // The rows, the icons, the settings or the problems are different.
         std::function<void()> changed;
+    };
+
+    struct Page {
+        uint64_t id = 0; // another one for every page that is opened
+        std::string title;
+        std::string query;
+        std::optional<Row> origin;
+        size_t left = 0; // the row below from which it was opened
+        // What it lists: the search, the origin's actions, or what an extension's function gives.
+        enum class Kind { search, actions, extension } kind = Kind::search;
+        size_t extension = 0;
+        int function = 0;
+
+        std::vector<Row> own;                     // of the launcher
+        std::map<size_t, std::vector<Row>> given; // of extensions, by their handler
+        bool old = false;                         // given is for the query before, until something comes
+        std::vector<Row> rows;                    // both
+        uint64_t number = 0;
+        bool waiting = false;
     };
 
     // Fast enough for the start: reads the launcher's own files and nothing from Windows.
@@ -77,12 +114,31 @@ public:
 
     // The rows are there when it returns, except those of extensions, which come in below them.
     void setQuery(std::string query);
-    const std::vector<Row>& rows() const { return rows_; }
-    bool waitingForExtensions() const { return waiting_; }
+    const std::string& query() const { return top().query; }
+    const std::vector<Row>& rows() const { return top().rows; }
+    bool waitingForExtensions() const { return top().waiting; }
 
-    // Can take a while, so hide the panel first unless keepsOpen. False when it did not work.
+    // All pages, the search first.
+    const std::vector<Page>& pages() const { return pages_; }
+    // How many pages lie below the top one.
+    size_t depth() const { return pages_.size() - 1; }
+    // What the top page is about; empty for the search.
+    const std::string& title() const { return top().title; }
+    // The row it was opened from, or null for the search.
+    const Row* origin() const { return depth() ? &*top().origin : nullptr; }
+
+    // Puts the actions of a row on top. False when there are none but Enter's.
+    bool showActions(size_t row);
+    // Back to the page below, and which of its rows was left. Nothing on the search itself.
+    std::optional<size_t> back();
+    // Back to an empty search.
+    void reset();
+
+    // Can take a while, so hide the panel first unless staysOpen. False when it did not work.
     bool act(size_t row, size_t action);
-    static bool keepsOpen(ActionKind kind) { return kind == ActionKind::pin || kind == ActionKind::unpin; }
+    bool staysOpen(size_t row, size_t action) const;
+    // The action of a row with this shortcut.
+    std::optional<size_t> actionWith(size_t row, std::string_view shortcut) const;
 
     // Brings the index, icons, configuration and extensions up to date in the background; for just after opening. The
     // rows on the screen stay as they are until the next query.
@@ -90,11 +146,26 @@ public:
     bool refreshing() const { return refreshing_; }
 
 private:
+    const Page& top() const { return pages_.back(); }
+    Page& top() { return pages_.back(); }
+    void fillSearch(Page& page);
+    void arrange(Page& page);
+    void ask(Page& page);
+    void push(Page page);
+    // The index is the row's on the top page.
+    bool perform(const Row& row, const RowAction& action, size_t index);
+
     void loadConfiguration();
     void startExtensions();
     void setItems(std::vector<Item> items);
-    void takeExtensionRows(uint64_t query, std::vector<ExtensionRow> rows, bool last);
+    void takeRows(uint64_t query, size_t handler, std::vector<ExtensionRow> rows);
+    void takeAnswered(uint64_t query);
+    void takeActivity(Activity activity);
+    void takeWindows(std::vector<OpenWindow> windows);
     Row rowFor(const Item& item) const;
+    Row rowFor(ExtensionRow given) const;
+    Row rowFor(const Activity& activity) const;
+    const OpenWindow* windowOf(const Item& item) const;
     // Runs the function on the window's thread, unless the session is gone by then.
     void post(std::function<void()> function);
     std::string dataStamp() const;
@@ -106,17 +177,19 @@ private:
     Config config_;
     std::string stamp_;         // of the configuration and extensions in use
     std::vector<Item> indexed_; // without aliases
+    std::vector<ExtensionCommand> commands_;
+    std::vector<OpenWindow> windows_;
+    std::vector<Activity> activities_;
     Search search_{{}};
     History history_;
     Pins pins_;
     IconStore icons_;
     std::vector<std::string> fileProblems_, aliasProblems_, extensionProblems_;
 
-    std::string query_;
-    std::u32string folded_;
+    std::vector<Page> pages_ = std::vector<Page>(1);
+    std::u32string folded_; // the query of the search
     uint64_t number_ = 0;
-    std::vector<Row> rows_;
-    bool waiting_ = false;
+    uint64_t lastPage_ = 0;
     bool refreshing_ = false;
 
     std::shared_ptr<Session*> self_;

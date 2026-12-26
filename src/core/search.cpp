@@ -23,7 +23,8 @@ double share(double weight) { return weight / (weight + 1); }
 double kindScore(ItemKind kind) {
     switch (kind) {
     case ItemKind::application:
-    case ItemKind::link: return 0;
+    case ItemKind::link:
+    case ItemKind::command: return 0;
     case ItemKind::extra: return -250;
     case ItemKind::setting: return -30;
     }

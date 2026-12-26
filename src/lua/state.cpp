@@ -111,29 +111,49 @@ void LuaState::hook(lua_State* state, lua_Debug*) {
     luaL_error(state, "took too long");
 }
 
+void LuaState::begin(std::chrono::milliseconds limit, const std::function<bool()>& abandon) {
+    deadline_ = std::chrono::steady_clock::now() + limit;
+    abandon_ = &abandon;
+    stopped_ = Outcome::done;
+    lua_sethook(state_, hook, LUA_MASKCOUNT, 1000);
+}
+
+// Takes the message off the stack when there is one.
+LuaState::Call LuaState::end(int status, lua_State* thread) {
+    lua_sethook(state_, nullptr, 0, 0);
+    abandon_ = nullptr;
+    if (status == 0)
+        return {};
+    if (status == LUA_YIELD)
+        return {Outcome::waiting, ""};
+    const char* const message = lua_tostring(thread, -1);
+    Call result = {stopped_ == Outcome::abandoned ? Outcome::abandoned : Outcome::failed,
+        message ? message : "an error without a message"};
+    lua_pop(thread, 1);
+    return result;
+}
+
 LuaState::Call LuaState::call(
     int arguments, int results, std::chrono::milliseconds limit, const std::function<bool()>& abandon) {
     const int function = lua_gettop(state_) - arguments;
     lua_pushcfunction(state_, describeError);
     lua_insert(state_, function);
-
-    deadline_ = std::chrono::steady_clock::now() + limit;
-    abandon_ = &abandon;
-    stopped_ = Outcome::done;
-    lua_sethook(state_, hook, LUA_MASKCOUNT, 1000);
-    const int status = lua_pcall(state_, arguments, results, function);
-    lua_sethook(state_, nullptr, 0, 0);
-    abandon_ = nullptr;
-
-    Call result;
-    if (status != 0) {
-        const char* const message = lua_tostring(state_, -1);
-        result = {stopped_ == Outcome::abandoned ? Outcome::abandoned : Outcome::failed,
-            message ? message : "an error without a message"};
-        lua_pop(state_, 1);
-    }
+    begin(limit, abandon);
+    const Call result = end(lua_pcall(state_, arguments, results, function), state_);
     lua_remove(state_, function);
     return result;
+}
+
+LuaState::Call LuaState::resume(
+    lua_State* thread, int arguments, std::chrono::milliseconds limit, const std::function<bool()>& abandon) {
+    begin(limit, abandon);
+    const int status = lua_resume(thread, arguments);
+    if (status != 0 && status != LUA_YIELD) {
+        // The thread's stack is still as it was at the error.
+        const char* const message = lua_tostring(thread, -1);
+        luaL_traceback(thread, thread, message ? message : "an error that is not text", 0);
+    }
+    return end(status, thread);
 }
 
 LuaState::Call LuaState::run(

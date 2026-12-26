@@ -16,7 +16,7 @@ namespace launcher {
 namespace {
 
 constexpr const wchar_t* locationFile = L"data-folder.txt";
-constexpr std::array dataNames = {L"config.lua", L"history.tsv", L"pins.tsv", L"extensions"};
+constexpr std::array dataNames = {L"config.lua", L"history.tsv", L"pins.tsv", L"extensions", L"storage"};
 
 std::filesystem::path knownFolder(const KNOWNFOLDERID& id) {
     PWSTR text = nullptr;
@@ -34,6 +34,9 @@ Folders launcherFolders() {
     folders.data = knownFolder(FOLDERID_RoamingAppData) / L"launcher";
     if (const auto location = readFile(folders.cache / locationFile); location && !location->empty())
         folders.data = toWide(*location);
+    // For trying things out without touching the owner's history.
+    if (wchar_t trial[MAX_PATH] = L""; GetEnvironmentVariableW(L"LAUNCHER_DATA", trial, MAX_PATH))
+        folders.data = trial;
     std::wstring program(32768, L'\0');
     program.resize(GetModuleFileNameW(nullptr, program.data(), static_cast<DWORD>(program.size())));
     folders.extensions = std::filesystem::path(program).parent_path() / L"extensions";

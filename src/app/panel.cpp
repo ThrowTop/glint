@@ -1,6 +1,8 @@
 #include "app/panel.h"
 
 #include <algorithm>
+#include <charconv>
+#include <optional>
 #include <string>
 
 using namespace aui;
@@ -22,29 +24,87 @@ void picture(const NSImage& image, const std::string& symbol, float size) {
     }
 }
 
+std::optional<Color> colorOf(const std::string& text) {
+    unsigned value = 0;
+    if (text.size() != 7 || text[0] != '#' || std::from_chars(&text[1], &text[7], value, 16).ptr != &text[7])
+        return std::nullopt;
+    return Color(static_cast<float>(value >> 16) / 255, static_cast<float>(value >> 8 & 255) / 255,
+        static_cast<float>(value & 255) / 255);
+}
+
+// "ctrl+shift+c" as the owner reads it.
+std::string shown(const std::string& shortcut) {
+    std::string text = shortcut;
+    bool first = true;
+    for (char& c : text) {
+        if (first && c >= 'a' && c <= 'z')
+            c = static_cast<char>(c - 'a' + 'A');
+        first = c == '+';
+    }
+    return text;
+}
+
+// The same words for a key that has been pressed; empty for one that no action can have.
+std::string pressed(const KeyPress& press) {
+    std::string text;
+    if (press.modifiers.contains(EventModifiers::Control))
+        text += "ctrl+";
+    if (press.modifiers.contains(EventModifiers::Option))
+        text += "alt+";
+    if (text.empty())
+        return "";
+    if (press.modifiers.contains(EventModifiers::Shift))
+        text += "shift+";
+    const char32_t key = press.key.character;
+    if (press.key == KeyEquivalent::Return)
+        return text + "enter";
+    if (press.key == KeyEquivalent::DeleteForward)
+        return text + "delete";
+    if (key >= 'A' && key <= 'Z')
+        return text + static_cast<char>(key - 'A' + 'a');
+    return key > ' ' && key < 0x7F ? text + static_cast<char>(key) : "";
+}
+
 struct RowView {
     struct Props {
         PanelModel* model;
         size_t index;
         NSImage image;
-        std::string title, subtitle, symbol;
-        bool selected, pinned, more;
+        std::string title, subtitle, symbol, color, accessory;
+        double progress = -1;
+        bool pinned = false, running = false, more = false;
         bool operator==(const Props&) const = default;
     } props;
 
     void body() {
         HStack({.alignment = VerticalAlignment::Center, .spacing = 12},
             [&] {
-                picture(props.image, props.symbol, 32);
+                if (const auto color = colorOf(props.color))
+                    RoundedRectangle{8}.fill(*color).frame({.width = 28, .height = 28}).padding(2);
+                else
+                    picture(props.image, props.symbol, 32);
                 VStack({.alignment = HorizontalAlignment::Leading, .spacing = 1}, [&] {
-                    Text(props.title).font(Font::system(14, Font::Weight::Medium)).lineLimit(1);
+                    HStack({.alignment = VerticalAlignment::Center, .spacing = 6}, [&] {
+                        Text(props.title).font(Font::system(14, Font::Weight::Medium)).lineLimit(1);
+                        // As below an open program in the Dock.
+                        if (props.running)
+                            Circle{}.fill(ShapeStyle::Secondary).frame({.width = 4, .height = 4});
+                    });
                     if (!props.subtitle.empty())
                         Text(props.subtitle)
                             .font(Font::system(11))
                             .foregroundStyle(ShapeStyle::Secondary)
                             .lineLimit(1)
                             .truncationMode(TextTruncationMode::Middle);
+                    if (props.progress >= 0)
+                        ProgressView(props.progress).controlSize(ControlSize::Mini);
                 }).frame({.maxWidth = infinity, .alignment = Alignment::Leading});
+                if (!props.accessory.empty())
+                    Text(props.accessory)
+                        .font(Font::system(12))
+                        .monospacedDigit()
+                        .foregroundStyle(ShapeStyle::Secondary)
+                        .lineLimit(1);
                 if (props.pinned)
                     Image({.systemName = "pin.fill"}).font(Font::system(11)).foregroundStyle(ShapeStyle::Secondary);
                 if (props.more)
@@ -55,8 +115,6 @@ struct RowView {
             .padding(Edge::Set::Horizontal, 10)
             .frame({.maxWidth = infinity})
             .frame({.height = layout::rowHeight})
-            .background(
-                props.selected ? Color::Primary.withOpacity(0.1) : Color::Clear, RoundedRectangle{layout::rowRadius})
             .contentShape(Rectangle{})
             .onHover([this](bool inside) {
                 if (inside)
@@ -73,19 +131,31 @@ bool Panel::cursorAtEnd() const {
     return !at || (at->isInsertion() && at->indices.lowerBound >= props.model->query.get().size());
 }
 
-void Panel::field(const Row* listed) {
+bool Panel::cursorAtStart() const {
+    const std::optional<TextSelection> at = cursor.get();
+    return props.model->query.get().empty() || (at && at->isInsertion() && at->indices.lowerBound == 0);
+}
+
+void Panel::field() {
     PanelModel* model = props.model;
+    const Session::Page& page = model->pages().back();
     HStack({.alignment = VerticalAlignment::Center, .spacing = 12},
         [&] {
-            // The item whose actions are listed takes the magnifying glass's place.
-            if (listed)
-                picture(model->icon(*listed), listed->symbol, 26);
-            else
-                Image({.systemName = "magnifyingglass"})
-                    .font(Font::system(20, Font::Weight::Medium))
-                    .foregroundStyle(ShapeStyle::Secondary)
-                    .frame({.width = 26, .height = 26});
-            TextField("Search",
+            // The row a page was opened from takes the magnifying glass's place.
+            ZStack([&] {
+                if (model->busy.get())
+                    ProgressView().controlSize(ControlSize::Small).transition(Transition::opacity);
+                else if (page.origin)
+                    ZStack([&] {
+                        picture(model->icon(*page.origin), page.origin->symbol, 26);
+                    }).transition(Transition::scale(0.6f).combined(Transition::opacity));
+                else
+                    Image({.systemName = "magnifyingglass"})
+                        .font(Font::system(20, Font::Weight::Medium))
+                        .foregroundStyle(ShapeStyle::Secondary)
+                        .transition(Transition::scale(0.6f).combined(Transition::opacity));
+            }).frame({.width = 26, .height = 26});
+            TextField(page.title.empty() ? "Search" : page.title.c_str(),
                 Binding<std::string>([model] { return model->query.get(); },
                     [model](std::string text) {
                         if (text != model->query.get())
@@ -96,76 +166,129 @@ void Panel::field(const Row* listed) {
                 .font(Font::system(22))
                 .focused(focused)
                 .onAppear([this] { focused = true; })
-                .onMoveCommand([this, model](MoveCommandDirection direction) {
-                    switch (direction) {
-                    case MoveCommandDirection::Up: model->move(-1); return KeyPress::Result::Handled;
-                    case MoveCommandDirection::Down: model->move(1); return KeyPress::Result::Handled;
-                    case MoveCommandDirection::Left:
-                        return model->hideActions() ? KeyPress::Result::Handled : KeyPress::Result::Ignored;
-                    case MoveCommandDirection::Right:
-                        return cursorAtEnd() && model->showActions() ? KeyPress::Result::Handled
-                                                                     : KeyPress::Result::Ignored;
-                    }
-                    return KeyPress::Result::Ignored;
-                })
-                .onExitCommand([model] {
-                    if (!model->hideActions())
-                        model->hide();
-                })
-                .onKeyPress(KeyEquivalent::Return, [model] {
-                    model->activate(model->selected.get());
-                    return KeyPress::Result::Handled;
+                .onChange(model->written.get(),
+                    [this, model](int, int) { cursor = TextSelection(model->query.get().size()); })
+                .onKeyPress(KeyPress::Phases::Down | KeyPress::Phases::Repeat, [this](const KeyPress& press) {
+                    return key(press) ? KeyPress::Result::Handled : KeyPress::Result::Ignored;
                 });
         })
         .padding(Edge::Set::Horizontal, 12)
         .frame({.height = layout::fieldHeight});
 }
 
-void Panel::list(const Row* listed, float height) {
+bool Panel::key(const KeyPress& press) {
     PanelModel* model = props.model;
-    const size_t selected = model->selected.get();
-    // By place, not by item: with every letter the rows are other ones, at once and without moving.
-    std::vector<RowView::Props> shown;
-    if (listed) {
-        for (const RowAction& action : listed->actions)
-            shown.push_back({.model = model, .index = shown.size(), .title = action.title, .symbol = action.symbol});
-    } else {
-        for (const Row& row : model->rows())
-            shown.push_back({.model = model,
-                .index = shown.size(),
-                .image = model->icon(row),
-                .title = row.title,
-                .subtitle = row.subtitle,
-                .symbol = row.symbol,
-                .pinned = row.pinned,
-                .more = shown.size() == selected && row.actions.size() > 1});
+    const auto held = [&](EventModifiers modifiers) { return press.modifiers.contains(modifiers); };
+    if (const std::string shortcut = pressed(press); !shortcut.empty()) {
+        if (model->press(shortcut))
+            return true;
+        const char32_t digit = press.key.character;
+        if (press.modifiers == EventModifiers::Control && digit >= '1' && digit <= '9') {
+            model->activate(digit - '1');
+            return true;
+        }
+        // As in a shell and in Vim, without leaving the letters.
+        if (press.modifiers == EventModifiers::Control && (digit == 'j' || digit == 'n')) {
+            model->move(1);
+            return true;
+        }
+        if (press.modifiers == EventModifiers::Control && (digit == 'k' || digit == 'p')) {
+            model->move(-1);
+            return true;
+        }
+        return false;
     }
-    if (selected < shown.size())
-        shown[selected].selected = true;
+    const auto page = static_cast<int>(model->visibleRows());
+    if (press.key == KeyEquivalent::UpArrow)
+        model->move(-1);
+    else if (press.key == KeyEquivalent::DownArrow)
+        model->move(1);
+    else if (press.key == KeyEquivalent::PageUp)
+        model->move(-page);
+    else if (press.key == KeyEquivalent::PageDown)
+        model->move(page);
+    else if (press.key == KeyEquivalent::Return)
+        model->activate(model->selected.get());
+    else if (press.key == KeyEquivalent::Escape)
+        return model->back() || (model->hide(), true);
+    else if (press.key == KeyEquivalent::Tab)
+        return model->complete(), true;
+    else if (press.key == KeyEquivalent::RightArrow)
+        return !held(EventModifiers::Shift) && cursorAtEnd() && model->showActions();
+    else if (press.key == KeyEquivalent::LeftArrow)
+        return !held(EventModifiers::Shift) && cursorAtStart() && model->back();
+    else if (press.key == KeyEquivalent::Delete)
+        return model->query.get().empty() && model->back();
+    else
+        return false;
+    return true;
+}
+
+void Panel::list(const Session::Page& page, bool top, float height) {
+    PanelModel* model = props.model;
+    const size_t selected =
+        top ? model->selected.get() : model->pages()[size_t(&page - model->pages().data()) + 1].left;
+    // By place, not by item: with every letter the rows are other ones, at once and without moving.
+    std::vector<RowView::Props> rows;
+    const bool actions = page.kind == Session::Page::Kind::actions;
+    for (const Row& row : page.rows) {
+        rows.push_back({.model = model,
+            .index = rows.size(),
+            .image = model->icon(row),
+            .title = row.title,
+            .subtitle = row.subtitle,
+            .symbol = row.symbol,
+            .color = row.color,
+            .accessory = actions ? shown(row.actions.front().shortcut) : row.accessory,
+            .progress = row.progress,
+            .pinned = row.pinned,
+            .running = row.running,
+            .more = rows.size() == selected && row.actions.size() > 1});
+    }
     ScrollViewReader([&](ScrollViewProxy proxy) {
         ScrollView([&] {
-            VStack({.spacing = layout::rowSpacing}, [&] {
-                ForEach(shown, &RowView::Props::index,
-                    [](const RowView::Props& row) { View<RowView>(RowView::Props(row)); });
+            ZStack({.alignment = Alignment::Top}, [&] {
+                // One highlight that glides, below the rows.
+                if (!rows.empty())
+                    RoundedRectangle{layout::rowRadius}
+                        .fill(Color::Primary.withOpacity(0.1))
+                        .frame({.height = layout::rowHeight})
+                        .offset(0, static_cast<float>(selected) * (layout::rowHeight + layout::rowSpacing))
+                        .animation(Animation::snappy(0.14f), selected);
+                VStack({.spacing = layout::rowSpacing}, [&] {
+                    ForEach(rows, &RowView::Props::index,
+                        [](const RowView::Props& row) { View<RowView>(RowView::Props(row)); });
+                });
             }).padding(Edge::Set::Bottom, layout::padding);
         })
             .frame({.height = height})
-            .onChange(selected, [proxy](size_t, size_t now) { proxy.scrollTo(now); });
+            .onChange(selected, [proxy](size_t, size_t now) { proxy.scrollTo(now); })
+            // The pages below lie to the left, and the top one comes from the right and goes there.
+            .offset(top ? 0 : -(layout::width - 2 * layout::padding))
+            .opacity(top ? 1 : 0)
+            .transition(Transition::move(Edge::Set::Trailing).combined(Transition::opacity));
     });
 }
 
 void Panel::body() {
     PanelModel* model = props.model;
-    const Row* listed = model->listed();
+    const std::vector<Session::Page>& pages = model->pages();
     const std::string notice = model->notice();
-    const size_t count = std::min(listed ? listed->actions.size() : model->rows().size(), model->visibleRows());
-    const float height = layout::listHeight(count);
+    const float height = layout::listHeight(std::min(pages.back().rows.size(), model->visibleRows()));
     const bool glass = model->glass() != GlassSetting::none;
     VStack({.spacing = 0},
         [&] {
-            field(listed);
-            if (count)
-                list(listed, height);
+            field();
+            ZStack({.alignment = Alignment::Top},
+                [&] {
+                    ForEach(pages, &Session::Page::id, [&](const Session::Page& page) {
+                        const bool top = &page == &pages.back();
+                        const float own = layout::listHeight(std::min(page.rows.size(), model->visibleRows()));
+                        list(page, top, own);
+                    });
+                })
+                .frame({.width = layout::width - 2 * layout::padding, .height = height, .alignment = Alignment::Top})
+                .clipped();
             if (!notice.empty()) {
                 HStack({.alignment = VerticalAlignment::Center, .spacing = 8},
                     [&] {

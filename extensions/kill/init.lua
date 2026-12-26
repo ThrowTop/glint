@@ -7,7 +7,13 @@ local function size(bytes)
     return ("%.0f MB"):format(bytes / 2 ^ 20)
 end
 
-launcher.command("kill", function(query)
+local about = {
+    title = "End Program",
+    subtitle = "Lists what is running, the largest first",
+    symbol = "xmark.octagon",
+}
+
+launcher.command("kill", about, function(query)
     query = query:lower()
     local found, count = {}, {}
     for _, process in ipairs(launcher.processes()) do
@@ -24,14 +30,17 @@ launcher.command("kill", function(query)
         local process = found[i]
         local row = {
             title = process.name,
-            subtitle = size(process.memory) .. ", process " .. process.id,
+            subtitle = "Process " .. process.id,
+            accessory = size(process.memory),
+            symbol = "xmark.octagon",
             actions = {
-                { title = "End", action = function() launcher.endProcess(process.id, process.name) end },
+                { title = "End", symbol = "xmark", keepOpen = true, action = function() launcher.endProcess(process.id, process.name) end },
             },
         }
         if count[process.name] > 1 then
             row.actions[2] = {
                 title = ("End all %d"):format(count[process.name]),
+                symbol = "xmark.circle",
                 action = function()
                     for _, other in ipairs(launcher.processes()) do
                         if other.name == process.name then

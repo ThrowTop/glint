@@ -1,0 +1,404 @@
+#include "lua/extension.h"
+
+#include "core/store.h"
+#include "lua/json.h"
+#include "platform/windows_actions.h"
+#include "platform/windows_desktop.h"
+#include "platform/windows_program.h"
+#include "platform/windows_web.h"
+
+#include <chrono>
+#include <condition_variable>
+#include <cstring>
+#include <mutex>
+
+namespace launcher {
+namespace {
+
+// Lua's errors leave a function without its C++ objects being destroyed. So these check what they were given first, and
+// make nothing with a destructor before that.
+
+Extension& extensionOf(lua_State* state) {
+    return *static_cast<Extension*>(lua_touserdata(state, lua_upvalueindex(1)));
+}
+
+std::string text(lua_State* state, int index) {
+    size_t length = 0;
+    const char* const value = lua_tolstring(state, index, &length);
+    return value ? std::string(value, length) : std::string();
+}
+
+void push(lua_State* state, std::string_view value) { lua_pushlstring(state, value.data(), value.size()); }
+
+void setField(lua_State* state, const char* name, std::string_view value) {
+    push(state, value);
+    lua_setfield(state, -2, name);
+}
+
+std::string lowercase(std::string value) {
+    for (char& c : value)
+        c = c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
+    return value;
+}
+
+int command(lua_State* state) {
+    const char* const keyword = luaL_checkstring(state, 1);
+    luaL_argcheck(state, *keyword != 0 && !std::strchr(keyword, ' '), 1, "has to be one word");
+    const bool described = lua_istable(state, 2);
+    luaL_checktype(state, described ? 3 : 2, LUA_TFUNCTION);
+    lua_settop(state, described ? 3 : 2);
+    Extension::Command command;
+    command.function = luaL_ref(state, LUA_REGISTRYINDEX);
+    command.shown.keyword = lowercase(keyword);
+    if (described) {
+        command.shown.title = stringField(state, "title");
+        command.shown.subtitle = stringField(state, "subtitle");
+        command.shown.symbol = stringField(state, "symbol");
+    }
+    Extension& extension = extensionOf(state);
+    if (command.shown.title.empty())
+        command.shown.title = extension.name;
+    extension.commands[command.shown.keyword] = std::move(command);
+    return 0;
+}
+
+int query(lua_State* state) {
+    luaL_checktype(state, 1, LUA_TFUNCTION);
+    lua_settop(state, 1);
+    extensionOf(state).queries.push_back(luaL_ref(state, LUA_REGISTRYINDEX));
+    return 0;
+}
+
+// The rows of the running query, before it ends.
+int show(lua_State* state) {
+    luaL_checktype(state, 1, LUA_TTABLE);
+    lua_settop(state, 1);
+    Extension& extension = extensionOf(state);
+    if (const ExtensionTask* const task = extension.running; task && task->query)
+        extension.callbacks().rows(task->query, task->handler, extension.readRows(state, task->query));
+    return 0;
+}
+
+int activity(lua_State* state) {
+    luaL_checktype(state, 1, LUA_TTABLE);
+    lua_settop(state, 1);
+    Extension& extension = extensionOf(state);
+    ExtensionTask* const task = extension.running;
+    if (!task || task->query)
+        return 0;
+    if (!task->activity)
+        task->activity = Activity{.id = task->id};
+    Activity& shown = *task->activity;
+    if (std::string title = stringField(state, "title"); !title.empty())
+        shown.title = std::move(title);
+    if (std::string text = stringField(state, "text"); !text.empty())
+        shown.text = std::move(text);
+    lua_getfield(state, 1, "progress");
+    if (lua_isnumber(state, -1))
+        shown.progress = lua_tonumber(state, -1);
+    lua_getfield(state, 1, "failed");
+    if (lua_toboolean(state, -1))
+        shown.state = Activity::State::failed;
+    if (shown.title.empty())
+        shown.title = extension.name;
+    extension.callbacks().activity(shown);
+    return 0;
+}
+
+int open(lua_State* state) {
+    luaL_checkstring(state, 1);
+    lua_pushboolean(state, openItem(text(state, 1), OpenMode::normal));
+    return 1;
+}
+
+int run(lua_State* state) {
+    const char* const program = luaL_checkstring(state, 1);
+    const char* const arguments = luaL_optstring(state, 2, "");
+    lua_pushboolean(state, runProgram(program, arguments, lua_toboolean(state, 3)));
+    return 1;
+}
+
+int showFile(lua_State* state) {
+    luaL_checkstring(state, 1);
+    lua_pushboolean(state, showInFolder(text(state, 1)));
+    return 1;
+}
+
+int copy(lua_State* state) {
+    luaL_checkstring(state, 1);
+    lua_pushboolean(state, copyText(text(state, 1)));
+    return 1;
+}
+
+int clipboard(lua_State* state) {
+    push(state, clipboardText());
+    return 1;
+}
+
+int processes(lua_State* state) {
+    const std::vector<Process> running = runningProcesses();
+    lua_createtable(state, static_cast<int>(running.size()), 0);
+    int position = 0;
+    for (const Process& process : running) {
+        lua_createtable(state, 0, 3);
+        lua_pushnumber(state, process.id);
+        lua_setfield(state, -2, "id");
+        setField(state, "name", process.name);
+        lua_pushnumber(state, static_cast<double>(process.memory));
+        lua_setfield(state, -2, "memory");
+        lua_rawseti(state, -2, ++position);
+    }
+    return 1;
+}
+
+int endProcess(lua_State* state) {
+    const auto id = static_cast<uint32_t>(luaL_checknumber(state, 1));
+    const char* const name = luaL_checkstring(state, 2);
+    lua_pushboolean(state, launcher::endProcess(id, name));
+    return 1;
+}
+
+int windows(lua_State* state) {
+    const std::vector<OpenWindow> open = openWindows();
+    lua_createtable(state, static_cast<int>(open.size()), 0);
+    int position = 0;
+    for (const OpenWindow& window : open) {
+        lua_createtable(state, 0, 4);
+        lua_pushnumber(state, static_cast<double>(window.id));
+        lua_setfield(state, -2, "id");
+        setField(state, "title", window.title);
+        setField(state, "program", window.program);
+        lua_pushboolean(state, window.minimized);
+        lua_setfield(state, -2, "minimized");
+        lua_rawseti(state, -2, ++position);
+    }
+    return 1;
+}
+
+int showWindow(lua_State* state) {
+    lua_pushboolean(state, launcher::showWindow(static_cast<uint64_t>(luaL_checknumber(state, 1))));
+    return 1;
+}
+
+int closeWindow(lua_State* state) {
+    lua_pushboolean(state, launcher::closeWindow(static_cast<uint64_t>(luaL_checknumber(state, 1))));
+    return 1;
+}
+
+int userFolder(lua_State* state) {
+    const std::string folder = knownFolder(luaL_checkstring(state, 1));
+    if (folder.empty())
+        lua_pushnil(state);
+    else
+        push(state, folder);
+    return 1;
+}
+
+// The files and folders in a folder, or nothing when it cannot be read.
+int list(lua_State* state) {
+    luaL_checkstring(state, 1);
+    const std::string folder = text(state, 1);
+    std::error_code error;
+    std::filesystem::directory_iterator entries(
+        std::u8string(folder.begin(), folder.end()), std::filesystem::directory_options::skip_permission_denied, error);
+    if (error)
+        return 0;
+    lua_newtable(state);
+    int position = 0;
+    for (; entries != std::filesystem::directory_iterator() && position < 20000; entries.increment(error)) {
+        if (error)
+            break;
+        lua_createtable(state, 0, 5);
+        setField(state, "name", toUtf8Text(entries->path().filename()));
+        setField(state, "path", toUtf8Text(entries->path()));
+        std::error_code ignored;
+        const bool isFolder = entries->is_directory(ignored);
+        lua_pushboolean(state, isFolder);
+        lua_setfield(state, -2, "folder");
+        lua_pushnumber(state, isFolder ? 0 : static_cast<double>(entries->file_size(ignored)));
+        lua_setfield(state, -2, "size");
+        const auto time = std::chrono::clock_cast<std::chrono::system_clock>(entries->last_write_time(ignored));
+        lua_pushnumber(state, static_cast<double>(std::chrono::system_clock::to_time_t(time)));
+        lua_setfield(state, -2, "time");
+        lua_rawseti(state, -2, ++position);
+    }
+    return 1;
+}
+
+int decode(lua_State* state) {
+    luaL_checkstring(state, 1);
+    if (!pushJson(state, text(state, 1)))
+        lua_pushnil(state);
+    return 1;
+}
+
+int encode(lua_State* state) {
+    luaL_checkany(state, 1);
+    push(state, toJson(state, 1));
+    return 1;
+}
+
+std::filesystem::path storageOf(const Extension& extension, const std::filesystem::path& folder) {
+    return folder / std::u8string(extension.name.begin(), extension.name.end()).append(u8".json");
+}
+
+// What waits yields, and its results come from the thread that did the work. Not possible while init.lua runs.
+bool canWait(lua_State* state) {
+    const bool main = lua_pushthread(state);
+    lua_pop(state, 1);
+    const Extension& extension = extensionOf(state);
+    return !main && extension.running && extension.running->thread == state;
+}
+
+int waiting(lua_State* state, LuaWait wait) {
+    extensionOf(state).wait = std::move(wait);
+    return 0;
+}
+
+constexpr char onlyInHandlers[] = "can only be used in a query or an action";
+
+int wait(lua_State* state) {
+    const double seconds = luaL_checknumber(state, 1);
+    if (!canWait(state))
+        return luaL_error(state, onlyInHandlers);
+    waiting(state, [seconds](std::stop_token stop, const auto&) -> LuaResults {
+        std::mutex mutex;
+        std::condition_variable_any wake;
+        std::unique_lock lock(mutex);
+        wake.wait_for(lock, stop, std::chrono::duration<double>(seconds), [] { return false; });
+        return [](lua_State*) { return 0; };
+    });
+    return lua_yield(state, 0);
+}
+
+WebRequest readRequest(lua_State* state) {
+    WebRequest request{.address = text(state, 1)};
+    if (!lua_istable(state, 2))
+        return request;
+    lua_settop(state, 2);
+    if (std::string method = stringField(state, "method"); !method.empty())
+        request.method = std::move(method);
+    request.body = stringField(state, "body");
+    lua_pushstring(state, "headers");
+    lua_rawget(state, 2);
+    if (lua_istable(state, -1)) {
+        lua_pushnil(state);
+        while (lua_next(state, -2)) {
+            if (lua_type(state, -2) == LUA_TSTRING && lua_isstring(state, -1))
+                request.headers.emplace_back(lua_tostring(state, -2), lua_tostring(state, -1));
+            lua_pop(state, 1);
+        }
+    }
+    return request;
+}
+
+int fetch(lua_State* state) {
+    luaL_checkstring(state, 1);
+    if (!canWait(state))
+        return luaL_error(state, onlyInHandlers);
+    waiting(state, [request = readRequest(state)](std::stop_token stop, const auto&) -> LuaResults {
+        return [answer = launcher::fetch(request, stop)](lua_State* state) {
+            if (!answer.status) {
+                lua_pushnil(state);
+                push(state, answer.error);
+                return 2;
+            }
+            lua_createtable(state, 0, 3);
+            lua_pushnumber(state, answer.status);
+            lua_setfield(state, -2, "status");
+            lua_pushboolean(state, answer.status >= 200 && answer.status < 300);
+            lua_setfield(state, -2, "ok");
+            setField(state, "body", answer.body);
+            return 1;
+        };
+    });
+    return lua_yield(state, 0);
+}
+
+ProgramCall readCall(lua_State* state) {
+    ProgramCall call;
+    lua_settop(state, 1);
+    call.program = stringField(state, "program");
+    call.input = stringField(state, "input");
+    call.folder = stringField(state, "folder");
+    lua_pushstring(state, "arguments");
+    lua_rawget(state, 1);
+    if (lua_istable(state, -1)) {
+        for (size_t i = 1; i <= lua_objlen(state, -1); ++i) {
+            lua_rawgeti(state, -1, static_cast<int>(i));
+            call.arguments.push_back(text(state, -1));
+            lua_pop(state, 1);
+        }
+    }
+    lua_pushstring(state, "line");
+    lua_rawget(state, 1);
+    if (lua_isfunction(state, -1))
+        extensionOf(state).running->lineFunction = luaL_ref(state, LUA_REGISTRYINDEX);
+    return call;
+}
+
+int execute(lua_State* state) {
+    luaL_checktype(state, 1, LUA_TTABLE);
+    if (!canWait(state))
+        return luaL_error(state, onlyInHandlers);
+    ProgramCall call = readCall(state);
+    const bool lines = extensionOf(state).running->lineFunction != 0;
+    waiting(state, [call = std::move(call), lines](std::stop_token stop, const auto& line) -> LuaResults {
+        const ProgramResult result = runForOutput(call, stop, lines ? line : std::function<void(std::string)>());
+        return [result](lua_State* state) {
+            if (!result.started) {
+                lua_pushnil(state);
+                push(state, result.errors);
+                return 2;
+            }
+            lua_createtable(state, 0, 3);
+            lua_pushnumber(state, result.code);
+            lua_setfield(state, -2, "code");
+            setField(state, "output", result.output);
+            setField(state, "errors", result.errors);
+            return 1;
+        };
+    });
+    return lua_yield(state, 0);
+}
+
+constexpr std::pair<const char*, lua_CFunction> api[] = {{"command", command}, {"query", query}, {"show", show},
+    {"activity", activity}, {"open", open}, {"run", run}, {"showFile", showFile}, {"copy", copy},
+    {"clipboard", clipboard}, {"processes", processes}, {"endProcess", endProcess}, {"windows", windows},
+    {"showWindow", showWindow}, {"closeWindow", closeWindow}, {"userFolder", userFolder}, {"list", list},
+    {"decode", decode}, {"encode", encode}, {"wait", wait}, {"fetch", fetch}, {"execute", execute}};
+
+} // namespace
+
+void ExtensionApi::install(Extension& extension) {
+    lua_State* const state = extension.lua.get();
+    lua_newtable(state);
+    const auto add = [&](const char* name, lua_CFunction function) {
+        lua_pushlightuserdata(state, &extension);
+        lua_pushcclosure(state, function, 1);
+        lua_setfield(state, -2, name);
+    };
+    for (const auto& [name, function] : api)
+        add(name, function);
+    // What was saved the last time, as a table; nil the first time.
+    add("load", [](lua_State* state) {
+        const Extension& extension = extensionOf(state);
+        const auto content = readFile(storageOf(extension, extension.host.storage_));
+        if (!content || !pushJson(state, *content))
+            lua_pushnil(state);
+        return 1;
+    });
+    add("save", [](lua_State* state) {
+        luaL_checkany(state, 1);
+        const Extension& extension = extensionOf(state);
+        std::error_code error;
+        std::filesystem::create_directories(extension.host.storage_, error);
+        lua_pushboolean(state, replaceFile(storageOf(extension, extension.host.storage_), toJson(state, 1)));
+        return 1;
+    });
+    push(state, toUtf8Text(extension.lua.folder()));
+    lua_setfield(state, -2, "folder");
+    lua_setglobal(state, "launcher");
+}
+
+} // namespace launcher

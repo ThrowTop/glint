@@ -6,6 +6,7 @@
 #include "platform/windows_shortcut.h"
 
 #include <string>
+#include <thread>
 #include <unordered_map>
 #include <vector>
 
@@ -38,9 +39,8 @@ public:
     void hide();
 
     // Read in a body, these run it again when they change.
-    const std::vector<Row>& rows() const;
-    // The row whose actions are listed instead of the rows, or null.
-    const Row* listed() const;
+    const std::vector<Session::Page>& pages() const;
+    const std::vector<Row>& rows() const { return pages().back().rows; }
     std::string notice() const;
     aui::NSImage icon(const Row& row);
 
@@ -51,26 +51,36 @@ public:
     void setQuery(std::string text);
     void move(int by);
     void point(size_t index);
-    void activate(size_t index);
+    // Does an action of a row; the first is Enter's.
+    void activate(size_t row, size_t action = 0);
+    // False when the selected row has no action with this shortcut.
+    bool press(const std::string& shortcut);
     // Lists the selected row's actions. False when there are no others than Enter's.
     bool showActions();
-    bool hideActions();
+    // Puts a command's word into the field, or lists the actions.
+    void complete();
+    // To the page below. False on the search.
+    bool back();
 
     aui::ObservationTracked<std::string> query;
     aui::ObservationTracked<size_t> selected = 0;
     // The panel has its full size: it grows to it when it opens.
     aui::ObservationTracked<bool> settled = false;
+    // Changes when the launcher and not the owner has written the query: the cursor belongs behind it then.
+    aui::ObservationTracked<int> written = 0;
+    // Rows have been awaited for so long that it should show.
+    aui::ObservationTracked<bool> busy = false;
 
 private:
     void changed();
     void redraw() { revision_ = revision_.get() + 1; }
     void useShortcut();
-    size_t count() const;
+    // Shows what the session has, after its page or query changed.
+    void follow(size_t select);
+    void watchBusy();
 
     aui::ObservationTracked<int> revision_ = 0;
-    aui::ObservationTracked<bool> listing_ = false;
-    size_t listedRow_ = 0;
-    size_t selectedRow_ = 0; // to come back to from the actions
+    int waits_ = 0;
     bool shown_ = false;
     bool wasRefreshing_ = false;
     std::string shortcutProblem_;
@@ -82,7 +92,7 @@ private:
         aui::NSImage image;
     };
     std::unordered_map<std::string, CachedIcon> storeIcons_;
-    std::unordered_map<std::string, aui::NSImage> fileIcons_;
+    std::unordered_map<std::string, aui::NSImage> fileIcons_; // of image files, and of files by "of:" and the path
 
     Session session_;
     int maximumRows_;

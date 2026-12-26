@@ -31,6 +31,8 @@ std::string stampOf(const Item& item) {
     return error ? std::string() : std::to_string(time.time_since_epoch().count());
 }
 
+} // namespace
+
 std::optional<IconPixels> readIcon(const std::string& name) {
     ComPtr<IShellItemImageFactory> factory;
     if (FAILED(SHCreateItemFromParsingName(toWide(name).c_str(), nullptr, IID_PPV_ARGS(&factory))))
@@ -75,11 +77,11 @@ std::optional<IconPixels> readIcon(const std::string& name) {
     return pixels;
 }
 
-} // namespace
-
 std::string iconKey(const Item& item) {
     if (item.kind == ItemKind::setting)
         return settingsApp;
+    if (item.kind == ItemKind::command)
+        return {};
     // An address has only the icon of the browser.
     return item.kind == ItemKind::link && item.path.empty() ? std::string() : item.id;
 }

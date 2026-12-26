@@ -1,219 +1,156 @@
-#include "lua/extension_host.h"
-
-#include "lua/state.h"
-#include "platform/windows_actions.h"
+#include "lua/extension.h"
 
 #include <windows.h>
 
 #include <objbase.h>
 
 #include <algorithm>
-#include <cstring>
 #include <format>
-#include <map>
-#include <system_error>
 #include <utility>
 
 namespace launcher {
 
 using namespace std::chrono_literals;
 
-// An extension with its Lua state.
-class Extension {
-public:
-    Extension(
-        std::string name, const std::filesystem::path& folder, size_t index, const ExtensionHost::Callbacks& callbacks)
-        : name(std::move(name)),
-          index(index),
-          callbacks(callbacks),
-          lua(folder, [this](std::string text) { report(text); }) {}
-
-    void report(std::string_view text) const { callbacks.report(std::format("{}: {}", name, text)); }
-
-    bool finished(const LuaState::Call& call) const {
-        if (call.outcome == LuaState::Outcome::failed)
-            report(call.error);
-        return call.outcome == LuaState::Outcome::done;
-    }
-
-    // The rows a handler gives for the text. Empty when it fails or is abandoned.
-    std::vector<ExtensionRow> ask(
-        int handler, std::string_view text, uint64_t query, const std::function<bool()>& abandon);
-
-    std::string name;
-    size_t index;
-    const ExtensionHost::Callbacks& callbacks;
-    LuaState lua;
-    std::map<std::string, int> commands; // by keyword
-    std::vector<int> queries;
-
-    // The functions of the rows that can still be on the screen, by query.
-    struct Shown {
-        uint64_t query = 0;
-        std::vector<int> functions;
-    };
-    std::deque<Shown> shown;
-};
+Extension::Extension(std::string name, const std::filesystem::path& folder, size_t index, ExtensionHost& host)
+    : name(std::move(name)), index(index), host(host), lua(folder, [this](std::string text) { report(text); }) {}
 
 namespace {
 
-Extension& extensionOf(lua_State* state) {
-    return *static_cast<Extension*>(lua_touserdata(state, lua_upvalueindex(1)));
+double numberField(lua_State* state, const char* name, double otherwise) {
+    lua_pushstring(state, name);
+    lua_rawget(state, -2);
+    const double number = lua_isnumber(state, -1) ? lua_tonumber(state, -1) : otherwise;
+    lua_pop(state, 1);
+    return number;
 }
 
-std::string lowercase(std::string_view text) {
-    std::string result(text);
-    for (char& c : result)
-        c = c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
-    return result;
+bool booleanField(lua_State* state, const char* name) {
+    lua_pushstring(state, name);
+    lua_rawget(state, -2);
+    const bool value = lua_toboolean(state, -1);
+    lua_pop(state, 1);
+    return value;
 }
-
-int command(lua_State* state) {
-    const char* const keyword = luaL_checkstring(state, 1);
-    luaL_argcheck(state, *keyword != 0 && !std::strchr(keyword, ' '), 1, "has to be one word");
-    luaL_checktype(state, 2, LUA_TFUNCTION);
-    lua_settop(state, 2);
-    const int function = luaL_ref(state, LUA_REGISTRYINDEX);
-    extensionOf(state).commands[lowercase(keyword)] = function;
-    return 0;
-}
-
-int query(lua_State* state) {
-    luaL_checktype(state, 1, LUA_TFUNCTION);
-    lua_settop(state, 1);
-    extensionOf(state).queries.push_back(luaL_ref(state, LUA_REGISTRYINDEX));
-    return 0;
-}
-
-int open(lua_State* state) {
-    const char* const target = luaL_checkstring(state, 1);
-    lua_pushboolean(state, openItem(target, OpenMode::normal));
-    return 1;
-}
-
-int run(lua_State* state) {
-    const char* const program = luaL_checkstring(state, 1);
-    const char* const arguments = luaL_optstring(state, 2, "");
-    lua_pushboolean(state, runProgram(program, arguments, lua_toboolean(state, 3)));
-    return 1;
-}
-
-int copy(lua_State* state) {
-    size_t length = 0;
-    const char* const text = luaL_checklstring(state, 1, &length);
-    lua_pushboolean(state, copyText({text, length}));
-    return 1;
-}
-
-int processes(lua_State* state) {
-    const std::vector<Process> running = runningProcesses();
-    lua_createtable(state, static_cast<int>(running.size()), 0);
-    int position = 0;
-    for (const Process& process : running) {
-        lua_createtable(state, 0, 3);
-        lua_pushnumber(state, process.id);
-        lua_setfield(state, -2, "id");
-        lua_pushlstring(state, process.name.data(), process.name.size());
-        lua_setfield(state, -2, "name");
-        lua_pushnumber(state, static_cast<double>(process.memory));
-        lua_setfield(state, -2, "memory");
-        lua_rawseti(state, -2, ++position);
-    }
-    return 1;
-}
-
-int endProcess(lua_State* state) {
-    const auto id = static_cast<uint32_t>(luaL_checknumber(state, 1));
-    const char* const name = luaL_checkstring(state, 2);
-    lua_pushboolean(state, launcher::endProcess(id, name));
-    return 1;
-}
-
-constexpr std::pair<const char*, lua_CFunction> api[] = {{"command", command}, {"query", query}, {"open", open},
-    {"run", run}, {"copy", copy}, {"processes", processes}, {"endProcess", endProcess}};
 
 } // namespace
 
-std::vector<ExtensionRow> Extension::ask(
-    int handler, std::string_view text, uint64_t query, const std::function<bool()>& abandon) {
-    lua_State* const state = lua.get();
-    lua_rawgeti(state, LUA_REGISTRYINDEX, handler);
-    lua_pushlstring(state, text.data(), text.size());
-    if (!finished(lua.call(1, 1, 1s, abandon)))
-        return {};
-
+std::vector<ExtensionRow> Extension::readRows(lua_State* state, uint64_t query) {
     std::vector<ExtensionRow> rows;
-    std::vector<int> functions;
-    // Takes the function off the stack, or whatever else is there.
-    const auto keep = [&](std::string title, std::vector<ExtensionAction>& actions) {
-        if (!lua_isfunction(state, -1)) {
-            lua_pop(state, 1);
-            return;
-        }
-        const int function = luaL_ref(state, LUA_REGISTRYINDEX);
-        functions.push_back(function);
-        actions.push_back({std::move(title), function});
-    };
-    const auto rawField = [&](const char* field) {
+    if (!lua_istable(state, -1)) {
+        if (!lua_isnoneornil(state, -1))
+            report("a query has to return a list of rows");
+        return rows;
+    }
+    std::vector<int>& kept = functions[query];
+    // The function in a field of the table on top, or 0.
+    const auto function = [&](const char* field) {
         lua_pushstring(state, field);
         lua_rawget(state, -2);
+        if (!lua_isfunction(state, -1)) {
+            lua_pop(state, 1);
+            return 0;
+        }
+        kept.push_back(luaL_ref(state, LUA_REGISTRYINDEX));
+        return kept.back();
     };
-    if (lua_istable(state, -1)) {
-        const size_t count = std::min<size_t>(lua_objlen(state, -1), 50);
-        for (size_t i = 1; i <= count; ++i) {
-            lua_rawgeti(state, -1, static_cast<int>(i));
+    const auto filePath = [&](const char* field) {
+        const std::string file = stringField(state, field);
+        return file.empty() ? file : toUtf8Text(lua.folder() / std::u8string(file.begin(), file.end()));
+    };
+    // The action described by the table on top, which can be the row itself.
+    const auto readAction = [&](std::string title, std::vector<ExtensionAction>& actions) {
+        ExtensionAction action{.title = std::move(title),
+            .symbol = stringField(state, "symbol"),
+            .shortcut = stringField(state, "shortcut"),
+            .query = stringField(state, "query"),
+            .keepsOpen = booleanField(state, "keepOpen")};
+        if ((action.function = function("page")))
+            action.page = true;
+        else
+            action.function = function("action");
+        if (action.function || !action.query.empty())
+            actions.push_back(std::move(action));
+    };
+
+    const size_t count = std::min<size_t>(lua_objlen(state, -1), 300);
+    for (size_t i = 1; i <= count; ++i) {
+        lua_rawgeti(state, -1, static_cast<int>(i));
+        if (lua_istable(state, -1)) {
+            ExtensionRow row{.title = stringField(state, "title"),
+                .subtitle = stringField(state, "subtitle"),
+                .icon = filePath("icon"),
+                .iconOf = stringField(state, "iconOf"),
+                .symbol = stringField(state, "symbol"),
+                .color = stringField(state, "color"),
+                .accessory = stringField(state, "accessory"),
+                .progress = numberField(state, "progress", -1),
+                .extension = index,
+                .query = query};
+            lua_pushstring(state, "preview");
+            lua_rawget(state, -2);
+            if (lua_istable(state, -1))
+                row.preview = {filePath("file"), stringField(state, "text"), booleanField(state, "code")};
+            else if (lua_isstring(state, -1))
+                row.preview.text = lua_tostring(state, -1);
+            lua_pop(state, 1);
+
+            std::string title = stringField(state, "actionTitle");
+            const size_t before = row.actions.size();
+            readAction(title.empty() ? "Open" : std::move(title), row.actions);
+            // The symbol of the table is the row's here.
+            if (row.actions.size() > before)
+                row.actions.back().symbol.clear();
+            lua_pushstring(state, "actions");
+            lua_rawget(state, -2);
             if (lua_istable(state, -1)) {
-                ExtensionRow row;
-                row.extension = index;
-                row.query = query;
-                row.title = stringField(state, "title");
-                row.subtitle = stringField(state, "subtitle");
-                if (const std::string icon = stringField(state, "icon"); !icon.empty())
-                    row.icon = toUtf8Text(lua.folder() / std::u8string(icon.begin(), icon.end()));
-                rawField("action");
-                keep("Open", row.actions);
-                rawField("actions");
-                if (lua_istable(state, -1)) {
-                    const size_t more = std::min<size_t>(lua_objlen(state, -1), 20);
-                    for (size_t j = 1; j <= more; ++j) {
-                        lua_rawgeti(state, -1, static_cast<int>(j));
-                        if (lua_istable(state, -1)) {
-                            std::string title = stringField(state, "title");
-                            rawField("action");
-                            keep(std::move(title), row.actions);
-                        }
-                        lua_pop(state, 1);
-                    }
+                const size_t more = std::min<size_t>(lua_objlen(state, -1), 30);
+                for (size_t j = 1; j <= more; ++j) {
+                    lua_rawgeti(state, -1, static_cast<int>(j));
+                    if (lua_istable(state, -1))
+                        readAction(stringField(state, "title"), row.actions);
+                    lua_pop(state, 1);
                 }
-                lua_pop(state, 1);
-                if (row.title.empty())
-                    report("a row without a title");
-                else
-                    rows.push_back(std::move(row));
             }
             lua_pop(state, 1);
+            if (row.title.empty())
+                report("a row without a title");
+            else
+                rows.push_back(std::move(row));
         }
-    } else if (!lua_isnil(state, -1)) {
-        report("a query has to return a list of rows");
-    }
-    lua_pop(state, 1);
-
-    if (!functions.empty()) {
-        if (shown.empty() || shown.back().query != query)
-            shown.push_back({query, {}});
-        shown.back().functions.append_range(functions);
-        // The rows before these stay on the screen until these arrive, and Enter can come in between.
-        while (shown.size() > 2) {
-            for (const int function : shown.front().functions)
-                luaL_unref(state, LUA_REGISTRYINDEX, function);
-            shown.pop_front();
-        }
+        lua_pop(state, 1);
     }
     return rows;
 }
 
-ExtensionHost::ExtensionHost(std::vector<std::filesystem::path> folders, Callbacks callbacks)
-    : folders_(std::move(folders)), callbacks_(std::move(callbacks)), thread_([this] { work(); }) {}
+void Extension::keep(const std::set<uint64_t>& wanted) {
+    std::erase_if(functions, [&](const auto& entry) {
+        if (wanted.contains(entry.first))
+            return false;
+        for (const int function : entry.second)
+            luaL_unref(lua.get(), LUA_REGISTRYINDEX, function);
+        return true;
+    });
+}
+
+std::pair<std::string, std::string> splitCommand(std::string_view text) {
+    text.remove_prefix(std::min(text.find_first_not_of(' '), text.size()));
+    const size_t end = text.find(' ');
+    if (end == std::string_view::npos)
+        return {};
+    std::string keyword(text.substr(0, end));
+    for (char& c : keyword)
+        c = c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
+    text.remove_prefix(std::min(text.find_first_not_of(' ', end), text.size()));
+    return {std::move(keyword), std::string(text)};
+}
+
+ExtensionHost::ExtensionHost(
+    std::vector<std::filesystem::path> folders, std::filesystem::path storage, Callbacks callbacks)
+    : folders_(std::move(folders)),
+      storage_(std::move(storage)),
+      callbacks_(std::move(callbacks)),
+      thread_([this] { work(); }) {}
 
 ExtensionHost::~ExtensionHost() {
     stop_ = true;
@@ -225,11 +162,11 @@ ExtensionHost::~ExtensionHost() {
     thread_.join();
 }
 
-void ExtensionHost::query(uint64_t number, std::string text) {
-    newest_ = number;
+void ExtensionHost::query(Query query) {
+    newest_ = query.number;
     {
         const std::lock_guard lock(mutex_);
-        next_ = {number, std::move(text)};
+        next_ = std::move(query);
     }
     wake_.notify_one();
 }
@@ -239,7 +176,23 @@ void ExtensionHost::run(const ExtensionRow& row, size_t action) {
         return;
     {
         const std::lock_guard lock(mutex_);
-        runs_.push_back({row.extension, row.query, row.actions[action].function});
+        runs_.push_back({row.extension, row.query, row.actions[action]});
+    }
+    wake_.notify_one();
+}
+
+void ExtensionHost::stop(uint64_t activity) {
+    {
+        const std::lock_guard lock(mutex_);
+        stops_.push_back(activity);
+    }
+    wake_.notify_one();
+}
+
+void ExtensionHost::post(Event event) {
+    {
+        const std::lock_guard lock(mutex_);
+        events_.push_back(std::move(event));
     }
     wake_.notify_one();
 }
@@ -249,36 +202,42 @@ void ExtensionHost::work() {
     const HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
     load();
     while (true) {
-        std::optional<Run> run;
+        std::deque<Event> events;
+        std::deque<Run> runs;
+        std::vector<uint64_t> stops;
         std::optional<Query> query;
         {
             std::unique_lock lock(mutex_);
-            wake_.wait(lock, [this] { return stopping_ || next_ || !runs_.empty(); });
+            wake_.wait(
+                lock, [this] { return stopping_ || next_ || !runs_.empty() || !events_.empty() || !stops_.empty(); });
             if (stopping_)
                 break;
-            if (!runs_.empty()) {
-                run = runs_.front();
-                runs_.pop_front();
-            } else {
-                query = std::exchange(next_, std::nullopt);
+            events.swap(events_);
+            runs.swap(runs_);
+            stops.swap(stops_);
+            query = std::exchange(next_, std::nullopt);
+        }
+        for (const uint64_t id : stops) {
+            if (const auto found = tasks_.find(id); found != tasks_.end()) {
+                if (found->second->activity) {
+                    found->second->activity->state = Activity::State::failed;
+                    found->second->activity->text = "Stopped";
+                }
+                finish(id);
             }
         }
+        for (const Event& event : events)
+            take(event);
+        // Before the query, which can make their rows old.
+        for (const Run& run : runs)
+            act(run);
         if (query)
-            answer(*query);
-        if (!run)
-            continue;
-        // A row can be from before the extensions were loaded again.
-        if (run->extension >= extensions_.size())
-            continue;
-        Extension& extension = *extensions_[run->extension];
-        const bool known = std::ranges::any_of(extension.shown, [&](const Extension::Shown& shown) {
-            return shown.query == run->query && std::ranges::contains(shown.functions, run->function);
-        });
-        if (known) {
-            lua_rawgeti(extension.lua.get(), LUA_REGISTRYINDEX, run->function);
-            extension.finished(extension.lua.call(0, 0, 10s, [this] { return stop_.load(); }));
-        }
+            answer(std::move(*query));
     }
+    for (auto& [id, wait] : waits_)
+        wait.request_stop();
+    waits_.clear();
+    tasks_.clear();
     extensions_.clear();
     if (SUCCEEDED(com))
         CoUninitialize();
@@ -293,54 +252,171 @@ void ExtensionHost::load() {
                 found[toUtf8Text(entry.path().filename())] = entry.path();
         }
     }
+    std::vector<ExtensionCommand> commands;
     for (const auto& [name, folder] : found) {
         if (stop_)
             return;
-        auto extension = std::make_unique<Extension>(name, folder, extensions_.size(), callbacks_);
-        lua_State* const state = extension->lua.get();
-        lua_newtable(state);
-        for (const auto& [function, implementation] : api) {
-            lua_pushlightuserdata(state, extension.get());
-            lua_pushcclosure(state, implementation, 1);
-            lua_setfield(state, -2, function);
-        }
-        lua_pushstring(state, toUtf8Text(folder).c_str());
-        lua_setfield(state, -2, "folder");
-        lua_setglobal(state, "launcher");
-        if (extension->finished(extension->lua.run(folder / "init.lua", 5s, [this] { return stop_.load(); })))
-            extensions_.push_back(std::move(extension));
+        auto extension = std::make_unique<Extension>(name, folder, extensions_.size(), *this);
+        ExtensionApi::install(*extension);
+        const LuaState::Call loaded = extension->lua.run(folder / "init.lua", 5s, [this] { return stop_.load(); });
+        if (loaded.outcome == LuaState::Outcome::failed)
+            extension->report(loaded.error);
+        if (loaded.outcome != LuaState::Outcome::done)
+            continue;
+        for (const auto& [keyword, command] : extension->commands)
+            commands.push_back(command.shown);
+        extensions_.push_back(std::move(extension));
     }
+    callbacks_.commands(std::move(commands));
 }
 
-void ExtensionHost::answer(const Query& query) {
-    const std::function<bool()> abandon = [&] { return stop_ || newest_ != query.number; };
-    std::string_view text = query.text;
-    text.remove_prefix(std::min(text.find_first_not_of(' '), text.size()));
-    const size_t end = std::min(text.find(' '), text.size());
-    const std::string keyword = lowercase(text.substr(0, end));
-    std::string_view rest = text.substr(end);
-    rest.remove_prefix(std::min(rest.find_first_not_of(' '), rest.size()));
-
-    std::vector<std::pair<Extension*, int>> handlers;
-    for (const auto& extension : extensions_) {
-        if (const auto found = extension->commands.find(keyword); found != extension->commands.end())
-            handlers.emplace_back(extension.get(), found->second);
+void ExtensionHost::answer(Query query) {
+    // What is still going on for the query before is given up.
+    std::vector<uint64_t> old;
+    for (const auto& [id, task] : tasks_) {
+        if (task->query)
+            old.push_back(id);
     }
-    const bool isCommand = !handlers.empty();
-    if (!isCommand && !text.empty()) {
+    current_ = 0;
+    for (const uint64_t id : old)
+        finish(id);
+    std::set<uint64_t> kept(query.kept.begin(), query.kept.end());
+    kept.insert(query.number);
+    for (const auto& extension : extensions_)
+        extension->keep(kept);
+
+    size_t handler = 0;
+    if (query.function) {
+        if (query.extension < extensions_.size())
+            start(*extensions_[query.extension], query.function, &query.text, query.number, handler, false);
+    } else {
+        const auto [keyword, argument] = splitCommand(query.text);
+        const std::string whole = query.text.substr(std::min(query.text.find_first_not_of(' '), query.text.size()));
         for (const auto& extension : extensions_) {
-            for (const int handler : extension->queries)
-                handlers.emplace_back(extension.get(), handler);
+            if (const auto command = extension->commands.find(keyword); command != extension->commands.end())
+                start(*extension, command->second.function, &argument, query.number, handler++, false);
+        }
+        if (!handler && !whole.empty()) {
+            for (const auto& extension : extensions_) {
+                for (const int function : extension->queries)
+                    start(*extension, function, &whole, query.number, handler++, false);
+            }
         }
     }
-    for (const auto& [extension, handler] : handlers) {
-        std::vector<ExtensionRow> rows = extension->ask(handler, isCommand ? rest : text, query.number, abandon);
-        if (abandon())
+    // Only now, because a handler that ended at once was not the last one.
+    current_ = query.number;
+    if (std::ranges::none_of(tasks_, [&](const auto& task) { return task.second->query == query.number; }))
+        callbacks_.answered(query.number);
+}
+
+void ExtensionHost::act(const Run& run) {
+    // A row can be from before the extensions were loaded again.
+    if (run.extension >= extensions_.size() || !run.action.function)
+        return;
+    Extension& extension = *extensions_[run.extension];
+    const auto known = extension.functions.find(run.query);
+    if (known != extension.functions.end() && std::ranges::contains(known->second, run.action.function))
+        start(extension, run.action.function, nullptr, 0, 0, run.action.keepsOpen);
+}
+
+void ExtensionHost::start(
+    Extension& extension, int function, const std::string* text, uint64_t query, size_t handler, bool keepsOpen) {
+    if (stop_ || (query && newest_ != query))
+        return;
+    auto task = std::make_unique<ExtensionTask>();
+    task->id = ++nextTask_;
+    task->extension = &extension;
+    task->query = query;
+    task->handler = handler;
+    task->keepsOpen = keepsOpen;
+    task->thread = lua_newthread(extension.lua.get());
+    task->reference = luaL_ref(extension.lua.get(), LUA_REGISTRYINDEX);
+    lua_rawgeti(task->thread, LUA_REGISTRYINDEX, function);
+    if (text)
+        lua_pushlstring(task->thread, text->data(), text->size());
+    const uint64_t id = task->id;
+    tasks_.emplace(id, std::move(task));
+    go(id, text ? 1 : 0);
+}
+
+void ExtensionHost::go(uint64_t id, int arguments) {
+    ExtensionTask& task = *tasks_.at(id);
+    Extension& extension = *task.extension;
+    extension.running = &task;
+    extension.wait = {};
+    const LuaState::Call call = extension.lua.resume(
+        task.thread, arguments, task.query ? 1s : 10s, [&] { return stop_ || (task.query && newest_ != task.query); });
+    extension.running = nullptr;
+    if (call.outcome == LuaState::Outcome::waiting) {
+        if (LuaWait wait = std::exchange(extension.wait, {})) {
+            waits_[id] = std::jthread([this, id, wait = std::move(wait)](std::stop_token stop) {
+                Event end{.task = id};
+                end.results = wait(stop, [&](std::string line) { post({.task = id, .line = std::move(line)}); });
+                post(std::move(end));
+            });
             return;
-        if (!rows.empty())
-            callbacks_.rows(query.number, std::move(rows), false);
+        }
+        extension.report("coroutine.yield outside a coroutine of its own");
+    } else if (call.outcome == LuaState::Outcome::failed) {
+        extension.report(call.error);
+        if (task.activity) {
+            task.activity->state = Activity::State::failed;
+            task.activity->text = call.error.substr(0, call.error.find('\n'));
+        }
+    } else if (call.outcome == LuaState::Outcome::done && task.query) {
+        lua_settop(task.thread, 1);
+        // Nothing returned leaves the rows that launcher.show gave.
+        if (!lua_isnil(task.thread, 1))
+            callbacks_.rows(task.query, task.handler, extension.readRows(task.thread, task.query));
     }
-    callbacks_.rows(query.number, {}, true);
+    finish(id);
+}
+
+void ExtensionHost::finish(uint64_t id) {
+    const std::unique_ptr<ExtensionTask> task = std::move(tasks_.extract(id).mapped());
+    if (const auto wait = waits_.find(id); wait != waits_.end())
+        wait->second.request_stop();
+    if (task->activity) {
+        if (task->activity->state == Activity::State::running)
+            task->activity->state = Activity::State::done;
+        callbacks_.activity(*task->activity);
+    }
+    lua_State* const state = task->extension->lua.get();
+    if (task->lineFunction)
+        luaL_unref(state, LUA_REGISTRYINDEX, task->lineFunction);
+    luaL_unref(state, LUA_REGISTRYINDEX, task->reference);
+    if (task->keepsOpen)
+        callbacks_.acted();
+    if (task->query && task->query == current_ &&
+        std::ranges::none_of(tasks_, [&](const auto& other) { return other.second->query == task->query; }))
+        callbacks_.answered(task->query);
+}
+
+void ExtensionHost::take(const Event& event) {
+    const auto found = tasks_.find(event.task);
+    if (event.line) {
+        if (found == tasks_.end() || !found->second->lineFunction)
+            return;
+        ExtensionTask& task = *found->second;
+        Extension& extension = *task.extension;
+        lua_State* const state = extension.lua.get();
+        lua_rawgeti(state, LUA_REGISTRYINDEX, task.lineFunction);
+        lua_pushlstring(state, event.line->data(), event.line->size());
+        extension.running = &task;
+        const LuaState::Call call = extension.lua.call(1, 0, 1s, [this] { return stop_.load(); });
+        extension.running = nullptr;
+        if (call.outcome == LuaState::Outcome::failed)
+            extension.report(call.error);
+        return;
+    }
+    waits_.erase(event.task); // it has just ended, so this does not wait
+    if (found == tasks_.end())
+        return;
+    if (found->second->lineFunction)
+        luaL_unref(
+            found->second->extension->lua.get(), LUA_REGISTRYINDEX, std::exchange(found->second->lineFunction, 0));
+    lua_checkstack(found->second->thread, 20);
+    go(event.task, event.results(found->second->thread));
 }
 
 } // namespace launcher

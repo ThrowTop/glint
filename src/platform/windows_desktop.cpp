@@ -1,0 +1,126 @@
+#include "platform/windows_desktop.h"
+
+#include "platform/windows_text.h"
+
+#include <windows.h>
+
+#include <appmodel.h>
+#include <dwmapi.h>
+#include <knownfolders.h>
+#include <propkey.h>
+#include <propsys.h>
+#include <shellapi.h>
+#include <shlobj.h>
+
+#include <memory>
+
+namespace launcher {
+namespace {
+
+HWND handle(uint64_t id) { return reinterpret_cast<HWND>(static_cast<uintptr_t>(id)); }
+
+bool onTaskbar(HWND window) {
+    if (!IsWindowVisible(window) || GetWindowTextLengthW(window) == 0)
+        return false;
+    const LONG_PTR style = GetWindowLongPtrW(window, GWL_EXSTYLE);
+    if (style & WS_EX_TOOLWINDOW || (GetWindow(window, GW_OWNER) && !(style & WS_EX_APPWINDOW)))
+        return false;
+    // Windows keeps apps that are not open, and those of other desktops, as cloaked windows.
+    DWORD cloaked = 0;
+    DwmGetWindowAttribute(window, DWMWA_CLOAKED, &cloaked, sizeof(cloaked));
+    return cloaked == 0;
+}
+
+std::string appOf(HWND window, HANDLE process) {
+    std::string result;
+    IPropertyStore* store = nullptr;
+    if (SUCCEEDED(SHGetPropertyStoreForWindow(window, IID_PPV_ARGS(&store)))) {
+        PROPVARIANT value;
+        PropVariantInit(&value);
+        if (SUCCEEDED(store->GetValue(PKEY_AppUserModel_ID, &value)) && value.vt == VT_LPWSTR)
+            result = toUtf8(value.pwszVal);
+        PropVariantClear(&value);
+        store->Release();
+    }
+    wchar_t id[APPLICATION_USER_MODEL_ID_MAX_LENGTH] = L"";
+    UINT32 length = APPLICATION_USER_MODEL_ID_MAX_LENGTH;
+    if (result.empty() && process && GetApplicationUserModelId(process, &length, id) == ERROR_SUCCESS)
+        result = toUtf8(id);
+    return result;
+}
+
+} // namespace
+
+std::vector<OpenWindow> openWindows() {
+    std::vector<OpenWindow> windows;
+    EnumWindows(
+        [](HWND window, LPARAM into) -> BOOL {
+            if (!onTaskbar(window))
+                return TRUE;
+            DWORD id = 0;
+            GetWindowThreadProcessId(window, &id);
+            if (id == GetCurrentProcessId())
+                return TRUE;
+            OpenWindow found{.id = reinterpret_cast<uintptr_t>(window), .minimized = IsIconic(window) != 0};
+            wchar_t text[1024] = L"";
+            // Asks Windows, not the program, which could hang.
+            InternalGetWindowText(window, text, 1024);
+            found.title = toUtf8(text);
+            const HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, id);
+            if (process) {
+                DWORD length = 1024;
+                if (QueryFullProcessImageNameW(process, 0, text, &length))
+                    found.program = toUtf8(text);
+            }
+            found.app = appOf(window, process);
+            if (process)
+                CloseHandle(process);
+            reinterpret_cast<std::vector<OpenWindow>*>(into)->push_back(std::move(found));
+            return TRUE;
+        },
+        reinterpret_cast<LPARAM>(&windows));
+    return windows;
+}
+
+bool showWindow(uint64_t id) {
+    const HWND window = handle(id);
+    if (!IsWindow(window))
+        return false;
+    if (IsIconic(window))
+        ShowWindowAsync(window, SW_RESTORE);
+    return SetForegroundWindow(GetLastActivePopup(window));
+}
+
+bool closeWindow(uint64_t id) { return PostMessageW(handle(id), WM_SYSCOMMAND, SC_CLOSE, 0); }
+
+std::string clipboardText() {
+    std::string result;
+    if (!OpenClipboard(nullptr))
+        return result;
+    if (const HANDLE data = GetClipboardData(CF_UNICODETEXT)) {
+        if (const auto text = static_cast<const wchar_t*>(GlobalLock(data))) {
+            result = toUtf8(text);
+            GlobalUnlock(data);
+        }
+    }
+    CloseClipboard();
+    return result;
+}
+
+std::string knownFolder(const std::string& name) {
+    const std::pair<const char*, const KNOWNFOLDERID*> folders[] = {{"downloads", &FOLDERID_Downloads},
+        {"desktop", &FOLDERID_Desktop}, {"documents", &FOLDERID_Documents}, {"pictures", &FOLDERID_Pictures},
+        {"videos", &FOLDERID_Videos}, {"music", &FOLDERID_Music}, {"home", &FOLDERID_Profile}};
+    std::string result;
+    for (const auto& [known, id] : folders) {
+        if (name != known)
+            continue;
+        wchar_t* path = nullptr;
+        if (SUCCEEDED(SHGetKnownFolderPath(*id, 0, nullptr, &path)))
+            result = toUtf8(path);
+        CoTaskMemFree(path);
+    }
+    return result;
+}
+
+} // namespace launcher

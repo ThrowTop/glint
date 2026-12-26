@@ -18,7 +18,7 @@ public:
     LuaState(const LuaState&) = delete;
     LuaState& operator=(const LuaState&) = delete;
 
-    enum class Outcome { done, failed, abandoned };
+    enum class Outcome { done, failed, abandoned, waiting };
 
     struct Call {
         Outcome outcome = Outcome::done;
@@ -29,6 +29,11 @@ public:
     // C function that does not return, called through FFI, is the one thing nothing can end.
     Call call(int arguments, int results, std::chrono::milliseconds limit, const std::function<bool()>& abandon = {});
 
+    // Begins or goes on with a coroutine that has the values to give it on top of its stack. Waiting when it has yielded;
+    // when done, what it returned is all that is on its stack.
+    Call resume(
+        lua_State* thread, int arguments, std::chrono::milliseconds limit, const std::function<bool()>& abandon);
+
     // Runs a file of the folder.
     Call run(
         const std::filesystem::path& file, std::chrono::milliseconds limit, const std::function<bool()>& abandon = {});
@@ -38,6 +43,8 @@ public:
     void print(std::string text) const { print_(std::move(text)); }
 
 private:
+    void begin(std::chrono::milliseconds limit, const std::function<bool()>& abandon);
+    Call end(int status, lua_State* thread);
     static void hook(lua_State* state, lua_Debug*);
 
     lua_State* state_ = nullptr;

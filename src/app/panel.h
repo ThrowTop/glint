@@ -4,7 +4,8 @@
 
 namespace launcher {
 
-// The field and, below it on the same glass, the rows or the actions of one.
+// The field and, below it on the same glass, the rows of the top page. The pages
+// lie side by side and slide.
 struct Panel {
     struct Props {
         PanelModel* model;
@@ -17,9 +18,11 @@ struct Panel {
     void body();
 
 private:
-    void field(const Row* listed);
-    void list(const Row* listed, float height);
+    void field();
+    bool key(const aui::KeyPress& press);
+    void list(const Session::Page& page, bool top, float height);
     bool cursorAtEnd() const;
+    bool cursorAtStart() const;
 };
 
 } // namespace launcher

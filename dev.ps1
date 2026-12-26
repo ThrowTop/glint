@@ -65,7 +65,7 @@ try {
     if (-not (Test-Path -LiteralPath (Join-Path $work 'build.ninja'))) {
         Invoke-Step 'Configure' 'cmake' @('--preset', 'release')
     }
-    Invoke-Step 'Build' 'cmake' @('--build', '--preset', 'release')
+    Invoke-Step 'Build' 'cmake' @('--build', '--preset', 'release', '--', '-k', '0')
     if ($Task -eq 'test') {
         Invoke-Step 'Tests' 'ctest' @('--test-dir', $work, '--output-on-failure', '--parallel', '6')
     }

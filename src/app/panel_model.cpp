@@ -1,8 +1,11 @@
 #include "app/panel_model.h"
 
+#include "platform/windows_icons.h"
 #include "platform/windows_text.h"
 
 #include <windows.h>
+
+#include <objbase.h>
 
 #include <algorithm>
 #include <cmath>
@@ -25,6 +28,15 @@ NSScreen screenFor(DisplaySetting setting) {
     }
     return NSScreen::screens()[0];
 }
+
+NSImage imageOf(const std::shared_ptr<const IconPixels>& pixels) {
+    return NSImage(
+        pixels->data(), IconStore::size, IconStore::size, 2,
+        [](void* kept) { delete static_cast<std::shared_ptr<const IconPixels>*>(kept); },
+        new std::shared_ptr<const IconPixels>(pixels));
+}
+
+const Animation pageTurn = Animation::snappy(0.28f);
 
 } // namespace
 
@@ -100,7 +112,8 @@ void PanelModel::hide() {
         panel->orderOut();
     // Now, so the next opening finds it ready.
     settled = false;
-    setQuery("");
+    session_.reset();
+    follow(0);
 }
 
 void PanelModel::changed() {
@@ -109,25 +122,28 @@ void PanelModel::changed() {
     if (finished) {
         useShortcut();
         // Rows on the screen stay as they are, unless there were none to begin with.
-        if (!shown_ || session_.rows().empty())
+        if (!shown_ || (session_.rows().empty() && !session_.depth()))
             session_.setQuery(query.get());
     }
-    redraw();
+    if (query.get() != session_.query())
+        query = session_.query();
+    if (const size_t rows = session_.rows().size(); selected.get() >= rows)
+        selected = rows ? rows - 1 : 0;
+    if (!session_.waitingForExtensions())
+        busy = false;
+    // Not while it is hidden: nothing of it is drawn then.
+    if (shown_)
+        redraw();
 }
 
-const std::vector<Row>& PanelModel::rows() const {
+const std::vector<Session::Page>& PanelModel::pages() const {
     (void)revision_.get();
-    return session_.rows();
-}
-
-const Row* PanelModel::listed() const {
-    const std::vector<Row>& all = rows();
-    return listing_.get() && listedRow_ < all.size() ? &all[listedRow_] : nullptr;
+    return session_.pages();
 }
 
 std::string PanelModel::notice() const {
     (void)revision_.get();
-    if (!query.get().empty())
+    if (!query.get().empty() || session_.depth())
         return "";
     if (!shortcutProblem_.empty())
         return shortcutProblem_;
@@ -157,31 +173,59 @@ NSImage PanelModel::icon(const Row& row) {
         }
         return found->second;
     }
+    if (!row.iconOf.empty()) {
+        const auto [found, added] = fileIcons_.try_emplace("of:" + row.iconOf);
+        if (added) {
+            std::thread([this, file = row.iconOf] {
+                if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE)))
+                    return;
+                if (auto pixels = readIcon(file)) {
+                    DispatchQueue::main.async(
+                        [this, file, pixels = std::make_shared<const IconPixels>(std::move(*pixels))] {
+                            fileIcons_["of:" + file] = imageOf(pixels);
+                            redraw();
+                        });
+                }
+                CoUninitialize();
+            }).detach();
+        }
+        return found->second;
+    }
     const IconStore::Icon* stored = session_.icons().find(row.iconKey);
     if (!stored || !stored->pixels)
         return {};
     CachedIcon& cached = storeIcons_[row.iconKey];
     if (cached.pixels != stored->pixels) {
         cached.pixels = stored->pixels;
-        cached.image = NSImage(
-            stored->pixels->data(), IconStore::size, IconStore::size, 2,
-            [](void* kept) { delete static_cast<std::shared_ptr<const IconPixels>*>(kept); },
-            new std::shared_ptr<const IconPixels>(stored->pixels));
+        cached.image = imageOf(cached.pixels);
     }
     return cached.image;
 }
 
-size_t PanelModel::count() const {
-    const Row* row = listed();
-    return row ? row->actions.size() : session_.rows().size();
+void PanelModel::follow(size_t select) {
+    selected = select;
+    if (query.get() != session_.query()) {
+        query = session_.query();
+        written = written.get() + 1;
+    }
+    watchBusy();
+    redraw();
+}
+
+void PanelModel::watchBusy() {
+    if (!session_.waitingForExtensions() || !shown_ || busy.get())
+        return;
+    // Most answer at once, and something that only flashes would disturb.
+    DispatchQueue::main.asyncAfter(DispatchTime::now() + 0.25, [this, wait = ++waits_] {
+        if (wait == waits_ && shown_ && session_.waitingForExtensions())
+            busy = true;
+    });
 }
 
 void PanelModel::setQuery(std::string text) {
-    listing_ = false;
-    selected = 0;
     query = text;
     session_.setQuery(std::move(text));
-    redraw();
+    follow(0);
 }
 
 void PanelModel::move(int by) {
@@ -189,11 +233,18 @@ void PanelModel::move(int by) {
     GetCursorPos(&pointer);
     pointerX_ = pointer.x;
     pointerY_ = pointer.y;
-    const size_t rows = count();
+    const size_t rows = session_.rows().size();
     if (!rows)
         return;
-    const auto next = static_cast<ptrdiff_t>(selected.get()) + by;
-    selected = static_cast<size_t>(std::clamp<ptrdiff_t>(next, 0, static_cast<ptrdiff_t>(rows) - 1));
+    const auto last = static_cast<ptrdiff_t>(rows) - 1;
+    const auto now = static_cast<ptrdiff_t>(selected.get());
+    // Past an end is the other end, but only for a single step.
+    if (by == 1 && now == last)
+        selected = 0;
+    else if (by == -1 && now == 0)
+        selected = rows - 1;
+    else
+        selected = static_cast<size_t>(std::clamp<ptrdiff_t>(now + by, 0, last));
 }
 
 void PanelModel::point(size_t index) {
@@ -203,23 +254,21 @@ void PanelModel::point(size_t index) {
         return;
     pointerX_ = pointer.x;
     pointerY_ = pointer.y;
-    if (index < count())
+    if (index < session_.rows().size())
         selected = index;
 }
 
-void PanelModel::activate(size_t index) {
-    if (index >= count())
+void PanelModel::activate(size_t row, size_t action) {
+    if (row >= session_.rows().size() || action >= session_.rows()[row].actions.size())
         return;
-    const size_t row = listing_.get() ? listedRow_ : index;
-    const size_t action = listing_.get() ? index : 0;
-    const std::vector<RowAction>& actions = session_.rows()[row].actions;
-    if (actions.empty())
-        return;
-    if (Session::keepsOpen(actions[action].kind)) {
-        session_.act(row, action);
-        listing_ = false;
-        selected = 0;
-        redraw();
+    if (session_.staysOpen(row, action)) {
+        const size_t depth = session_.depth();
+        const std::string before = session_.query();
+        withAnimation(pageTurn, [&] {
+            session_.act(row, action);
+            const bool same = session_.depth() == depth && session_.query() == before;
+            follow(same ? std::min(row, session_.rows().size() - !session_.rows().empty()) : 0);
+        });
         return;
     }
     // Out of sight first: opening a program can take a while. The rows are needed until it is done.
@@ -229,24 +278,42 @@ void PanelModel::activate(size_t index) {
     if (!session_.act(row, action))
         MessageBeep(MB_ICONWARNING);
     settled = false;
-    setQuery("");
+    session_.reset();
+    follow(0);
 }
 
-bool PanelModel::showActions() {
-    const std::vector<Row>& all = session_.rows();
-    if (listing_.get() || selected.get() >= all.size() || all[selected.get()].actions.size() < 2)
+bool PanelModel::press(const std::string& shortcut) {
+    const size_t row = selected.get();
+    const std::optional<size_t> action = session_.actionWith(row, shortcut);
+    if (!action)
         return false;
-    listedRow_ = selectedRow_ = selected.get();
-    listing_ = true;
-    selected = 0;
+    activate(row, *action);
     return true;
 }
 
-bool PanelModel::hideActions() {
-    if (!listing_.get())
+bool PanelModel::showActions() {
+    bool shown = false;
+    withAnimation(pageTurn, [&] {
+        shown = session_.showActions(selected.get());
+        if (shown)
+            follow(0);
+    });
+    return shown;
+}
+
+void PanelModel::complete() {
+    const size_t row = selected.get();
+    if (row < session_.rows().size() && !session_.rows()[row].actions.empty() &&
+        session_.rows()[row].actions.front().kind == ActionKind::command)
+        activate(row);
+    else
+        showActions();
+}
+
+bool PanelModel::back() {
+    if (!session_.depth())
         return false;
-    listing_ = false;
-    selected = selectedRow_;
+    withAnimation(pageTurn, [&] { follow(session_.back().value_or(0)); });
     return true;
 }
 

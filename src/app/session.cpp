@@ -26,6 +26,15 @@ int64_t now() {
         .count();
 }
 
+bool sameText(std::string_view a, std::string_view b) {
+    return std::ranges::equal(a, b, [](char x, char y) {
+        const auto lower = [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; };
+        return lower(x) == lower(y);
+    });
+}
+
+constexpr std::string_view commandId = "command:";
+
 } // namespace
 
 Session::Session(Folders folders, Callbacks callbacks)
@@ -97,13 +106,39 @@ void Session::loadConfiguration() {
 void Session::startExtensions() {
     extensionProblems_.clear();
     extensions_.reset();
+    // Their pages and rows go with them, and what they were doing.
+    pages_.resize(1);
+    top().given.clear();
+    arrange(top());
+    activities_.clear();
     extensions_ = std::make_unique<ExtensionHost>(std::vector{folders_.extensions, folders_.data / L"extensions"},
+        folders_.data / L"storage",
         ExtensionHost::Callbacks{
-            .rows =
-                [this](uint64_t query, std::vector<ExtensionRow> rows, bool last) {
-                    post([this, query, rows = std::move(rows), last]() mutable {
-                        takeExtensionRows(query, std::move(rows), last);
+            .commands =
+                [this](std::vector<ExtensionCommand> commands) {
+                    post([this, commands = std::move(commands)]() mutable {
+                        commands_ = std::move(commands);
+                        setItems(std::move(indexed_));
+                        callbacks_.changed();
                     });
+                },
+            .rows =
+                [this](uint64_t query, size_t handler, std::vector<ExtensionRow> rows) {
+                    post([this, query, handler, rows = std::move(rows)]() mutable {
+                        takeRows(query, handler, std::move(rows));
+                    });
+                },
+            .answered = [this](uint64_t query) { post([this, query] { takeAnswered(query); }); },
+            .acted =
+                [this] {
+                    post([this] {
+                        ask(top());
+                        callbacks_.changed();
+                    });
+                },
+            .activity =
+                [this](Activity activity) {
+                    post([this, activity = std::move(activity)]() mutable { takeActivity(std::move(activity)); });
                 },
             .report =
                 [this](std::string text) {
@@ -125,7 +160,24 @@ void Session::setItems(std::vector<Item> items) {
     aliasProblems_ = applyAliases(named, config_.aliases);
     if (indexed_.empty())
         aliasProblems_.clear();
+    for (const ExtensionCommand& command : commands_) {
+        named.push_back({.id = std::string(commandId) + command.keyword,
+            .title = command.title,
+            .kind = ItemKind::command,
+            .aliases = {command.keyword}});
+    }
     search_ = Search(std::move(named));
+}
+
+const OpenWindow* Session::windowOf(const Item& item) const {
+    if (item.kind != ItemKind::application)
+        return nullptr;
+    const std::string_view app = std::string_view(item.id).substr(item.id.rfind('\\') + 1);
+    const auto found = std::ranges::find_if(windows_, [&](const OpenWindow& window) {
+        return (!window.app.empty() && sameText(window.app, app)) ||
+               (!item.path.empty() && sameText(window.program, item.path));
+    });
+    return found == windows_.end() ? nullptr : &*found;
 }
 
 Row Session::rowFor(const Item& item) const {
@@ -134,7 +186,26 @@ Row Session::rowFor(const Item& item) const {
     row.item = item;
     row.iconKey = iconKey(item);
     row.pinned = pins_.has(folded_, item.id);
-    row.actions.push_back({ActionKind::open, "Open", "arrow.up.forward.app"});
+    if (item.kind == ItemKind::command) {
+        const auto command = std::ranges::find_if(commands_, [&](const ExtensionCommand& command) {
+            return std::string_view(item.id).substr(commandId.size()) == command.keyword;
+        });
+        if (command != commands_.end()) {
+            row.subtitle = command->subtitle;
+            row.symbol = command->symbol;
+            row.accessory = command->keyword;
+        }
+        if (row.symbol.empty())
+            row.symbol = "puzzlepiece.extension";
+        row.actions.push_back({ActionKind::command, "Use", "arrow.right"});
+    } else if (const OpenWindow* const window = windowOf(item)) {
+        row.running = true;
+        row.window = window->id;
+        row.actions.push_back({ActionKind::switchTo, "Switch to Window", "macwindow"});
+        row.actions.push_back({ActionKind::open, "Open Another", "plus.square", "ctrl+enter"});
+    } else {
+        row.actions.push_back({ActionKind::open, "Open", "arrow.up.forward.app"});
+    }
     switch (item.kind) {
     case ItemKind::application:
         row.subtitle = !item.path.empty() ? item.path : item.id.contains("steam://") ? "Steam game" : "App";
@@ -152,93 +223,333 @@ Row Session::rowFor(const Item& item) const {
         row.subtitle = item.id;
         row.symbol = item.path.empty() ? "globe" : "doc";
         break;
+    case ItemKind::command: break;
     }
     if (item.elevates)
-        row.actions.push_back({ActionKind::openAsAdministrator, "Run as Administrator", "lock.shield"});
-    if (!item.path.empty()) {
-        row.actions.push_back({ActionKind::showInFolder, "Show in Folder", "folder"});
-        row.actions.push_back({ActionKind::copyPath, "Copy Path", "doc.on.doc"});
-    } else if (item.kind == ItemKind::link) {
-        row.actions.push_back({ActionKind::copyAddress, "Copy Address", "doc.on.doc"});
-    }
-    if (row.pinned)
-        row.actions.push_back({ActionKind::unpin, "Remove from Top", "pin.slash"});
-    else
         row.actions.push_back(
-            {ActionKind::pin, folded_.empty() ? "Keep on Top" : std::format("Keep on Top for \"{}\"", query_), "pin"});
+            {ActionKind::openAsAdministrator, "Run as Administrator", "lock.shield", "ctrl+shift+enter"});
+    if (!item.path.empty()) {
+        row.actions.push_back({ActionKind::showInFolder, "Show in Folder", "folder", "ctrl+o"});
+        row.actions.push_back({ActionKind::copyPath, "Copy Path", "doc.on.doc", "ctrl+shift+c"});
+    } else if (item.kind == ItemKind::link) {
+        row.actions.push_back({ActionKind::copyAddress, "Copy Address", "doc.on.doc", "ctrl+shift+c"});
+    }
+    if (row.window)
+        row.actions.push_back({ActionKind::closeWindow, "Close Window", "xmark", "ctrl+w"});
+    if (row.pinned)
+        row.actions.push_back({ActionKind::unpin, "Remove from Top", "pin.slash", "ctrl+p"});
+    else
+        row.actions.push_back({ActionKind::pin,
+            folded_.empty() ? "Keep on Top" : std::format("Keep on Top for \"{}\"", pages_[0].query), "pin", "ctrl+p"});
+    return row;
+}
+
+Row Session::rowFor(ExtensionRow given) const {
+    Row row;
+    row.title = given.title;
+    row.subtitle = given.subtitle;
+    row.iconFile = given.icon;
+    row.iconOf = given.iconOf;
+    row.color = given.color;
+    row.symbol = given.symbol.empty() ? "puzzlepiece.extension" : given.symbol;
+    row.accessory = given.accessory;
+    row.progress = given.progress;
+    for (size_t i = 0; i < given.actions.size(); ++i) {
+        const ExtensionAction& action = given.actions[i];
+        row.actions.push_back({ActionKind::extension, action.title,
+            action.symbol.empty() && action.page ? "chevron.right" : action.symbol, action.shortcut, i});
+    }
+    row.extension = std::move(given);
+    return row;
+}
+
+Row Session::rowFor(const Activity& activity) const {
+    Row row;
+    row.title = activity.title;
+    row.subtitle = activity.text;
+    row.activity = activity.id;
+    switch (activity.state) {
+    case Activity::State::running:
+        row.symbol = "arrow.triangle.2.circlepath";
+        row.progress = activity.progress;
+        break;
+    case Activity::State::done: row.symbol = "checkmark.circle"; break;
+    case Activity::State::failed: row.symbol = "exclamationmark.triangle"; break;
+    }
+    if (activity.state == Activity::State::running)
+        row.actions.push_back({ActionKind::stopActivity, "Stop", "stop.circle"});
+    else
+        row.actions.push_back({ActionKind::stopActivity, "Remove", "xmark"});
     return row;
 }
 
 void Session::setQuery(std::string query) {
-    query_ = std::move(query);
-    folded_ = fold(query_).letters;
-    rows_.clear();
-    if (const auto result = calculate(query_)) {
+    Page& page = top();
+    const std::string before = std::exchange(page.query, std::move(query));
+    if (page.kind == Page::Kind::search) {
+        folded_ = fold(page.query).letters;
+        // The rows of the same command stay until it has given others.
+        const std::string keyword = splitCommand(page.query).first;
+        if (keyword.empty() || keyword != splitCommand(before).first)
+            page.given.clear();
+    }
+    ask(page);
+}
+
+// The page's rows for its query, anew.
+void Session::ask(Page& page) {
+    page.own.clear();
+    if (page.kind == Page::Kind::search) {
+        fillSearch(page);
+    } else if (page.kind == Page::Kind::actions) {
+        const std::u32string wanted = fold(page.query).letters;
+        for (const RowAction& action : page.origin->actions) {
+            if (!wanted.empty() && !matchScore(wanted, fold(action.title)))
+                continue;
+            Row row;
+            row.title = action.title;
+            row.symbol = action.symbol;
+            row.actions = {action};
+            page.own.push_back(std::move(row));
+        }
+    }
+    page.old = true;
+    page.number = ++number_;
+    page.waiting = page.kind != Page::Kind::actions;
+    arrange(page);
+    if (!page.waiting)
+        return;
+    ExtensionHost::Query asked{
+        .number = page.number, .text = page.query, .extension = page.extension, .function = page.function};
+    const auto keep = [&](const Row& row) {
+        if (row.extension.query && !std::ranges::contains(asked.kept, row.extension.query))
+            asked.kept.push_back(row.extension.query);
+    };
+    for (const Page& other : pages_) {
+        std::ranges::for_each(other.rows, keep);
+        if (other.origin)
+            keep(*other.origin);
+    }
+    extensions_->query(std::move(asked));
+}
+
+void Session::fillSearch(Page& page) {
+    if (page.query.empty()) {
+        for (const Activity& activity : activities_)
+            page.own.push_back(rowFor(activity));
+    }
+    const std::string keyword = splitCommand(page.query).first;
+    if (std::ranges::contains(commands_, keyword, &ExtensionCommand::keyword))
+        return;
+    if (const auto result = calculate(page.query)) {
         Row row;
         row.title = *result;
-        row.subtitle = query_;
+        row.subtitle = page.query;
         row.symbol = "equal";
         row.result = *result;
         row.actions.push_back({ActionKind::copyResult, "Copy Result", "doc.on.doc"});
-        rows_.push_back(std::move(row));
+        page.own.push_back(std::move(row));
     }
-    const size_t room = static_cast<size_t>(config_.results) - rows_.size();
-    for (const Result& found : search_.find(query_, history_, pins_, now(), room))
-        rows_.push_back(rowFor(*found.item));
-    waiting_ = true;
-    extensions_->query(++number_, query_);
+    const size_t room = static_cast<size_t>(config_.results) - std::min<size_t>(config_.results, page.own.size());
+    for (const Result& found : search_.find(page.query, history_, pins_, now(), room))
+        page.own.push_back(rowFor(*found.item));
 }
 
-void Session::takeExtensionRows(uint64_t query, std::vector<ExtensionRow> rows, bool last) {
-    if (query != number_)
+void Session::arrange(Page& page) {
+    page.rows = page.own;
+    for (const auto& [handler, rows] : page.given)
+        page.rows.append_range(rows);
+}
+
+void Session::takeRows(uint64_t query, size_t handler, std::vector<ExtensionRow> rows) {
+    if (query != top().number)
         return;
-    for (ExtensionRow& given : rows) {
-        Row row;
-        row.title = given.title;
-        row.subtitle = given.subtitle;
-        row.iconFile = given.icon;
-        row.symbol = "puzzlepiece.extension";
-        for (const ExtensionAction& action : given.actions)
-            row.actions.push_back({ActionKind::extension, action.title, ""});
-        row.extension = std::move(given);
-        rows_.push_back(std::move(row));
-    }
-    waiting_ = !last;
+    Page& page = top();
+    if (std::exchange(page.old, false))
+        page.given.clear();
+    std::vector<Row>& given = page.given[handler];
+    given.clear();
+    for (ExtensionRow& row : rows)
+        given.push_back(rowFor(std::move(row)));
+    arrange(page);
     callbacks_.changed();
 }
 
-bool Session::act(size_t rowIndex, size_t actionIndex) {
-    if (rowIndex >= rows_.size() || actionIndex >= rows_[rowIndex].actions.size())
+void Session::takeAnswered(uint64_t query) {
+    if (query != top().number)
+        return;
+    Page& page = top();
+    page.waiting = false;
+    if (std::exchange(page.old, false) && !page.given.empty()) {
+        page.given.clear();
+        arrange(page);
+    }
+    callbacks_.changed();
+}
+
+void Session::takeActivity(Activity activity) {
+    const auto known = std::ranges::find(activities_, activity.id, &Activity::id);
+    if (known == activities_.end())
+        activities_.insert(activities_.begin(), std::move(activity));
+    else
+        *known = std::move(activity);
+    Page& search = pages_.front();
+    if (search.query.empty()) {
+        search.own.clear();
+        fillSearch(search);
+        arrange(search);
+    }
+    callbacks_.changed();
+}
+
+void Session::takeWindows(std::vector<OpenWindow> windows) {
+    windows_ = std::move(windows);
+    // In place: only their actions change.
+    for (Row& row : pages_.front().own) {
+        if (row.item.kind == ItemKind::application && !row.item.id.empty())
+            row = rowFor(Item(row.item));
+    }
+    arrange(pages_.front());
+    callbacks_.changed();
+}
+
+void Session::push(Page page) {
+    page.id = ++lastPage_;
+    pages_.push_back(std::move(page));
+    ask(top());
+}
+
+bool Session::showActions(size_t row) {
+    if (top().kind == Page::Kind::actions || row >= rows().size() || rows()[row].actions.size() < 2)
         return false;
-    // A copy, because the rows change below.
-    const Row row = rows_[rowIndex];
-    const ActionKind kind = row.actions[actionIndex].kind;
-    switch (kind) {
+    push({.title = "Actions", .origin = rows()[row], .left = row, .kind = Page::Kind::actions});
+    return true;
+}
+
+std::optional<size_t> Session::back() {
+    if (!depth())
+        return std::nullopt;
+    const size_t left = top().left;
+    pages_.pop_back();
+    // What it was still waiting for was given up when the other page was opened.
+    if (top().waiting)
+        ask(top());
+    return left;
+}
+
+void Session::reset() {
+    pages_.resize(1);
+    setQuery("");
+}
+
+std::optional<size_t> Session::actionWith(size_t row, std::string_view shortcut) const {
+    if (row >= rows().size())
+        return std::nullopt;
+    const std::vector<RowAction>& actions = rows()[row].actions;
+    const auto found = std::ranges::find(actions, shortcut, &RowAction::shortcut);
+    return found == actions.end() ? std::nullopt : std::optional<size_t>(found - actions.begin());
+}
+
+bool Session::staysOpen(size_t rowIndex, size_t actionIndex) const {
+    if (rowIndex >= rows().size() || actionIndex >= rows()[rowIndex].actions.size())
+        return true;
+    const RowAction& action = rows()[rowIndex].actions[actionIndex];
+    switch (action.kind) {
+    case ActionKind::pin:
+    case ActionKind::unpin:
+    case ActionKind::command:
+    case ActionKind::stopActivity: return true;
+    case ActionKind::extension: {
+        const Row& row = top().kind == Page::Kind::actions ? *top().origin : rows()[rowIndex];
+        const ExtensionAction& given = row.extension.actions[action.index];
+        return given.page || given.keepsOpen || !given.query.empty();
+    }
+    default: return false;
+    }
+}
+
+bool Session::act(size_t rowIndex, size_t actionIndex) {
+    if (rowIndex >= rows().size() || actionIndex >= rows()[rowIndex].actions.size())
+        return false;
+    // Copies, because the rows change.
+    const RowAction action = rows()[rowIndex].actions[actionIndex];
+    if (top().kind != Page::Kind::actions)
+        return perform(Row(rows()[rowIndex]), action, rowIndex);
+    const Row origin = *top().origin;
+    // An action is done with its list, but a page of an extension lies on top of it.
+    if (action.kind != ActionKind::extension || !origin.extension.actions[action.index].page)
+        back();
+    return perform(origin, action, rowIndex);
+}
+
+bool Session::perform(const Row& row, const RowAction& action, size_t index) {
+    switch (action.kind) {
+    case ActionKind::switchTo:
     case ActionKind::open:
-    case ActionKind::openAsAdministrator:
-        if (!openItem(row.item.id, kind == ActionKind::open ? OpenMode::normal : OpenMode::administrator))
+    case ActionKind::openAsAdministrator: {
+        // A window can have closed since.
+        const bool shown = action.kind == ActionKind::switchTo && showWindow(row.window);
+        const OpenMode mode =
+            action.kind == ActionKind::openAsAdministrator ? OpenMode::administrator : OpenMode::normal;
+        if (!shown && !openItem(row.item.id, mode))
             return false;
         history_.choose(folded_, row.item.id, now());
         history_.prune(now());
         if (dataAvailable_)
             saveHistory(folders_.data / L"history.tsv", history_);
         return true;
+    }
+    case ActionKind::closeWindow: return closeWindow(row.window);
     case ActionKind::showInFolder: return showInFolder(row.item.path);
     case ActionKind::copyPath: return copyText(row.item.path);
     case ActionKind::copyAddress: return copyText(row.item.id);
     case ActionKind::copyResult: return copyText(row.result);
     case ActionKind::pin:
     case ActionKind::unpin:
-        if (kind == ActionKind::pin)
+        if (action.kind == ActionKind::pin)
             pins_.add(folded_, row.item.id);
         else
             pins_.remove(folded_, row.item.id);
         if (dataAvailable_)
             savePins(folders_.data / L"pins.tsv", pins_);
-        setQuery(query_);
+        setQuery(std::string(query()));
         callbacks_.changed();
         return true;
-    case ActionKind::extension: extensions_->run(row.extension, actionIndex); return true;
+    case ActionKind::command:
+        history_.choose(folded_, row.item.id, now());
+        if (dataAvailable_)
+            saveHistory(folders_.data / L"history.tsv", history_);
+        setQuery(row.item.id.substr(commandId.size()) + " ");
+        return true;
+    case ActionKind::stopActivity: {
+        const auto known = std::ranges::find(activities_, row.activity, &Activity::id);
+        if (known == activities_.end())
+            return true;
+        if (known->state == Activity::State::running)
+            extensions_->stop(row.activity);
+        else
+            activities_.erase(known);
+        setQuery(std::string(query()));
+        callbacks_.changed();
+        return true;
+    }
+    case ActionKind::extension: {
+        const ExtensionAction& given = row.extension.actions[action.index];
+        if (given.page) {
+            push({.title = row.title,
+                .origin = row,
+                .left = index,
+                .kind = Page::Kind::extension,
+                .extension = row.extension.extension,
+                .function = given.function});
+        } else if (!given.query.empty()) {
+            pages_.resize(1);
+            setQuery(given.query);
+        } else {
+            extensions_->run(row.extension, action.index);
+        }
+        return true;
+    }
     }
     return false;
 }
@@ -270,6 +581,8 @@ void Session::refresh() {
     refresher_ =
         std::thread([this, icons = icons_, before = indexed_, aliases = config_.aliases, stamp = stamp_]() mutable {
             const HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+            // First, as the panel is already there and Enter should go to them.
+            post([this, windows = openWindows()]() mutable { takeWindows(std::move(windows)); });
             if (dataStamp() != stamp) {
                 post([this] {
                     loadConfiguration();

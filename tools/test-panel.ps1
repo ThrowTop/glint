@@ -1,20 +1,21 @@
 <#
 .SYNOPSIS
-Shows the running launcher's panel, gives it keys and saves pictures of it, all with messages to its window: no real
-input, no picture of the screen, and the focus stays where it is. Starts the launcher again after taking pictures.
+Opens the running launcher's panel by pressing Alt+Space, gives it keys and saves pictures of it. The keys are messages to
+its window and the pictures come from it, not from the screen.
 
 .EXAMPLE
 ./tools/test-panel.ps1 -Out C:/temp/panel -Steps 'note', '{down}', '{right}'
 Saves panel-0.png as it opens and one more after each step. A step is text or one of {up} {down} {left} {right} {enter}
-{esc} {back}.
+{esc} {back} {tab}.
 
 .EXAMPLE
 ./tools/test-panel.ps1 -Measure 30
 Opens and closes the panel 30 times: milliseconds from asking for it to it being on the screen.
 #>
-param([string]$Out, [string[]]$Steps = @(), [int]$Wait = 500, [switch]$KeepOpen, [int]$Measure)
+param([string]$Out, [string[]]$Steps = @(), [int]$Wait = 500, [int]$Measure)
 
 $ErrorActionPreference = 'Stop'
+$Steps = $Steps -split ',' # started with -File, they come as one text
 Add-Type -AssemblyName System.Drawing
 Add-Type @'
 using System; using System.Runtime.InteropServices; using System.Text;
@@ -24,16 +25,23 @@ public static class Panel {
     [DllImport("user32.dll")] static extern bool EnumWindows(Each each, IntPtr data);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowTextW(IntPtr window, StringBuilder text, int size);
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowExW(IntPtr parent, IntPtr after, string type, string title);
     [DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr window, uint message, IntPtr first, IntPtr second);
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, out RECT rect);
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
     [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr window, IntPtr dc, uint flags);
     [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr value);
     [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out int value, int size);
-    public static double Open(IntPtr receiver, IntPtr window) {
+    [DllImport("user32.dll")] static extern void keybd_event(byte key, byte scan, uint flags, IntPtr extra);
+    // Pressed for real: Windows gives the focus only to a program that has just been given input.
+    public static void Press() {
+        keybd_event(0x12, 0, 0, IntPtr.Zero);
+        keybd_event(0x20, 0, 0, IntPtr.Zero);
+        keybd_event(0x20, 0, 2, IntPtr.Zero);
+        keybd_event(0x12, 0, 2, IntPtr.Zero);
+    }
+    public static double Open(IntPtr window) {
         var watch = System.Diagnostics.Stopwatch.StartNew();
-        PostMessageW(receiver, 0x8001, IntPtr.Zero, IntPtr.Zero);
+        Press();
         while (watch.ElapsedMilliseconds < 2000) {
             int cloaked = 1;
             if (IsWindowVisible(window) && DwmGetWindowAttribute(window, 14, out cloaked, 4) == 0 && cloaked == 0)
@@ -77,14 +85,15 @@ function Save-Panel([int]$Number) {
     "$Out-$Number.png $($bitmap.Width)x$($bitmap.Height) at $($rect.L),$($rect.T) visible=$([Panel]::IsWindowVisible($window))"
 }
 
-$keys = @{ '{up}' = 0x26; '{down}' = 0x28; '{left}' = 0x25; '{right}' = 0x27; '{enter}' = 0x0D; '{esc}' = 0x1B; '{back}' = 0x08 }
-$receiver = [Panel]::FindWindowExW([IntPtr]-3, [IntPtr]::Zero, 'launcher.shortcut', [NullString]::Value)
-if ($Measure) {
-    # One that is open would count as opened at once.
+$keys = @{ '{up}' = 0x26; '{down}' = 0x28; '{left}' = 0x25; '{right}' = 0x27; '{enter}' = 0x0D; '{esc}' = 0x1B; '{back}' = 0x08; '{tab}' = 0x09 }
+# From the beginning: one that is open is closed first.
+for ($i = 0; $i -lt 10 -and [Panel]::IsWindowVisible($window); ++$i) {
     [Panel]::PostMessageW($window, 0x0100, 0x1B, 1) | Out-Null
     Start-Sleep -Milliseconds 400
+}
+if ($Measure) {
     $times = foreach ($i in 1..$Measure) {
-        [Panel]::Open($receiver, $window)
+        [Panel]::Open($window)
         Start-Sleep -Milliseconds 300
         [Panel]::PostMessageW($window, 0x0100, 0x1B, 1) | Out-Null
         Start-Sleep -Milliseconds 400
@@ -95,7 +104,7 @@ if ($Measure) {
     return
 }
 if (-not $Out) { throw 'Give -Out or -Measure' }
-[Panel]::PostMessageW($receiver, 0x8001, 0, 0) | Out-Null
+[Panel]::Press()
 Start-Sleep -Milliseconds $Wait
 Save-Panel 0
 $number = 0
@@ -110,10 +119,4 @@ foreach ($step in $Steps) {
     }
     Start-Sleep -Milliseconds $Wait
     Save-Panel (++$number)
-}
-# A pictured window is asked to paint without end once it is hidden (AUI's docs/aui-notes.md, launcher).
-if (-not $KeepOpen) {
-    $process | Stop-Process -Force
-    $process | Wait-Process -Timeout 10
-    Start-Process -FilePath $program
 }

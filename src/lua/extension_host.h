@@ -1,80 +1,170 @@
 #pragma once
 
+#include <lua.hpp>
+
 #include <atomic>
 #include <condition_variable>
 #include <cstdint>
 #include <deque>
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace launcher {
 
 class Extension;
+struct ExtensionTask;
 
 struct ExtensionAction {
     std::string title;
-    int function = 0; // in the extension's Lua state
+    std::string symbol;   // an SF Symbol
+    std::string shortcut; // "ctrl+d"
+    std::string query;    // to put into the field, instead of calling a function
+    int function = 0;     // in the extension's Lua state
+    bool page = false;    // the function answers the queries of a page of its own
+    bool keepsOpen = false;
+};
+
+struct ExtensionPreview {
+    std::string file; // shown as what it is
+    std::string text;
+    bool code = false; // the text, in a font with equal widths
+    bool operator==(const ExtensionPreview&) const = default;
 };
 
 struct ExtensionRow {
     std::string title;
     std::string subtitle;
-    std::string icon; // an image file
+    std::string icon;   // an image file
+    std::string iconOf; // a file or program to show with its own icon
+    std::string symbol;
+    std::string color; // "#rrggbb", shown in place of the icon
+    std::string accessory;
+    double progress = -1; // 0 to 1
+    ExtensionPreview preview;
     // The first is what Enter does. Can be empty.
     std::vector<ExtensionAction> actions;
     size_t extension = 0;
     uint64_t query = 0;
 };
 
-// Runs the extensions on a thread of its own, which sleeps while there is nothing to do.
+struct ExtensionCommand {
+    std::string keyword;
+    std::string title;
+    std::string subtitle;
+    std::string symbol;
+    bool operator==(const ExtensionCommand&) const = default;
+};
+
+// The first word, in small letters, and what follows it. Both empty while no space ends the first word: "kill" can still
+// become another word, "kill " is the command.
+std::pair<std::string, std::string> splitCommand(std::string_view text);
+
+// Work an extension goes on with, also while the launcher is closed.
+struct Activity {
+    enum class State { running, done, failed };
+    uint64_t id = 0;
+    State state = State::running;
+    std::string title;
+    std::string text;
+    double progress = -1;
+};
+
+// Runs the extensions on a thread of its own, which sleeps while there is nothing to do. What waits for something, such
+// as a web request, is a coroutine, so the others go on.
 class ExtensionHost {
 public:
+    // All are called on the host's thread.
     struct Callbacks {
-        // The rows of one extension for a query, and whether they are the last for it. On the host's thread.
-        std::function<void(uint64_t query, std::vector<ExtensionRow> rows, bool last)> rows;
-        // An error or printed text of an extension. On the host's thread.
+        // The commands, once all extensions are loaded.
+        std::function<void(std::vector<ExtensionCommand>)> commands;
+        // The rows of one handler for a query, in place of those it gave before.
+        std::function<void(uint64_t query, size_t handler, std::vector<ExtensionRow> rows)> rows;
+        // No more rows come for the query.
+        std::function<void(uint64_t query)> answered;
+        // An action that keeps the panel open has ended, so rows can be different now.
+        std::function<void()> acted;
+        std::function<void(Activity)> activity;
+        // An error or printed text of an extension.
         std::function<void(std::string text)> report;
     };
 
-    // Every folder in these with an init.lua is an extension; a later one replaces an earlier one of the same name.
-    ExtensionHost(std::vector<std::filesystem::path> folders, Callbacks callbacks);
+    // Every folder in these with an init.lua is an extension; a later one replaces an earlier one of the same name. The
+    // storage folder is for what they save.
+    ExtensionHost(std::vector<std::filesystem::path> folders, std::filesystem::path storage, Callbacks callbacks);
     // Ends what is running and waits for it.
     ~ExtensionHost();
 
-    // Asks for rows. The numbers have to rise; the work for older ones is given up.
-    void query(uint64_t number, std::string text);
+    struct Query {
+        uint64_t number = 0; // has to rise; the work for older ones is given up
+        std::string text;
+        // The page to ask, or else all extensions.
+        size_t extension = 0;
+        int function = 0;
+        // Earlier queries whose rows are still in use.
+        std::vector<uint64_t> kept;
+    };
+    void query(Query query);
 
-    // Does an action of a row. The row has to be from one of the last two queries that gave rows.
+    // Does an action of a row that is still in use.
     void run(const ExtensionRow& row, size_t action);
 
+    // Ends the work of an activity.
+    void stop(uint64_t activity);
+
 private:
-    struct Query {
-        uint64_t number = 0;
-        std::string text;
-    };
+    friend class Extension;
+    friend struct ExtensionApi;
+
     struct Run {
         size_t extension = 0;
         uint64_t query = 0;
-        int function = 0;
+        ExtensionAction action;
+    };
+    // What waiting work gives back: for a line of output with a function to call, or its end.
+    struct Event {
+        uint64_t task = 0;
+        std::optional<std::string> line;
+        std::function<int(lua_State*)> results;
     };
 
     void work();
     void load();
-    void answer(const Query& query);
+    void answer(Query query);
+    void act(const Run& run);
+    void take(const Event& event);
+    void start(
+        Extension& extension, int function, const std::string* text, uint64_t query, size_t handler, bool keepsOpen);
+    // Goes on with a task until it waits or ends.
+    void go(uint64_t id, int arguments);
+    void finish(uint64_t id);
+    void post(Event event);
 
     std::vector<std::filesystem::path> folders_;
+    std::filesystem::path storage_;
     Callbacks callbacks_;
-    std::vector<std::unique_ptr<Extension>> extensions_; // only on the thread
+
+    // Only on the thread.
+    std::vector<std::unique_ptr<Extension>> extensions_;
+    std::map<uint64_t, std::unique_ptr<ExtensionTask>> tasks_;
+    std::map<uint64_t, std::jthread> waits_; // by task; they can outlive it for a moment
+    uint64_t current_ = 0;                   // the query being answered
+    uint64_t nextTask_ = 0;
 
     std::mutex mutex_;
     std::condition_variable wake_;
     std::optional<Query> next_;
     std::deque<Run> runs_;
+    std::deque<Event> events_;
+    std::vector<uint64_t> stops_;
     bool stopping_ = false;
     std::atomic<uint64_t> newest_ = 0;
     std::atomic<bool> stop_ = false;

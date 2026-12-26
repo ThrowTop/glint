@@ -17,6 +17,7 @@
 #include <deque>
 #include <filesystem>
 #include <format>
+#include <iostream>
 #include <map>
 #include <mutex>
 #include <print>
@@ -98,29 +99,75 @@ void testTimeLimit() {
 class Host {
 public:
     explicit Host(std::vector<std::filesystem::path> folders)
-        : host_(std::move(folders), {.rows =
-                                            [this](uint64_t query, std::vector<ExtensionRow> rows, bool last) {
-                                                const std::lock_guard lock(mutex_);
-                                                for (ExtensionRow& row : rows)
-                                                    rows_[query].push_back(std::move(row));
-                                                if (last)
-                                                    finished_ = query;
-                                                wake_.notify_all();
-                                            },
-                                        .report =
-                                            [this](std::string text) {
-                                                const std::lock_guard lock(mutex_);
-                                                reports_.push_back(std::move(text));
-                                            }}) {}
+        : host_(std::move(folders), root / "storage",
+              {.commands = [this](std::vector<ExtensionCommand> commands) { commands_ = std::move(commands); },
+                  .rows =
+                      [this](uint64_t query, size_t handler, std::vector<ExtensionRow> rows) {
+                          const std::lock_guard lock(mutex_);
+                          rows_[query][handler] = std::move(rows);
+                          ++shows_;
+                      },
+                  .answered =
+                      [this](uint64_t query) {
+                          const std::lock_guard lock(mutex_);
+                          finished_ = query;
+                          wake_.notify_all();
+                      },
+                  .acted = [] {},
+                  .activity =
+                      [this](Activity activity) {
+                          const std::lock_guard lock(mutex_);
+                          activities_.push_back(std::move(activity));
+                          wake_.notify_all();
+                      },
+                  .report =
+                      [this](std::string text) {
+                          const std::lock_guard lock(mutex_);
+                          reports_.push_back(std::move(text));
+                      }}) {}
 
-    std::vector<ExtensionRow> ask(std::string text) {
-        host_.query(++number_, std::move(text));
+    std::vector<ExtensionRow> ask(std::string text, const ExtensionRow* page = nullptr) {
+        start(std::move(text), page);
         std::unique_lock lock(mutex_);
-        expect(wake_.wait_for(lock, 20s, [&] { return finished_ == number_; }), "The extensions answer");
-        return rows_[number_];
+        expect(wake_.wait_for(lock, 10s, [&] { return finished_ == number_; }), "The extensions answer");
+        std::vector<ExtensionRow> all;
+        for (auto& [handler, rows] : rows_[number_])
+            all.append_range(rows);
+        return all;
     }
-    void start(std::string text) { host_.query(++number_, std::move(text)); }
+    // Keeps the rows of the query before, as the panel does.
+    void start(std::string text, const ExtensionRow* page = nullptr) {
+        ExtensionHost::Query query{.number = number_ + 1, .text = std::move(text), .kept = {number_}};
+        if (page) {
+            query.extension = page->extension;
+            query.function = page->actions.at(0).function;
+            query.kept.push_back(page->query);
+        }
+        ++number_;
+        host_.query(std::move(query));
+    }
     void run(const ExtensionRow& row, size_t action = 0) { host_.run(row, action); }
+    void stop(uint64_t activity) { host_.stop(activity); }
+    // The next activity in this state.
+    Activity wait(Activity::State state) {
+        std::unique_lock lock(mutex_);
+        Activity found;
+        const bool came = wake_.wait_for(lock, 10s, [&] {
+            const auto at = std::ranges::find(activities_, state, &Activity::state);
+            if (at == activities_.end())
+                return false;
+            found = *at;
+            activities_.erase(activities_.begin(), at + 1);
+            return true;
+        });
+        expect(came, "The activity goes on");
+        return found;
+    }
+    int shows() {
+        const std::lock_guard lock(mutex_);
+        return shows_;
+    }
+    const std::vector<ExtensionCommand>& commands() const { return commands_; } // after an answer
     std::vector<std::string> reports() {
         const std::lock_guard lock(mutex_);
         return std::exchange(reports_, {});
@@ -129,7 +176,10 @@ public:
 private:
     std::mutex mutex_;
     std::condition_variable wake_;
-    std::map<uint64_t, std::vector<ExtensionRow>> rows_;
+    std::map<uint64_t, std::map<size_t, std::vector<ExtensionRow>>> rows_;
+    std::vector<Activity> activities_;
+    std::vector<ExtensionCommand> commands_;
+    int shows_ = 0;
     std::vector<std::string> reports_;
     uint64_t finished_ = 0, number_ = 0;
     ExtensionHost host_; // last, because its thread uses the rest
@@ -180,22 +230,131 @@ void testExtensions() {
         host.ask("three");
         expect(host.reports().empty(), "Rows long gone do nothing");
 
-        expect(host.ask("bad").empty() && host.reports().size() == 1, "An odd error is reported");
-        expect(host.ask("number").empty() && host.reports().size() == 1, "A number is no list");
-        rows = host.ask("odd");
+        expect(host.ask("bad ").empty() && host.reports().size() == 1, "An odd error is reported");
+        expect(host.ask("number ").empty() && host.reports().size() == 1, "A number is no list");
+        rows = host.ask("odd ");
         expect(rows.size() == 1 && rows[0].title == "good", "Good rows among bad ones are kept");
         host.reports();
 
         const auto start = std::chrono::steady_clock::now();
-        host.start("slow");
+        host.start("slow ");
         std::this_thread::sleep_for(30ms);
         expect(host.ask("next").size() == 1 && seconds(start) < 0.5, "Typing on gives up a slow answer");
         expect(host.reports().empty(), "and that is no error");
-        host.start("slow");
+        host.start("slow ");
         std::this_thread::sleep_for(30ms);
     }
     Host host({folder, root / "replacing"});
-    expect(host.ask("fixed").size() == 1, "A later folder replaces an extension");
+    expect(host.ask("fixed ").size() == 1, "A later folder replaces an extension");
+}
+
+// What takes time: programs, waiting, activities. And pages, previews and saved data.
+void testWaiting() {
+    std::wstring self(32768, L'\0');
+    self.resize(GetModuleFileNameW(nullptr, self.data(), static_cast<DWORD>(self.size())));
+    std::string program = toUtf8Text(self);
+    std::ranges::replace(program, '\\', '/');
+    replaceFile(root / "extensions" / "work" / "init.lua", "local program = '" + program + "'" + R"(
+        local about = { title = "Works", subtitle = "for a test", symbol = "gear" }
+        launcher.command("wait", about, function(query)
+            launcher.show { { title = "soon" } }
+            launcher.wait(0.02)
+            return { { title = "late " .. query } }
+        end)
+        launcher.command("long", function() launcher.wait(60) return { { title = "never" } } end)
+        launcher.command("page", function()
+            return { { title = "a page", page = function(query) return { { title = "in " .. query } } end } }
+        end)
+        launcher.command("row", function()
+            return { { title = "a row", accessory = "7", progress = 0.5, color = "#ff0000", iconOf = "C:/x.exe",
+                preview = { text = "code", code = true }, query = "other " } }
+        end)
+        launcher.command("run", function()
+            local lines = {}
+            local result = launcher.execute { program = program, arguments = { "print", 'a "b" c\\' }, input = "typed",
+                line = function(line) lines[#lines + 1] = line end }
+            return { { title = result.code .. table.concat(lines, "|") },
+                { title = launcher.execute({ program = program, arguments = { "print", "x" } }).output } }
+        end)
+        launcher.command("missing", function()
+            local result, problem = launcher.execute { program = "C:/no/such.exe" }
+            return { { title = tostring(result) .. " " .. type(problem) } }
+        end)
+        launcher.command("saved", function(query)
+            local before = launcher.load()
+            launcher.save({ text = query, list = { 1, 2.5, true } })
+            return { { title = before and before.text .. #before.list or "nothing" } }
+        end)
+        launcher.command("json", function()
+            local value = launcher.decode('{"a":[1,{"b":"\\u00e9\\n"}],"c":null,"d":-1.5e2}')
+            return { { title = value.a[2].b .. value.d }, { title = launcher.encode { 1, "\"x\"" } },
+                { title = tostring(launcher.decode("{")) } }
+        end)
+        launcher.command("act", function()
+            return { { title = "activity", action = function()
+                launcher.activity { title = "Loading", text = "first" }
+                launcher.wait(0.02)
+                launcher.activity { text = "second", progress = 0.5 }
+                launcher.wait(0.02)
+            end }, { title = "endless", action = function()
+                launcher.activity { title = "Endless" }
+                launcher.wait(60)
+            end }, { title = "fails", action = function()
+                launcher.activity { title = "Fails" }
+                launcher.wait(0.01)
+                error("broken")
+            end } }
+        end))");
+    Host host({root / "extensions"});
+    auto rows = host.ask("wait x");
+    expect(rows.size() == 1 && rows[0].title == "late x" && host.shows() == 2, "Rows can come first and be replaced");
+    expect(host.commands().size() == 9 &&
+               std::ranges::contains(host.commands(), ExtensionCommand{"wait", "Works", "for a test", "gear"}),
+        "Commands tell what they are");
+
+    auto start = std::chrono::steady_clock::now();
+    host.start("long ");
+    std::this_thread::sleep_for(20ms);
+    rows = host.ask("page ");
+    expect(seconds(start) < 1 && rows.size() == 1 && rows[0].actions.at(0).page, "Typing on ends a wait");
+    const ExtensionRow page = rows.at(0);
+    host.ask("one", &page);
+    rows = host.ask("two", &page);
+    expect(rows.size() == 1 && rows[0].title == "in two", "A page answers its own queries");
+
+    rows = host.ask("row ");
+    expect(rows.size() == 1 && rows[0].accessory == "7" && rows[0].progress == 0.5 && rows[0].color == "#ff0000" &&
+               rows[0].iconOf == "C:/x.exe" && rows[0].preview == ExtensionPreview{"", "code", true} &&
+               rows[0].actions.at(0).query == "other ",
+        "A row has all its parts");
+    rows = host.ask("run ");
+    expect(rows.size() == 2 && rows[0].title == "7a \"b\" c\\|typed" && rows[1].title.starts_with("x"),
+        std::format("A program gets its input and gives its lines: {}", rows.empty() ? "" : rows[0].title));
+    rows = host.ask("missing ");
+    expect(rows.size() == 1 && rows[0].title == "nil string", "A program that is not there is an answer too");
+    expect(host.ask("saved Ж").at(0).title == "nothing" && host.ask("saved y").at(0).title == "Ж3",
+        "Saved data comes back");
+    rows = host.ask("json ");
+    expect(rows.size() == 3 && rows[0].title == "é\n-150" && rows[1].title == "[1,\"\\\"x\\\"\"]" &&
+               rows[2].title == "nil",
+        "JSON is read and written");
+
+    rows = host.ask("act ");
+    host.run(rows.at(0));
+    expect(host.wait(Activity::State::running).text == "first", "An activity begins");
+    const Activity second = host.wait(Activity::State::running);
+    expect(second.text == "second" && second.progress == 0.5 && second.title == "Loading", "goes on");
+    expect(host.wait(Activity::State::done).id == second.id, "and ends");
+    host.run(rows.at(1));
+    start = std::chrono::steady_clock::now();
+    host.stop(host.wait(Activity::State::running).id);
+    expect(host.wait(Activity::State::failed).text == "Stopped" && seconds(start) < 1, "One can be stopped");
+    for (const std::string& report : host.reports())
+        expect(false, report);
+    host.run(rows.at(2));
+    expect(host.wait(Activity::State::failed).text.contains("broken"), "One can fail");
+    host.run(rows.at(1));
+    host.wait(Activity::State::running); // the end does not wait for it
 }
 
 struct Loop {
@@ -279,6 +438,60 @@ void testSession() {
     expect(!session.problems().empty(), "A missing data folder is said");
     session.setQuery("portal");
     expect(!session.rows().empty(), "and the rest works");
+}
+
+void testPages() {
+    const Folders folders = {root / "cache", root / "data", root / "bundled"};
+    saveIndex(
+        folders.cache / "index.tsv", {{"id:one", "Portal 2", "", "C:\\one.exe", ItemKind::application, true, "", {}}});
+    replaceFile(folders.extensions / "list" / "init.lua", R"(
+        launcher.command("list", { title = "List Things" }, function(query)
+            local sub = { title = "deeper", page = function(q) return { { title = "deep " .. q, query = "list back" } } end }
+            return { sub, { title = "thing " .. query, action = function() end, keepOpen = true, actions = { sub } } }
+        end))");
+    Loop loop;
+    Session session(folders,
+        {.post = [&loop](std::function<void()> function) { loop.post(std::move(function)); }, .changed = [] {}});
+    const auto settle = [&] { loop.runWhile([&] { return session.waitingForExtensions(); }); };
+    const auto titles = [&] {
+        std::string all;
+        for (const Row& row : session.rows())
+            all += (all.empty() ? "" : ", ") + row.title;
+        return all;
+    };
+    session.setQuery("");
+    settle();
+    session.setQuery("list");
+    expect(session.rows().size() == 1 && session.rows()[0].title == "List Things", "A command is found");
+    expect(session.staysOpen(0, 0) && session.act(0, 0) && session.query() == "list ", "and puts its word there");
+    settle();
+    expect(titles() == "deeper, thing ", "Then it answers");
+    session.setQuery("list x");
+    expect(titles() == "deeper, thing ", "Its rows stay while it thinks");
+    settle();
+    expect(titles() == "deeper, thing x", "until there are others");
+
+    expect(session.showActions(1) && session.depth() == 1 && titles() == "Open, deeper", "The actions are a page");
+    session.setQuery("dee");
+    expect(titles() == "deeper", "with a search of its own");
+    expect(session.staysOpen(0, 0) && session.act(0, 0) && session.depth() == 2, "A page opens on it");
+    settle();
+    session.setQuery("water");
+    settle();
+    expect(titles() == "deep water", "and answers");
+    expect(session.back() == 0 && titles() == "deeper" && session.back() == 1 && titles() == "deeper, thing x" &&
+               session.query() == "list x" && !session.back(),
+        "All the way back");
+    session.act(0, 0);
+    settle();
+    expect(session.depth() == 1 && session.act(0, 0) && !session.depth() && session.query() == "list back",
+        "A row can lead to another query");
+    session.reset();
+    expect(session.query().empty() && !session.depth(), "It begins anew");
+
+    session.setQuery("portal");
+    expect(session.actionWith(0, "ctrl+p") == 4u && !session.actionWith(0, "ctrl+q"), "Shortcuts find their action");
+    expect(!session.staysOpen(0, 0) && session.staysOpen(0, 4), "Opening closes the panel, keeping on top does not");
 }
 
 void testProcesses() {
@@ -367,17 +580,25 @@ void testWindows() {
 
 int main(int count, char** arguments) {
     constexpr std::pair<std::string_view, void (*)()> parts[] = {{"config", testConfig}, {"limit", testTimeLimit},
-        {"extensions", testExtensions}, {"session", testSession}, {"processes", testProcesses}, {"kill", testKill},
-        {"folder", testDataFolder}, {"windows", testWindows}};
+        {"extensions", testExtensions}, {"waiting", testWaiting}, {"session", testSession}, {"pages", testPages},
+        {"processes", testProcesses}, {"kill", testKill}, {"folder", testDataFolder}, {"windows", testWindows}};
     const std::string_view name = count == 2 ? arguments[1] : "";
     // What the kill part starts and ends.
     if (name == "wait") {
         Sleep(20000);
         return 0;
     }
+    // What the waiting part starts: its argument, then its input, and a number of its own.
+    if (count == 3 && std::string_view(arguments[1]) == "print") {
+        std::string input;
+        std::getline(std::cin, input);
+        std::println("{}\n{}", arguments[2], input);
+        return 7;
+    }
     const auto part = std::ranges::find(parts, name, &std::pair<std::string_view, void (*)()>::first);
     if (part == std::end(parts)) {
-        std::println("Name a part: config, limit, extensions, session, processes, kill, folder, windows");
+        std::println(
+            "Name a part: config, limit, extensions, waiting, session, pages, processes, kill, folder, windows");
         return 2;
     }
     if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED)))

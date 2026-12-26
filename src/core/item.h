@@ -12,6 +12,8 @@ enum class ItemKind {
     setting,
     // An address or file from an alias in the configuration. Never in the saved index.
     link,
+    // A word that calls an extension, which is its id. Not in the saved index either.
+    command,
 };
 
 struct Item {
