@@ -18,9 +18,9 @@ struct LauncherApp : App<LauncherApp> {
             .windowLevel(WindowLevel::Floating)
             .windowGlassBackdrop(WindowGlassBackdrop::ScreenSnapshot)
             .defaultLaunchBehavior(SceneLaunchBehavior::Suppressed)
-            .defaultSize(layout::width + 2 * layout::margin, layout::fieldHeight +
-                                                                 layout::listHeight(model->visibleRows()) +
-                                                                 layout::noticeHeight + 2 * layout::margin);
+            .defaultSize(layout::width + layout::previewWidth + 2 * layout::margin,
+                layout::fieldHeight + layout::listHeight(model->visibleRows()) + layout::noticeHeight +
+                    2 * layout::margin);
         TrayIcon("Launcher", "magnifyingglass", [] {
             Button("Open Launcher", [] { model->show(); });
             Divider();

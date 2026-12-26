@@ -187,6 +187,10 @@ bool Panel::key(const KeyPress& press) {
             model->activate(digit - '1');
             return true;
         }
+        if (press.modifiers == EventModifiers::Control && digit == 'y') {
+            model->togglePreview();
+            return true;
+        }
         // As in a shell and in Vim, without leaving the letters.
         if (press.modifiers == EventModifiers::Control && (digit == 'j' || digit == 'n')) {
             model->move(1);
@@ -270,24 +274,78 @@ void Panel::list(const Session::Page& page, bool top, float height) {
     });
 }
 
+void Panel::lists(float height) {
+    PanelModel* model = props.model;
+    const std::vector<Session::Page>& pages = model->pages();
+    ZStack({.alignment = Alignment::Top},
+        [&] {
+            ForEach(pages, &Session::Page::id, [&](const Session::Page& page) {
+                const bool top = &page == &pages.back();
+                list(page, top, layout::listHeight(std::min(page.rows.size(), model->visibleRows())));
+            });
+        })
+        .frame({.width = layout::width - 2 * layout::padding, .height = height, .alignment = Alignment::Top})
+        .clipped();
+}
+
+void Panel::preview(const Shown& shown, float height) {
+    VStack({.spacing = 10},
+        [&] {
+            if (shown.text.empty() || !shown.icon) {
+                ZStack([&] {
+                    if (shown.icon)
+                        picture(shown.image, shown.symbol, 96);
+                    else
+                        Image(shown.image).resizable().scaledToFit().clipShape(RoundedRectangle{8});
+                }).frame({.maxWidth = infinity, .maxHeight = infinity});
+            } else {
+                ScrollView([&] {
+                    Text(shown.text)
+                        .font(shown.code ? Font::system(11, Font::Weight::Regular, Font::Design::Monospaced)
+                                         : Font::system(13))
+                        .padding(10)
+                        .frame({.maxWidth = infinity, .alignment = Alignment::Leading});
+                })
+                    .background(Color::Primary.withOpacity(0.05), RoundedRectangle{layout::rowRadius})
+                    .clipShape(RoundedRectangle{layout::rowRadius})
+                    .frame({.maxWidth = infinity, .maxHeight = infinity});
+            }
+            VStack({.spacing = 3}, [&] {
+                Text(shown.title).font(Font::system(13, Font::Weight::Semibold)).lineLimit(1);
+                if (shown.facts.empty() && !shown.subtitle.empty())
+                    Text(shown.subtitle).font(Font::system(11)).foregroundStyle(ShapeStyle::Secondary).lineLimit(2);
+                for (const auto& [name, value] : shown.facts) {
+                    HStack({.spacing = 8}, [&] {
+                        Text(name).foregroundStyle(ShapeStyle::Secondary);
+                        Text(value).lineLimit(1).frame({.maxWidth = infinity, .alignment = Alignment::Trailing});
+                    }).font(Font::system(11));
+                }
+            });
+        })
+        .padding(Edge::Set::Horizontal, layout::rowRadius)
+        .padding(Edge::Set::Bottom, layout::rowRadius)
+        .frame({.width = layout::previewWidth, .height = height});
+}
+
 void Panel::body() {
     PanelModel* model = props.model;
     const std::vector<Session::Page>& pages = model->pages();
     const std::string notice = model->notice();
-    const float height = layout::listHeight(std::min(pages.back().rows.size(), model->visibleRows()));
+    const Shown* shown = model->preview();
+    const float width = layout::width + (shown ? layout::previewWidth : 0);
+    const float height =
+        layout::listHeight(shown ? model->visibleRows() : std::min(pages.back().rows.size(), model->visibleRows()));
     const bool glass = model->glass() != GlassSetting::none;
     VStack({.spacing = 0},
         [&] {
             field();
-            ZStack({.alignment = Alignment::Top},
+            HStack({.alignment = VerticalAlignment::Top, .spacing = 0},
                 [&] {
-                    ForEach(pages, &Session::Page::id, [&](const Session::Page& page) {
-                        const bool top = &page == &pages.back();
-                        const float own = layout::listHeight(std::min(page.rows.size(), model->visibleRows()));
-                        list(page, top, own);
-                    });
+                    lists(height);
+                    if (shown)
+                        preview(*shown, height);
                 })
-                .frame({.width = layout::width - 2 * layout::padding, .height = height, .alignment = Alignment::Top})
+                .frame({.width = width - 2 * layout::padding, .height = height, .alignment = Alignment::TopLeading})
                 .clipped();
             if (!notice.empty()) {
                 HStack({.alignment = VerticalAlignment::Center, .spacing = 8},
@@ -302,10 +360,11 @@ void Panel::body() {
             }
         })
         .padding(Edge::Set::Horizontal, layout::padding)
-        .frame({.width = layout::width})
+        .frame({.width = width})
         .background(glass ? ShapeStyle(Color::Clear) : ShapeStyle::Background, RoundedRectangle{panelRadius})
         .glassEffect(glass ? Glass::Regular : Glass::Identity, RoundedRectangle{panelRadius})
         .animation(Animation::snappy(0.2f), height)
+        .animation(Animation::snappy(0.28f), width)
         .scaleEffect(model->settled.get() ? 1.0f : 0.97f, UnitPoint::Top)
         .padding(layout::margin)
         .frame({.maxWidth = infinity, .maxHeight = infinity, .alignment = Alignment::Top})

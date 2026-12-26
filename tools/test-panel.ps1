@@ -1,12 +1,12 @@
 <#
 .SYNOPSIS
-Opens the running launcher's panel by pressing Alt+Space, gives it keys and saves pictures of it. The keys are messages to
-its window and the pictures come from it, not from the screen.
+Opens the running launcher's panel by pressing Alt+Space, gives it keys and saves pictures of it. The keys
+are real and pressed only while the panel has the focus; the pictures come from its window, not from the screen.
 
 .EXAMPLE
 ./tools/test-panel.ps1 -Out C:/temp/panel -Steps 'note', '{down}', '{right}'
 Saves panel-0.png as it opens and one more after each step. A step is text or one of {up} {down} {left} {right} {enter}
-{esc} {back} {tab}.
+{esc} {back} {tab}, also as {ctrl+shift+c}.
 
 .EXAMPLE
 ./tools/test-panel.ps1 -Measure 30
@@ -32,6 +32,23 @@ public static class Panel {
     [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr value);
     [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out int value, int size);
     [DllImport("user32.dll")] static extern void keybd_event(byte key, byte scan, uint flags, IntPtr extra);
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern short VkKeyScanW(char letter);
+    [DllImport("user32.dll", SetLastError = true)] static extern uint SendInput(uint count, INPUT[] inputs, int size);
+    [StructLayout(LayoutKind.Sequential)] struct INPUT { public uint type, gap; public ushort key, scan; public uint flags, time; public IntPtr extra; public long rest; }
+    static void Send(IntPtr window, ushort key, ushort scan, uint flags) {
+        if (GetForegroundWindow() != window) throw new Exception("The panel has lost the focus");
+        var input = new INPUT { type = 1, key = key, scan = scan, flags = flags };
+        SendInput(1, new[] { input }, Marshal.SizeOf(typeof(INPUT)));
+    }
+    public static void Type(IntPtr window, string text) {
+        foreach (char letter in text) { Send(window, 0, letter, 4); Send(window, 0, letter, 6); }
+    }
+    public static void Key(IntPtr window, ushort[] keys) {
+        foreach (var key in keys) Send(window, key, 0, 0);
+        Array.Reverse(keys);
+        foreach (var key in keys) keybd_event((byte)key, 0, 2, IntPtr.Zero);
+    }
     // Pressed for real: Windows gives the focus only to a program that has just been given input.
     public static void Press() {
         keybd_event(0x12, 0, 0, IntPtr.Zero);
@@ -85,7 +102,8 @@ function Save-Panel([int]$Number) {
     "$Out-$Number.png $($bitmap.Width)x$($bitmap.Height) at $($rect.L),$($rect.T) visible=$([Panel]::IsWindowVisible($window))"
 }
 
-$keys = @{ '{up}' = 0x26; '{down}' = 0x28; '{left}' = 0x25; '{right}' = 0x27; '{enter}' = 0x0D; '{esc}' = 0x1B; '{back}' = 0x08; '{tab}' = 0x09 }
+$keys = @{ up = 0x26; down = 0x28; left = 0x25; right = 0x27; enter = 0x0D; esc = 0x1B; back = 0x08; tab = 0x09
+    ctrl = 0x11; shift = 0x10; alt = 0x12; home = 0x24; end = 0x23; pageup = 0x21; pagedown = 0x22 }
 # From the beginning: one that is open is closed first.
 for ($i = 0; $i -lt 10 -and [Panel]::IsWindowVisible($window); ++$i) {
     [Panel]::PostMessageW($window, 0x0100, 0x1B, 1) | Out-Null
@@ -109,13 +127,11 @@ Start-Sleep -Milliseconds $Wait
 Save-Panel 0
 $number = 0
 foreach ($step in $Steps) {
-    if ($keys.ContainsKey($step)) {
-        [Panel]::PostMessageW($window, 0x0100, $keys[$step], 1) | Out-Null
-        [Panel]::PostMessageW($window, 0x0101, $keys[$step], [IntPtr]0xC0000001L) | Out-Null
+    if ($step -match '^\{(.+)\}$') {
+        [Panel]::Key($window, [uint16[]]@($Matches[1] -split '\+' | ForEach-Object {
+            if ($keys.ContainsKey($_)) { $keys[$_] } else { [int][char]$_.ToUpper() } }))
     } else {
-        # Letters come after a key going down, as from a keyboard: Shift, which types nothing.
-        [Panel]::PostMessageW($window, 0x0100, 0x10, 1) | Out-Null
-        foreach ($letter in $step.ToCharArray()) { [Panel]::PostMessageW($window, 0x0102, [int]$letter, 1) | Out-Null }
+        [Panel]::Type($window, $step)
     }
     Start-Sleep -Milliseconds $Wait
     Save-Panel (++$number)

@@ -23,6 +23,7 @@ struct Config {
     std::string hotkey = "alt+space";
     int results = 8;
     GlassSetting glass = GlassSetting::fixed;
+    bool preview = false; // shown from the start
     DisplaySetting display = DisplaySetting::main;
     std::vector<Alias> aliases;
 

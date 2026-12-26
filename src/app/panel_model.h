@@ -3,8 +3,10 @@
 #include "aui.h"
 
 #include "app/session.h"
+#include "platform/windows_preview.h"
 #include "platform/windows_shortcut.h"
 
+#include <optional>
 #include <string>
 #include <thread>
 #include <unordered_map>
@@ -21,11 +23,24 @@ inline constexpr float rowHeight = 48;
 inline constexpr float rowSpacing = 2;
 inline constexpr float rowRadius = 14;
 inline constexpr float noticeHeight = 32;
+inline constexpr float previewWidth = 380;
 inline constexpr float margin = 48; // around the panel, for its shadow
 inline constexpr float listHeight(size_t rows) {
     return rows ? static_cast<float>(rows) * (rowHeight + rowSpacing) - rowSpacing + padding : 0;
 }
 } // namespace layout
+
+// What the preview shows of a row.
+struct Shown {
+    std::string key; // of the row; another one is another preview
+    std::string title, subtitle;
+    aui::NSImage image;
+    std::string symbol;
+    bool icon = true; // the image is only that
+    std::string text;
+    bool code = false;
+    std::vector<std::pair<std::string, std::string>> facts;
+};
 
 // What the panel shows and what its keys do. Main thread.
 class PanelModel {
@@ -43,6 +58,10 @@ public:
     const std::vector<Row>& rows() const { return pages().back().rows; }
     std::string notice() const;
     aui::NSImage icon(const Row& row);
+
+    // Of the selected row; null while the preview is not shown.
+    const Shown* preview();
+    void togglePreview();
 
     size_t visibleRows() const { return static_cast<size_t>(maximumRows_); }
     GlassSetting glass() const { return glass_; }
@@ -78,9 +97,13 @@ private:
     // Shows what the session has, after its page or query changed.
     void follow(size_t select);
     void watchBusy();
+    const Row* previewed() const;
 
     aui::ObservationTracked<int> revision_ = 0;
     int waits_ = 0;
+    aui::ObservationTracked<std::optional<bool>> previewing_; // what the owner chose; otherwise it depends on the rows
+    Shown preview_;
+    int previews_ = 0;
     bool shown_ = false;
     bool wasRefreshing_ = false;
     std::string shortcutProblem_;

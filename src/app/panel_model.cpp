@@ -81,7 +81,7 @@ void PanelModel::show() {
     if (!shown_) {
         const NSScreen screen = screenFor(session_.config().display);
         const CGRect area = screen.visibleFrame();
-        const float width = layout::width + 2 * layout::margin;
+        const float width = layout::width + layout::previewWidth + 2 * layout::margin;
         panel->setFrameTopLeftPoint({std::round(area.origin.x + (area.size.width - width) / 2),
                                         std::round(area.origin.y + area.size.height * 0.2f) - layout::margin},
             screen);
@@ -200,6 +200,74 @@ NSImage PanelModel::icon(const Row& row) {
         cached.image = imageOf(cached.pixels);
     }
     return cached.image;
+}
+
+const Row* PanelModel::previewed() const {
+    const Session::Page& page = session_.pages().back();
+    if (page.kind == Session::Page::Kind::actions)
+        return &*page.origin;
+    return selected.get() < page.rows.size() ? &page.rows[selected.get()] : nullptr;
+}
+
+const Shown* PanelModel::preview() {
+    const Row* const row = previewed();
+    if (!row)
+        return nullptr;
+    const bool offered = std::ranges::any_of(
+        session_.pages().back().rows, [](const Row& each) { return each.extension.preview != ExtensionPreview(); });
+    if (!previewing_.get().value_or(session_.config().preview || offered))
+        return nullptr;
+
+    const ExtensionPreview& given = row->extension.preview;
+    const std::string file = !given.file.empty() ? given.file : given.text.empty() ? row->item.path : "";
+    const std::string key = std::format("{}\n{}\n{}\n{}", row->title, row->subtitle, file, given.text);
+    if (key == preview_.key) {
+        if (preview_.icon && !preview_.image)
+            preview_.image = icon(*row);
+        return &preview_;
+    }
+    preview_ = {.key = key,
+        .title = row->title,
+        .subtitle = row->subtitle,
+        .image = icon(*row),
+        .symbol = row->symbol,
+        .text = given.text,
+        .code = given.code};
+    if (file.empty())
+        return &preview_;
+    // Moving through the rows quickly reads only the last one's file.
+    DispatchQueue::main.asyncAfter(DispatchTime::now() + 0.05, [this, file, number = ++previews_] {
+        if (number != previews_ || !shown_)
+            return;
+        std::thread([this, file, number] {
+            const HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+            FilePreview read = previewFile(file, 760);
+            if (SUCCEEDED(com))
+                CoUninitialize();
+            DispatchQueue::main.async([this, number, read = std::move(read)] {
+                if (number != previews_)
+                    return;
+                if (read.picture) {
+                    preview_.image = NSImage(
+                        read.picture->pixels.data(), read.picture->width, read.picture->height, 2,
+                        [](void* kept) { delete static_cast<std::shared_ptr<const Picture>*>(kept); },
+                        new std::shared_ptr<const Picture>(read.picture));
+                    preview_.icon = read.icon;
+                }
+                if (!read.text.empty()) {
+                    preview_.text = read.text;
+                    preview_.code = true;
+                }
+                preview_.facts = read.facts;
+                redraw();
+            });
+        }).detach();
+    });
+    return &preview_;
+}
+
+void PanelModel::togglePreview() {
+    withAnimation(pageTurn, [&] { previewing_ = preview() == nullptr; });
 }
 
 void PanelModel::follow(size_t select) {

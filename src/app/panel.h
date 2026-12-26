@@ -21,6 +21,8 @@ private:
     void field();
     bool key(const aui::KeyPress& press);
     void list(const Session::Page& page, bool top, float height);
+    void lists(float height);
+    void preview(const Shown& shown, float height);
     bool cursorAtEnd() const;
     bool cursorAtStart() const;
 };
