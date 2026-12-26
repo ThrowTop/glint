@@ -6,7 +6,8 @@ opens on a shortcut, and is drawn with AppleUIKit (AUI).
 Build with `./dev.ps1`, test with `./dev.ps1 test`, start with `./dev.ps1 launch`. `tools/test-panel.ps1` pictures and times
 the panel. There is no command-line version (owner).
 
-Read `docs/plan.md` when a session starts, and keep it current: what is decided, open and next, no history.
+Read `docs/handoff.md` (what is being worked on) and `docs/plan.md` (what is decided and open) when a session starts or was
+compacted, and keep them current, without history.
 
 ## Rules (owner)
 
@@ -23,6 +24,14 @@ Read `docs/plan.md` when a session starts, and keep it current: what is decided,
 
 ## Working with AUI
 
-AUI is a separate repository with its own rules: `C:\custom\code\AppleUIKit`. What it lacks gets a row under `launcher` in
-its `docs/aui-notes.md`; no workaround here. What it has built for us is in its `docs/aui-changes.md`. An app's session
-changes and commits only those two files there.
+AUI is a separate repository with its own rules: `C:\custom\code\AppleUIKit`. As in keetv2 (owner):
+
+- Use its public API (`src/aui.h`) only. Reading all of it is allowed; changing its code from here is not.
+- What it lacks or gets wrong gets a row under `launcher` in its `docs/aui-notes.md`, blocking or not. No workaround: leave
+  that part out or plain until AUI has it.
+- What it has built for us is in its `docs/aui-changes.md`: adopt the oldest first, check it, take our name out; the last
+  name deletes the entry. No message only to confirm.
+- A session here changes and commits only those two files there, at once, with explicit paths.
+- `dev.ps1` builds AUI's last commit (`build/aui-head`), never its working tree, which its sessions edit.
+- What the other side needs is in those files and in commits, never only in a message. The AUI session to talk to is in
+  `docs/handoff.md`.

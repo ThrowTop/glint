@@ -35,7 +35,8 @@ add_library(launcher_app STATIC src/app/session.cpp)
 target_link_libraries(launcher_app PUBLIC launcher_lua launcher_platform PRIVATE ole32)
 launcher_target(launcher_app)
 
-set(LAUNCHER_AUI_DIR "C:/custom/code/AppleUIKit" CACHE PATH "AppleUIKit source directory")
+# Put there by dev.ps1.
+set(LAUNCHER_AUI_DIR "${CMAKE_CURRENT_SOURCE_DIR}/build/aui-head")
 # The SF Symbols the panel draws, added to AppleUIKit's symbol catalog.
 set(AUI_APP_SYMBOL_LISTS "${CMAKE_CURRENT_SOURCE_DIR}/symbols.txt" CACHE STRING "" FORCE)
 add_subdirectory("${LAUNCHER_AUI_DIR}" AppleUIKit EXCLUDE_FROM_ALL)
