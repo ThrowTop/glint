@@ -68,3 +68,34 @@ launcher.item { title = "Search Selected Text", subtitle = "On the web", symbol 
             return ("%%%02X"):format(c:byte())
         end))
     end }
+
+launcher.item { title = "Paste Without Formatting", subtitle = "Only the text of what was copied", symbol = "doc.on.clipboard", words = "plain clean clipboard",
+    action = function()
+        local text = launcher.clipboard()
+        if text == "" then return launcher.notify("There is no text on the clipboard") end
+        launcher.paste(text)
+    end }
+
+-- Lines broken by a PDF or a mail become a paragraph again.
+launcher.item { title = "Paste as One Line", subtitle = "Without the line breaks", symbol = "text.alignleft", words = "join lines pdf plain clipboard",
+    action = function()
+        local text = launcher.clipboard():gsub("%-\r?\n(%l)", "%1"):gsub("%s*\r?\n%s*", " "):match("^%s*(.-)%s*$")
+        if text == "" then return launcher.notify("There is no text on the clipboard") end
+        launcher.paste(text)
+    end }
+
+local function change(title, words, how)
+    launcher.item { title = title, subtitle = "The text selected in the window before", symbol = "textformat", words = words, action = function()
+        local text = launcher.selectedText()
+        if not text then return launcher.notify("Nothing is selected") end
+        launcher.paste(how(text))
+    end }
+end
+change("Capitals", "uppercase selected text", string.upper)
+change("Small Letters", "lowercase selected text", string.lower)
+change("Sort Lines", "selected text alphabetical", function(text)
+    local lines = {}
+    for line in (text:gsub("\r\n", "\n"):gsub("\n$", "") .. "\n"):gmatch("(.-)\n") do lines[#lines + 1] = line end
+    table.sort(lines, function(a, b) return a:lower() < b:lower() end)
+    return table.concat(lines, "\r\n") .. (text:sub(-1) == "\n" and "\r\n" or "")
+end)

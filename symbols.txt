@@ -116,6 +116,7 @@ sum
 sun.max
 tag
 terminal
+text.alignleft
 text.quote
 textformat
 thermometer.medium
