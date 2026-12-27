@@ -109,7 +109,10 @@ int alias(lua_State* state) {
     const char* const title = luaL_optstring(state, 3, "");
     luaL_argcheck(state, *text != 0, 1, "is empty");
     luaL_argcheck(state, *target != 0, 2, "is empty");
-    configOf(state).aliases.push_back({text, target, title});
+    std::vector<Alias>& all = configOf(state).aliases;
+    // In place of one from the settings window.
+    std::erase_if(all, [&](const Alias& other) { return _stricmp(other.text.c_str(), text) == 0; });
+    all.push_back({text, target, title});
     return 0;
 }
 

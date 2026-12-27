@@ -1,5 +1,6 @@
 -- Converts videos, sounds and pictures with ffmpeg: "Convert" among the actions of a file, on the right arrow. The new
--- file is written beside the old one.
+-- file is written beside the old one. Several marked files are converted one after the other, or joined; "Cut Out a Part"
+-- takes times such as "1:05 1:30".
 -- Settings: size = 10, the megabytes that a file for a chat may have
 
 local limit = launcher.settings.size or 10
@@ -64,7 +65,8 @@ local function lengthOf(path)
     return result and tonumber(result.output:match("[%d.]+")) or 0
 end
 
-local function convert(path, choice)
+-- The part is where it begins and ends, in seconds.
+local function convert(path, choice, part)
     return function()
         local ending, options, mark = choice[2], choice[3], choice[5] or ""
         local stem = path:gsub("%.[^.\\]+$", "")
@@ -74,9 +76,11 @@ local function convert(path, choice)
             to, number = ("%s%s %d.%s"):format(stem, mark, number, ending), number + 1
         end
         launcher.activity { title = name .. " to " .. choice[1], text = "Starting" }
-        local length = lengthOf(path)
+        local length = part and part[2] - part[1] or lengthOf(path)
         if type(options) == "function" then options = options(length) end
-        local arguments = { "-hide_banner", "-nostdin", "-v", "error", "-progress", "pipe:1", "-i", path }
+        local arguments = { "-hide_banner", "-nostdin", "-v", "error", "-progress", "pipe:1" }
+        for _, option in ipairs(part and { "-ss", part[1], "-to", part[2] } or {}) do arguments[#arguments + 1] = option end
+        arguments[#arguments + 1], arguments[#arguments + 2] = "-i", path
         for _, option in ipairs(options) do arguments[#arguments + 1] = option end
         arguments[#arguments + 1] = to
         local result, problem = launcher.execute { program = "ffmpeg", arguments = arguments, line = function(line)
@@ -96,23 +100,104 @@ local function convert(path, choice)
     end
 end
 
-launcher.fileActions(function(path, folder)
-    local ending = not folder and path:match("%.(%w+)$")
-    local kind = ending and kinds[ending:lower()]
-    if not kind then return end
-    return { { title = "Convert", symbol = "arrow.triangle.2.circlepath", page = function(query)
+local function kindOf(path)
+    local ending = path:match("%.(%w+)$")
+    return ending and kinds[ending:lower()]
+end
+
+-- What a kind can become; make gives the action for a choice.
+local function targets(kind, make)
+    return function(query)
         local rows = {}
         local function add(list, title, symbol)
             for _, choice in ipairs(list) do
                 local text = title .. choice[1]
                 if text:lower():find(query:lower(), 1, true) then
-                    rows[#rows + 1] = { title = text, subtitle = choice[4], symbol = symbol, actionTitle = "Convert",
-                        action = convert(path, choice) }
+                    rows[#rows + 1] = { title = text, subtitle = choice[4], symbol = symbol, actionTitle = "Convert", action = make(choice) }
                 end
             end
         end
         add(choices[kind], "To ", kind == "sound" and "music.note" or kind == "picture" and "photo" or "film")
         if kind == "video" then add(sounds, "Only the Sound to ", "music.note") end
         return rows
-    end } }
+    end
+end
+
+local function seconds(text)
+    local total = 0
+    for part in text:gmatch("[^:]+") do total = total * 60 + (tonumber(part) or 0) end
+    return total
+end
+
+local function cut(path, kind)
+    return function(query)
+        local length = lengthOf(path)
+        local from, to = query:match("^%s*([%d:.]+)%s*[%s-]%s*([%d:.]+)%s*$")
+        from, to = from and seconds(from) or query:match("^%s*[%d:.]+%s*$") and seconds(query), to and seconds(to) or length
+        if not from then
+            return { { title = "Type where it begins and ends", subtitle = ("1:05 1:30, of %d:%02d"):format(length / 60, length % 60), symbol = "timer" } }
+        end
+        to = math.min(to, length)
+        if to <= from then return { { title = "It ends before it begins", symbol = "exclamationmark.triangle" } } end
+        local rows = {}
+        local about = ("%.1f seconds"):format(to - from)
+        for _, choice in ipairs(kind == "sound" and sounds or { videos[1], videos[2], videos[4], sounds[1] }) do
+            local own = { choice[1], choice[2], choice[3], choice[4], " cut" }
+            rows[#rows + 1] = { title = "Cut to " .. choice[1], subtitle = about, symbol = "timer", actionTitle = "Cut", action = convert(path, own, { from, to }) }
+        end
+        return rows
+    end
+end
+
+launcher.fileActions(function(path, folder)
+    local kind = not folder and kindOf(path)
+    if not kind then return end
+    local rows = { { title = "Convert", symbol = "arrow.triangle.2.circlepath", page = targets(kind, function(choice) return convert(path, choice) end) } }
+    if kind == "video" or kind == "sound" then
+        rows[2] = { title = "Cut Out a Part", symbol = "timer", page = cut(path, kind) }
+    end
+    return rows
+end)
+
+local function join(paths, kind)
+    return function()
+        local stem = paths[1]:gsub("%.[^.\\]+$", "")
+        local ending = kind == "sound" and "mp3" or "mp4"
+        local to, number = stem .. " joined." .. ending, 2
+        while launcher.info(to) do to, number = stem .. " joined " .. number .. "." .. ending, number + 1 end
+        launcher.activity { title = "Join " .. #paths .. " files", text = "Working" }
+        -- Each is brought to the size of 1080p first, so they need not be alike.
+        local arguments, filter, inputs = { "-hide_banner", "-nostdin", "-v", "error" }, {}, {}
+        for i, path in ipairs(paths) do
+            arguments[#arguments + 1], arguments[#arguments + 2] = "-i", path
+            if kind == "video" then
+                filter[#filter + 1] = ("[%d:v]scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:-1:-1,setsar=1,fps=60[v%d];"):format(i - 1, i)
+                inputs[#inputs + 1] = ("[v%d]"):format(i)
+            end
+            inputs[#inputs + 1] = ("[%d:a]"):format(i - 1)
+        end
+        filter = table.concat(filter) .. table.concat(inputs) .. ("concat=n=%d:v=%d:a=1%s[a]"):format(#paths, kind == "video" and 1 or 0, kind == "video" and "[v]" or "")
+        for _, option in ipairs { "-filter_complex", filter, "-map", "[a]" } do arguments[#arguments + 1] = option end
+        for _, option in ipairs(kind == "video" and { "-map", "[v]", unpack(h264) } or { "-q:a", "0" }) do arguments[#arguments + 1] = option end
+        arguments[#arguments + 1] = to
+        local result, problem = launcher.execute { program = "ffmpeg", arguments = arguments }
+        local made = result and result.code == 0 and launcher.info(to)
+        launcher.activity { title = made and to:match("[^\\]+$") or nil, text = made and ("%.1f MB"):format(made.size / 1e6) or problem or result.errors:match("([^\r\n]+)%s*$"),
+            file = made and to or nil, failed = not made }
+    end
+end
+
+launcher.filesActions(function(paths)
+    local kind = kindOf(paths[1])
+    for _, path in ipairs(paths) do
+        if kindOf(path) ~= kind then return end
+    end
+    if not kind then return end
+    local rows = { { title = "Convert All", symbol = "arrow.triangle.2.circlepath", page = targets(kind, function(choice)
+        return function()
+            for _, path in ipairs(paths) do convert(path, choice)() end
+        end
+    end) } }
+    if kind == "video" or kind == "sound" then rows[2] = { title = "Join", subtitle = "In the order they were marked", symbol = "plus", action = join(paths, kind) } end
+    return rows
 end)

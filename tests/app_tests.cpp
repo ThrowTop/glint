@@ -107,6 +107,9 @@ void testConfig() {
         "Choices are kept");
     expect(loadConfig(file, {{"alias:vs", "Visual Studio"}}).aliases == std::vector<Alias>{{"vs", "Visual Studio", ""}},
         "An alias can be a choice");
+    replaceFile(root / "alias.lua", "launcher.alias('VS', 'Code')");
+    expect(loadConfig(root / "alias.lua", {{"alias:vs", "Visual Studio"}}).aliases == std::vector<Alias>{{"VS", "Code", ""}},
+        "One of the file replaces a chosen one");
 
     const auto flow = root / "flow";
     expect(readFlow(flow).aliases.empty(), "Without Flow there is nothing");
