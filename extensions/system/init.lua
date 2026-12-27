@@ -9,7 +9,6 @@ ffi.cdef [[
     int LockWorkStation(void);
     int SendMessageTimeoutW(void* window, unsigned message, uintptr_t first, intptr_t second, unsigned flags,
         unsigned milliseconds, uintptr_t* result);
-    int SHEmptyRecycleBinW(void* window, const wchar_t* drive, unsigned flags);
     void keybd_event(unsigned char key, unsigned char scan, unsigned flags, uintptr_t extra);
     int SetSuspendState(unsigned char hibernate, unsigned char force, unsigned char noWake);
 ]]
@@ -42,7 +41,8 @@ item("Turn Off Displays", "display", "screen monitor black", function()
     user.SendMessageTimeoutW(ffi.cast("void*", 0xFFFF), 0x112, 0xF170, 2, 2, 1000, nil)
 end)
 item("Empty Recycle Bin", "trash", "trash delete", function()
-    ffi.load("shell32").SHEmptyRecycleBinW(nil, nil, 0)
+    -- Not here, because it can take long and the other extensions would wait.
+    launcher.execute { program = "powershell", arguments = { "-NoProfile", "-Command", "Clear-RecycleBin -Force" } }
 end)
 item("Open Recycle Bin", "trash", "trash", function() launcher.open("shell:RecycleBinFolder") end)
 item("Restart Explorer", "arrow.clockwise", "taskbar desktop", function()

@@ -19,10 +19,9 @@ local function read()
     end
     for browser, place in pairs(browsers) do
         for _, profile in ipairs(launcher.list(base .. "/" .. place .. "/User Data") or {}) do
-            local file = profile.folder and io.open(profile.path .. "\\Bookmarks", "rb")
+            local file = profile.folder and launcher.readFile(profile.path .. "\\Bookmarks")
             if file then
-                local content = launcher.decode(file:read("*a"))
-                file:close()
+                local content = launcher.decode(file)
                 for _, root in pairs(content and content.roots or {}) do
                     if type(root) == "table" then walk(root, "", browser) end
                 end

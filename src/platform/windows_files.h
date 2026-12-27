@@ -1,5 +1,6 @@
 #pragma once
 
+#include <condition_variable>
 #include <cstdint>
 #include <memory>
 #include <mutex>
@@ -24,6 +25,7 @@ public:
     // without what Windows and programs keep for themselves. Of the one that is newest when there is no text.
     std::vector<FoundFile> find(
         const std::string& text, const std::vector<std::string>& folders, size_t count, std::stop_token stop);
+    // Does not wait: a search that is still reading the names gives up.
     void forget();
 
 private:
@@ -31,6 +33,9 @@ private:
     static std::shared_ptr<const Names> read(const std::vector<std::wstring>& folders, std::stop_token stop);
 
     std::mutex mutex_;
+    std::condition_variable_any ready_;
+    bool reading_ = false;
+    std::stop_source reader_;
     std::vector<std::string> folders_;
     std::shared_ptr<const Names> names_;
 };

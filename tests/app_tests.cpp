@@ -7,12 +7,15 @@
 #include "lua/flow_import.h"
 #include "lua/state.h"
 #include "platform/windows_actions.h"
+#include "platform/windows_files.h"
+#include "platform/windows_program.h"
 
 #include <windows.h>
 
 #include <objbase.h>
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <deque>
@@ -24,6 +27,7 @@
 #include <print>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <vector>
 
 using namespace launcher;
@@ -85,11 +89,12 @@ void testConfig() {
     config = loadConfig(file);
     expect(config.problems.empty() && config.hotkey == "alt+space", "The new file is right");
 
-    const Choices choices{{"font", "Arial"}, {"results", "5"}, {"extension:emoji", "false"}, {"extension:web", "false"},
-        {"gone", "1"}};
+    const Choices choices{
+        {"font", "Arial"}, {"results", "5"}, {"extension:emoji", "false"}, {"extension:web", "false"}, {"gone", "1"}};
     replaceFile(file, "launcher.settings { results = 6 } launcher.extension('web', true)");
     config = loadConfig(file, choices);
-    expect(config.problems.empty() && config.font == "Arial" && config.results == 6, "The file counts before the window");
+    expect(
+        config.problems.empty() && config.font == "Arial" && config.results == 6, "The file counts before the window");
     expect(config.written == std::set<std::string>{"results", "extension:web"} &&
                config.extensions["emoji"] == "false" && config.extensions["web"] == "true",
         "also for extensions");
@@ -102,14 +107,15 @@ void testConfig() {
 
     const auto flow = root / "flow";
     expect(readFlow(flow).aliases.empty(), "Without Flow there is nothing");
-    replaceFile(flow / "Settings.json", "\xEF\xBB\xBF" R"({"QueryBoxFont": "Arial", "CustomShortcuts": [
+    replaceFile(flow / "Settings.json", "\xEF\xBB\xBF"
+                                        R"({"QueryBoxFont": "Arial", "CustomShortcuts": [
         {"Key": "ex", "Value": "url https://example.org"}, {"Key": "example", "Value": "url https://example.org"},
         {"Key": "vs", "Value": "visual studio"}, {"Key": "", "Value": "x"}, 5]})");
     replaceFile(flow / "MultipleTopMostRecord.json", R"({"records": {"cs": [
         {"Title": "Counter-Strike 2", "PluginID": "791FC278BA414111B8D1886DFE447410"}, {"Title": "Other", "PluginID": "1"}]}})");
     const FlowSettings taken = readFlow(flow);
-    expect(taken.font == "Arial" && taken.aliases == std::vector<Alias>{{"example", "https://example.org", ""},
-                                                         {"vs", "visual studio", ""}},
+    expect(taken.font == "Arial" &&
+               taken.aliases == std::vector<Alias>{{"example", "https://example.org", ""}, {"vs", "visual studio", ""}},
         "Flow's shortcuts, without those for beginnings of words");
     expect(taken.pins == std::vector<std::pair<std::string, std::string>>{{"cs", "Counter-Strike 2"}},
         "Flow's programs on top");
@@ -319,6 +325,12 @@ void testWaiting() {
             local result, problem = launcher.execute { program = "C:/no/such.exe" }
             return { { title = tostring(result) .. " " .. type(problem) } }
         end)
+        launcher.command("written", function()
+            local file = launcher.folder .. "/\xC4\x91.txt"
+            local before, problem = launcher.readFile(file)
+            launcher.writeFile(file, "a\r\nb")
+            return { { title = tostring(before) .. " " .. problem .. " " .. #launcher.readFile(file) } }
+        end)
         launcher.command("saved", function(query)
             local before = launcher.load()
             launcher.save({ text = query, list = { 1, 2.5, true } })
@@ -347,11 +359,11 @@ void testWaiting() {
     Host host({root / "extensions"});
     auto rows = host.ask("wait x");
     expect(rows.size() == 1 && rows[0].title == "late x" && host.shows() == 2, "Rows can come first and be replaced");
-    expect(host.commands().size() == 9 && std::ranges::contains(host.commands(), ExtensionCommand{.keyword = "wait",
-                                                                                     .extension = "work",
-                                                                                     .title = "Works",
-                                                                                     .subtitle = "for a test",
-                                                                                     .symbol = "gear"}),
+    expect(host.commands().size() == 10 && std::ranges::contains(host.commands(), ExtensionCommand{.keyword = "wait",
+                                                                                      .extension = "work",
+                                                                                      .title = "Works",
+                                                                                      .subtitle = "for a test",
+                                                                                      .symbol = "gear"}),
         "Commands tell what they are");
 
     auto start = std::chrono::steady_clock::now();
@@ -374,6 +386,7 @@ void testWaiting() {
         std::format("A program gets its input and gives its lines: {}", rows.empty() ? "" : rows[0].title));
     rows = host.ask("missing ");
     expect(rows.size() == 1 && rows[0].title == "nil string", "A program that is not there is an answer too");
+    expect(host.ask("written ").at(0).title == "nil missing 4", "A file with any name is written and read as it is");
     expect(host.ask("saved Ж").at(0).title == "nothing" && host.ask("saved y").at(0).title == "Ж3",
         "Saved data comes back");
     rows = host.ask("json ");
@@ -475,6 +488,20 @@ void testSession() {
     } // The end does not wait for the loop, nor for all the icons.
     loop.runWhile([&] { return !loop.functions.empty(); });
 
+    // Another program has the pins open.
+    const HANDLE held = CreateFileW(
+        (folders.data / "pins.tsv").c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    {
+        Session session(folders, callbacks);
+        expect(session.problems().size() == 1 && !std::filesystem::exists(folders.data / "pins.tsv.damaged"),
+            "A file in use is said and is not damaged");
+        CloseHandle(held);
+        session.setQuery("portal 2");
+        session.act(0, 4);
+        expect(loadPins(folders.data / "pins.tsv")->records.size() == 1, "and nothing writes over it");
+    }
+    loop.runWhile([&] { return !loop.functions.empty(); });
+
     const Folders gone = {root / "cache", L"?:\\nowhere", root / "bundled"};
     Session session(gone, callbacks);
     expect(!session.problems().empty(), "A missing data folder is said");
@@ -526,6 +553,12 @@ void testPages() {
         "All the way back");
     session.act(0, 0);
     settle();
+    session.choose("extension:other", "false");
+    expect(!session.depth(), "Loading the extensions again leaves their pages");
+    loop.runWhile([&] { return session.waitingForExtensions(); });
+    expect(titles() == "deeper, thing x", "and asks them again");
+    session.act(0, 0);
+    settle();
     expect(session.depth() == 1 && session.act(0, 0) && !session.depth() && session.query() == "list back",
         "A row can lead to another query");
     session.reset();
@@ -534,6 +567,35 @@ void testPages() {
     session.setQuery("portal");
     expect(session.actionWith(0, "ctrl+p") == 4u && !session.actionWith(0, "ctrl+q"), "Shortcuts find their action");
     expect(!session.staysOpen(0, 0) && session.staysOpen(0, 4), "Opening closes the panel, keeping on top does not");
+}
+
+// Not the drives of this PC: only a folder of its own.
+void testFiles() {
+    for (int i = 0; i < 300; ++i)
+        replaceFile(root / std::format("folder{}", i % 10) / std::format("file {}.txt", i), "x");
+    FileSearch search;
+    const std::vector<std::string> folders = {toUtf8Text(root)};
+    expect(search.find("file 123", folders, 10, {}).size() == 1, "A file is found by name");
+    std::atomic<bool> done = false;
+    std::thread forgetting([&] {
+        while (!done)
+            search.forget();
+    });
+    std::vector<std::jthread> finding;
+    for (int i = 0; i < 4; ++i)
+        finding.emplace_back([&] {
+            for (int j = 0; j < 20; ++j)
+                search.find("file", folders, 10, {});
+        });
+    finding.clear();
+    done = true;
+    forgetting.join();
+    expect(search.find("file 12", folders, 100, {}).size() == 13, "It also is after being told to forget");
+}
+
+void testCommandLine() {
+    expect(commandLine({"-d", "C:\\a b\\", "say \"x\"", ""}) == R"(-d "C:\a b\\" "say \"x\"" "")",
+        "Arguments are quoted as programs take them apart");
 }
 
 void testProcesses() {
@@ -623,7 +685,8 @@ void testWindows() {
 int main(int count, char** arguments) {
     constexpr std::pair<std::string_view, void (*)()> parts[] = {{"config", testConfig}, {"limit", testTimeLimit},
         {"extensions", testExtensions}, {"waiting", testWaiting}, {"session", testSession}, {"pages", testPages},
-        {"processes", testProcesses}, {"kill", testKill}, {"folder", testDataFolder}, {"windows", testWindows}};
+        {"files", testFiles}, {"command", testCommandLine}, {"processes", testProcesses}, {"kill", testKill},
+        {"folder", testDataFolder}, {"windows", testWindows}};
     const std::string_view name = count == 2 ? arguments[1] : "";
     // What the kill part starts and ends.
     if (name == "wait") {

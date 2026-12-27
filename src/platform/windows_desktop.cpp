@@ -114,7 +114,7 @@ bool pasteIntoFront(std::stop_token stop) {
         GetWindowThreadProcessId(GetForegroundWindow(), &process);
         // Keys of the shortcut that chose this would change what Ctrl+V means.
         return process && process != GetCurrentProcessId() && !held(VK_SHIFT) && !held(VK_MENU) && !held(VK_CONTROL) &&
-               !held(VK_LWIN) && !held(VK_RETURN);
+               !held(VK_LWIN) && !held(VK_RWIN) && !held(VK_RETURN);
     };
     for (int waited = 0; !ready(); waited += 10) {
         if (waited >= 2000 || stop.stop_requested())

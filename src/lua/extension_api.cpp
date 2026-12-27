@@ -37,6 +37,19 @@ void setField(lua_State* state, const char* name, std::string_view value) {
     lua_setfield(state, -2, name);
 }
 
+std::filesystem::path pathOf(const std::string& text) { return std::u8string(text.begin(), text.end()); }
+
+// The texts in the table at the index.
+std::vector<std::string> texts(lua_State* state, int index) {
+    std::vector<std::string> all;
+    for (size_t i = 1; i <= lua_objlen(state, index); ++i) {
+        lua_rawgeti(state, index, static_cast<int>(i));
+        all.push_back(text(state, -1));
+        lua_pop(state, 1);
+    }
+    return all;
+}
+
 std::string lowercase(std::string value) {
     for (char& c : value)
         c = c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
@@ -143,9 +156,34 @@ int open(lua_State* state) {
 }
 
 int run(lua_State* state) {
-    const char* const program = luaL_checkstring(state, 1);
-    const char* const arguments = luaL_optstring(state, 2, "");
-    lua_pushboolean(state, runProgram(program, arguments, lua_toboolean(state, 3)));
+    luaL_checkstring(state, 1);
+    if (!lua_istable(state, 2))
+        luaL_optstring(state, 2, "");
+    const bool hidden = lua_toboolean(state, 3);
+    const std::string arguments = lua_istable(state, 2) ? commandLine(texts(state, 2)) : text(state, 2);
+    lua_pushboolean(state, runProgram(text(state, 1), arguments, hidden));
+    return 1;
+}
+
+// The whole file, or nil and why not: "missing" when there is none.
+int readWhole(lua_State* state) {
+    luaL_checkstring(state, 1);
+    const std::filesystem::path file = pathOf(text(state, 1));
+    if (const auto content = readFile(file)) {
+        push(state, *content);
+        return 1;
+    }
+    std::error_code error;
+    const bool missing = !std::filesystem::exists(file, error) && !error;
+    lua_pushnil(state);
+    push(state, missing ? "missing" : "it cannot be opened");
+    return 2;
+}
+
+int writeWhole(lua_State* state) {
+    luaL_checkstring(state, 1);
+    luaL_checkstring(state, 2);
+    lua_pushboolean(state, replaceFile(pathOf(text(state, 1)), text(state, 2)));
     return 1;
 }
 
@@ -247,9 +285,13 @@ int list(lua_State* state) {
         const bool isFolder = entries->is_directory(ignored);
         lua_pushboolean(state, isFolder);
         lua_setfield(state, -2, "folder");
-        lua_pushnumber(state, isFolder ? 0 : static_cast<double>(entries->file_size(ignored)));
+        const uintmax_t size = isFolder ? 0 : entries->file_size(ignored);
+        lua_pushnumber(state, ignored ? 0 : static_cast<double>(size));
         lua_setfield(state, -2, "size");
-        const auto time = std::chrono::clock_cast<std::chrono::system_clock>(entries->last_write_time(ignored));
+        const auto changed = entries->last_write_time(ignored);
+        // Of what is gone already or may not be asked.
+        const auto time = ignored ? std::chrono::system_clock::time_point()
+                                  : std::chrono::clock_cast<std::chrono::system_clock>(changed);
         lua_pushnumber(state, static_cast<double>(std::chrono::system_clock::to_time_t(time)));
         lua_setfield(state, -2, "time");
         lua_rawseti(state, -2, ++position);
@@ -373,11 +415,7 @@ ProgramCall readCall(lua_State* state) {
     lua_pushstring(state, "arguments");
     lua_rawget(state, 1);
     if (lua_istable(state, -1)) {
-        for (size_t i = 1; i <= lua_objlen(state, -1); ++i) {
-            lua_rawgeti(state, -1, static_cast<int>(i));
-            call.arguments.push_back(text(state, -1));
-            lua_pop(state, 1);
-        }
+        call.arguments = texts(state, lua_gettop(state));
     }
     lua_pushstring(state, "line");
     lua_rawget(state, 1);
@@ -433,13 +471,8 @@ int findFiles(lua_State* state) {
     if (!canWait(state))
         return luaL_error(state, onlyInHandlers);
     std::vector<std::string> folders;
-    if (lua_istable(state, 3)) {
-        for (size_t i = 1; i <= lua_objlen(state, 3); ++i) {
-            lua_rawgeti(state, 3, static_cast<int>(i));
-            folders.push_back(text(state, -1));
-            lua_pop(state, 1);
-        }
-    }
+    if (lua_istable(state, 3))
+        folders = texts(state, 3);
     waiting(state,
         [&files = extensionOf(state).files(), wanted = text(state, 1), folders = std::move(folders),
             count = static_cast<size_t>(std::clamp(count, 1.0, 1000.0))](
@@ -506,11 +539,12 @@ int openSettings(lua_State* state) {
 }
 
 constexpr std::pair<const char*, lua_CFunction> api[] = {{"command", command}, {"item", item}, {"query", query},
-    {"show", show}, {"activity", activity}, {"open", open}, {"run", run}, {"showFile", showFile}, {"copy", copy},
-    {"paste", paste}, {"clipboard", clipboard}, {"processes", processes}, {"endProcess", endProcess},
-    {"windows", windows}, {"showWindow", showWindow}, {"closeWindow", closeWindow}, {"userFolder", userFolder},
-    {"list", list}, {"decode", decode}, {"encode", encode}, {"wait", wait}, {"fetch", fetch}, {"execute", execute},
-    {"findFiles", findFiles}, {"clipboardHistory", clipboardHistoryOf}, {"restoreClipboard", restoreClipboard},
+    {"show", show}, {"activity", activity}, {"open", open}, {"run", run}, {"readFile", readWhole},
+    {"writeFile", writeWhole}, {"showFile", showFile}, {"copy", copy}, {"paste", paste}, {"clipboard", clipboard},
+    {"processes", processes}, {"endProcess", endProcess}, {"windows", windows}, {"showWindow", showWindow},
+    {"closeWindow", closeWindow}, {"userFolder", userFolder}, {"list", list}, {"decode", decode}, {"encode", encode},
+    {"wait", wait}, {"fetch", fetch}, {"execute", execute}, {"findFiles", findFiles},
+    {"clipboardHistory", clipboardHistoryOf}, {"restoreClipboard", restoreClipboard},
     {"deleteClipboard", deleteClipboard}, {"notify", notifyOwner}, {"openSettings", openSettings}};
 
 } // namespace

@@ -59,11 +59,11 @@ local function parse(text)
     amount = amount:gsub(",(%d%d%d)", "%1"):gsub(",", ".")
     amount = tonumber(amount)
     if not amount then return end
+    if sign ~= "" then rest = sign .. " " .. rest end
     local from, to = rest:match("^(%S+)%s+[tT][oO]%s+(%S+)$")
     if not from then from, to = rest:match("^(%S+)%s+[iI][nN]%s+(%S+)$") end
     if not from then from, to = rest:match("^(%S+)%s+(%S+)$") end
-    if not from and sign ~= "" then from, to = sign, rest:match("(%S+)$") end
-    return amount, code(from or rest:match("^%S+$") or sign), to and code(to), to ~= nil
+    return amount, code(from or rest:match("^(%S+)%s*$")), to and code(to), to ~= nil
 end
 
 local favorites = launcher.settings.to or { "EUR", "USD", "GBP", "DKK", "SEK", "NOK", "JPY" }

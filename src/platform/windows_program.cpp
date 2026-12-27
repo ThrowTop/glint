@@ -64,6 +64,13 @@ void readAll(HANDLE pipe, const std::function<void(std::string_view)>& take) {
 
 } // namespace
 
+std::string commandLine(const std::vector<std::string>& arguments) {
+    std::wstring line;
+    for (const std::string& argument : arguments)
+        appendArgument(line, toWide(argument));
+    return toUtf8(line);
+}
+
 ProgramResult runForOutput(
     const ProgramCall& call, std::stop_token stop, const std::function<void(std::string)>& line) {
     ProgramResult result;

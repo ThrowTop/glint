@@ -20,22 +20,37 @@ local function install(id, title, verb)
     end
 end
 
+-- Where each letter of a UTF-8 text begins, and one place behind it. The wide ones of Chinese, Japanese and Korean take
+-- two columns of the table.
+local function letters(text)
+    local at = {}
+    for place, first in text:gmatch("()([%z\1-\127\194-\244])") do
+        at[#at + 1] = place
+        if first:byte() >= 227 and first:byte() <= 237 then at[#at + 1] = place end
+    end
+    at[#at + 1] = #text + 1
+    return at
+end
+
 -- winget only writes a table for people: the columns begin where their headings do.
 local function parse(output)
     local places, found
     for line in output:gmatch("[^\r\n]+") do
         line = line:gsub("^[%s%-\\|/]*\r", "")
         if found then
-            local cells = {}
+            local cells, at = {}, letters(line)
             for i, place in ipairs(places) do
-                cells[i] = line:sub(place, (places[i + 1] or 0) - 1):gsub("%s+$", "")
+                local stop = places[i + 1] and at[places[i + 1]] or #line + 1
+                cells[i] = line:sub(at[place] or #line + 1, stop - 1):gsub("%s+$", "")
             end
             if cells[2] and cells[2]:match("^%S+$") then found[#found + 1] = cells end
         elseif line:match("^%-%-%-+$") then
             found = {}
         else
             places = {}
-            for place in line:gmatch("()%S+") do places[#places + 1] = place end
+            local at, columns = letters(line), {}
+            for column, place in ipairs(at) do columns[place] = columns[place] or column end
+            for place in line:gmatch("()%S+") do places[#places + 1] = columns[place] end
         end
     end
     return found or {}
@@ -45,7 +60,7 @@ launcher.command("get", { title = "Install a Program", subtitle = "With winget",
     words = "winget package download" }, function(query)
     if #query < 2 then return end
     launcher.wait(0.35)
-    local result, problem = launcher.execute { program = "winget", arguments = { "search", query, "--count", "40",
+    local result, problem = launcher.execute { program = "winget", arguments = { "search", "--query", query, "--count", "40",
         "--source", "winget", "--disable-interactivity", "--accept-source-agreements" } }
     if not result then return { { title = "winget does not start", subtitle = problem, symbol = "exclamationmark.triangle" } } end
     local rows = {}

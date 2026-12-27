@@ -4,19 +4,18 @@
 local file = launcher.settings.file or launcher.userFolder("documents") .. "/notes.md"
 
 local function read()
+    local content, problem = launcher.readFile(file)
+    -- Writing after a failed read would lose what is there.
+    if not content and problem ~= "missing" then error(file .. ": " .. problem) end
     local lines = {}
-    local open = io.open(file, "r")
-    if open then
-        for line in open:lines() do lines[#lines + 1] = line end
-        open:close()
-    end
+    for line in (content or ""):gmatch("([^\n]*)\n?") do lines[#lines + 1] = (line:gsub("\r$", "")) end
+    while lines[#lines] == "" do lines[#lines] = nil end
     return lines
 end
 
 local function write(lines)
-    local open = assert(io.open(file, "w"))
-    open:write(table.concat(lines, "\n"), #lines > 0 and "\n" or "")
-    open:close()
+    local text = table.concat(lines, "\n") .. (#lines > 0 and "\n" or "")
+    if not launcher.writeFile(file, text) then error(file .. " cannot be written") end
 end
 
 launcher.command("n", { title = "Notes", subtitle = "n and what to remember", symbol = "note.text", words = "todo write" },

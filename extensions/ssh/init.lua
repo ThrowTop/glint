@@ -1,15 +1,15 @@
 -- "ssh name" lists the hosts of ~/.ssh/config. Enter opens a terminal there; another name is taken as it is.
 
 local function connect(host)
-    return function() launcher.run("wt", 'ssh "' .. host:gsub('"', "") .. '"') end
+    return function() launcher.run("ssh", { "--", host }) end
 end
 
 launcher.command("ssh", { title = "SSH", subtitle = "Open a terminal on another machine", symbol = "server.rack" },
     function(query)
         local rows = {}
-        local file = io.open(launcher.userFolder("home") .. "\\.ssh\\config")
+        local config = launcher.readFile(launcher.userFolder("home") .. "\\.ssh\\config")
         local host
-        for line in (file and file:read("*a") or ""):gmatch("[^\r\n]+") do
+        for line in (config or ""):gmatch("[^\r\n]+") do
             local name, value = line:match("^%s*(%a+)%s+(.-)%s*$")
             name = name and name:lower()
             if name == "host" then
@@ -24,7 +24,6 @@ launcher.command("ssh", { title = "SSH", subtitle = "Open a terminal on another 
                 rows[#rows].subtitle = value
             end
         end
-        if file then file:close() end
         if #rows == 0 and query ~= "" then
             rows[1] = { title = query, subtitle = "Connect", symbol = "server.rack", action = connect(query) }
         end

@@ -145,10 +145,21 @@ function launcher.showFile(path) end
 
 ---Starts a program.
 ---@param program string
----@param arguments? string
+---@param arguments? string|string[] A list is quoted as programs expect it.
 ---@param hidden? boolean Without a window.
 ---@return boolean
 function launcher.run(program, arguments, hidden) end
+
+---The content of a file, with any path. nil and "missing" when there is none, or why it cannot be read.
+---@param path string
+---@return string?, string?
+function launcher.readFile(path) end
+
+---Replaces a file in one step, so a crash leaves the old one. False when that is not possible.
+---@param path string
+---@param content string
+---@return boolean
+function launcher.writeFile(path, content) end
 
 ---Waits. Runs a program without a window until it ends; nil and why when it does not start.
 ---@param call launcher.Call

@@ -247,6 +247,7 @@ void ExtensionHost::work() {
     }
     for (auto& [id, wait] : waits_)
         wait.request_stop();
+    files_.forget();
     waits_.clear();
     tasks_.clear();
     extensions_.clear();
@@ -305,7 +306,11 @@ void ExtensionHost::answer(Query query) {
 
     size_t handler = 0;
     if (query.function) {
-        if (query.extension < extensions_.size())
+        // The page can be from before the extensions were loaded again.
+        if (query.extension < extensions_.size() &&
+            std::ranges::any_of(
+                extensions_[query.extension]->functions,
+                [&](const auto& known) { return std::ranges::contains(known.second, query.function); }))
             start(*extensions_[query.extension], query.function, &query.text, query.number, handler, false);
     } else {
         const auto [keyword, argument] = splitCommand(query.text);

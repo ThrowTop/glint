@@ -6,6 +6,7 @@
 #include "platform/windows_preview.h"
 #include "platform/windows_shortcut.h"
 
+#include <memory>
 #include <optional>
 #include <string>
 #include <thread>
@@ -121,6 +122,14 @@ private:
     void openWith(std::string text);
     void watchBusy();
     const Row* previewed() const;
+    // For what other threads and timers call back: it does nothing once the model is gone.
+    template <class F> auto whileAlive(F function) const { return guard(alive_, std::move(function)); }
+    template <class F> static auto guard(std::weak_ptr<const char> alive, F function) {
+        return [alive = std::move(alive), function = std::move(function)]() mutable {
+            if (!alive.expired())
+                function();
+        };
+    }
 
     aui::ObservationTracked<int> revision_ = 0;
     int waits_ = 0;
@@ -145,6 +154,7 @@ private:
     int maximumRows_;
     bool listening_ = true;
     std::vector<Session::ExtensionInfo> extensions_;
+    std::shared_ptr<const char> alive_ = std::make_shared<const char>();
     Shortcut shortcut_;
 };
 

@@ -1,5 +1,6 @@
 #include "platform/windows_winrt.h"
 
+#include "core/store.h"
 #include "platform/windows_text.h"
 
 #include <windows.h>
@@ -12,9 +13,11 @@
 #include <winrt/Windows.Storage.Streams.h>
 #include <winrt/Windows.UI.Notifications.h>
 
+#include <algorithm>
 #include <filesystem>
-#include <fstream>
+#include <string_view>
 #include <thread>
+#include <utility>
 
 namespace launcher {
 namespace {
@@ -39,6 +42,29 @@ template <class F> void onOwnThread(F work) {
     }).join();
 }
 
+// Writes the picture of an entry into the folder. The name holds the entry's id, so each is written once.
+std::string keptPicture(const std::string& id, const DataPackageView& content, const std::filesystem::path& folder) {
+    std::string name = id;
+    std::erase_if(name, [](char c) { return !std::isalnum(static_cast<unsigned char>(c)); });
+    // What it is by its first bytes; Windows shows previews only of files with the right ending.
+    constexpr std::pair<std::string_view, std::string_view> kinds[] = {
+        {"\x89PNG", ".png"}, {"\xFF\xD8", ".jpg"}, {"GIF8", ".gif"}, {"BM", ".bmp"}, {"", ".img"}};
+    std::error_code error;
+    for (const auto& [beginning, ending] : kinds) {
+        const std::filesystem::path file = folder / (name + std::string(ending));
+        if (std::filesystem::exists(file, error))
+            return toUtf8(file.wstring());
+    }
+    const auto stream = content.GetBitmapAsync().get().OpenReadAsync().get();
+    const auto size = static_cast<uint32_t>(stream.Size());
+    winrt::Windows::Storage::Streams::Buffer buffer(size);
+    const auto read = stream.ReadAsync(buffer, size, winrt::Windows::Storage::Streams::InputStreamOptions::None).get();
+    const std::string_view bytes(reinterpret_cast<const char*>(read.data()), read.Length());
+    const auto kind = std::ranges::find_if(kinds, [&](const auto& each) { return bytes.starts_with(each.first); });
+    const std::filesystem::path file = folder / (name + std::string(kind->second));
+    return !bytes.empty() && replaceFile(file, bytes) ? toUtf8(file.wstring()) : "";
+}
+
 ClipboardHistoryItem entryNamed(const std::string& id) {
     const winrt::hstring wanted(toWide(id));
     for (const ClipboardHistoryItem& item : Clipboard::GetHistoryItemsAsync().get().Items()) {
@@ -57,29 +83,18 @@ ClipboardHistory clipboardHistory(const std::string& pictureFolder) {
         if (!history.enabled)
             return;
         for (const ClipboardHistoryItem& item : Clipboard::GetHistoryItemsAsync().get().Items()) {
-            ClipboardEntry entry{.id = toUtf8(item.Id()), .time = winrt::clock::to_time_t(item.Timestamp())};
-            const DataPackageView content = item.Content();
-            if (content.Contains(StandardDataFormats::Text())) {
-                entry.text = toUtf8(content.GetTextAsync().get());
-            } else if (content.Contains(StandardDataFormats::Bitmap())) {
-                // The name holds the entry's id, so each is written once.
-                std::string name = entry.id;
-                std::erase_if(name, [](char c) { return !std::isalnum(static_cast<unsigned char>(c)); });
-                const std::filesystem::path file = std::filesystem::path(toWide(pictureFolder)) / (name + ".img");
-                std::error_code error;
-                if (!std::filesystem::exists(file, error)) {
-                    std::filesystem::create_directories(file.parent_path(), error);
-                    const auto stream = content.GetBitmapAsync().get().OpenReadAsync().get();
-                    const auto size = static_cast<uint32_t>(stream.Size());
-                    winrt::Windows::Storage::Streams::Buffer buffer(size);
-                    stream.ReadAsync(buffer, size, winrt::Windows::Storage::Streams::InputStreamOptions::None).get();
-                    std::ofstream(file, std::ios::binary)
-                        .write(reinterpret_cast<const char*>(buffer.data()), buffer.Length());
-                }
-                entry.image = toUtf8(file.wstring());
+            // One that has gone meanwhile, or whose program does not hand it out, does not cost the others.
+            try {
+                ClipboardEntry entry{.id = toUtf8(item.Id()), .time = winrt::clock::to_time_t(item.Timestamp())};
+                const DataPackageView content = item.Content();
+                if (content.Contains(StandardDataFormats::Text()))
+                    entry.text = toUtf8(content.GetTextAsync().get());
+                else if (content.Contains(StandardDataFormats::Bitmap()))
+                    entry.image = keptPicture(entry.id, content, toWide(pictureFolder));
+                if (!entry.text.empty() || !entry.image.empty())
+                    history.entries.push_back(std::move(entry));
+            } catch (const winrt::hresult_error&) {
             }
-            if (!entry.text.empty() || !entry.image.empty())
-                history.entries.push_back(std::move(entry));
         }
     });
     return history;

@@ -16,6 +16,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <thread>
 #include <vector>
@@ -176,6 +177,8 @@ private:
     void remember(const std::string& id);
     bool perform(const Row& row, const RowAction& action, size_t index);
 
+    // False for a file that must not be written over.
+    bool mayWrite(const char* name) const { return dataAvailable_ && !unreadable_.contains(name); }
     void loadConfiguration();
     void startExtensions();
     void setItems(std::vector<Item> items);
@@ -195,6 +198,7 @@ private:
     Folders folders_;
     Callbacks callbacks_;
     bool dataAvailable_ = true;
+    std::set<std::string> unreadable_; // files that are there but could not be read, so nothing writes over them
 
     Config config_;
     Choices choices_;
@@ -212,6 +216,7 @@ private:
     std::vector<Page> pages_ = std::vector<Page>(1);
     std::u32string folded_; // the query of the search
     uint64_t number_ = 0;
+    uint64_t host_ = 0; // counts the extension hosts; an earlier one's calls no longer count
     uint64_t lastPage_ = 0;
     bool refreshing_ = false;
 

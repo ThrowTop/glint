@@ -5,7 +5,6 @@
 #include <windows.h>
 
 #include <algorithm>
-#include <condition_variable>
 #include <deque>
 #include <span>
 #include <thread>
@@ -46,7 +45,8 @@ namespace {
 bool leaveOut(const WIN32_FIND_DATAW& found, bool top) {
     const std::wstring_view name = found.cFileName;
     constexpr DWORD kinds = FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM;
-    if (found.dwFileAttributes & kinds || name.starts_with(L'.') || name == L"node_modules" || name == L"__pycache__" || name == L"CMakeFiles")
+    if (found.dwFileAttributes & kinds || name.starts_with(L'.') || name == L"node_modules" || name == L"__pycache__" ||
+        name == L"CMakeFiles")
         return true;
     return top && (name == L"Windows" || name.starts_with(L"Program Files") || name == L"ProgramData");
 }
@@ -144,6 +144,7 @@ std::shared_ptr<const FileSearch::Names> FileSearch::read(
 void FileSearch::forget() {
     const std::lock_guard lock(mutex_);
     names_.reset();
+    reader_.request_stop();
 }
 
 std::vector<FoundFile> FileSearch::find(
@@ -151,13 +152,25 @@ std::vector<FoundFile> FileSearch::find(
     std::shared_ptr<const Names> names;
     {
         // Another search that comes while the names are read waits for them here.
-        const std::lock_guard lock(mutex_);
+        std::unique_lock lock(mutex_);
+        ready_.wait(lock, stop, [&] { return !reading_; });
+        if (stop.stop_requested())
+            return {};
         if (!names_ || folders_ != folders) {
             std::vector<std::wstring> roots;
             for (const std::string& folder : folders)
                 roots.push_back(toWide(folder));
             // Not given up when typing goes on: the next letter needs the names too.
-            names_ = read(roots.empty() ? drives() : roots, {});
+            reader_ = std::stop_source();
+            reading_ = true;
+            lock.unlock();
+            auto fresh = read(roots.empty() ? drives() : roots, reader_.get_token());
+            lock.lock();
+            reading_ = false;
+            ready_.notify_all();
+            if (reader_.stop_requested())
+                return {};
+            names_ = std::move(fresh);
             folders_ = folders;
         }
         names = names_;

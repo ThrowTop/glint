@@ -21,6 +21,7 @@ local function output(command)
     -- A page asks again with every letter typed on it, which only filters.
     return function(query)
         if not done then
+            remember(command)
             launcher.show { { title = command, subtitle = "Running", symbol = "terminal" } }
             local problem
             result, problem = launcher.execute { program = shell, arguments = { "-NoLogo", "-NoProfile", "-Command",
@@ -50,18 +51,19 @@ local function output(command)
 end
 
 local function rowFor(command, subtitle)
+    -- One for the page, so what it types there does not run it again.
+    local show = output(command)
     return {
         title = command,
         subtitle = subtitle,
         symbol = "terminal",
         actions = {
             { title = "Run", symbol = "play", page = function(query)
-                if query == "" then remember(command) end
-                return output(command)(query)
+                return show(query)
             end },
             { title = "Run in a Terminal", symbol = "macwindow", shortcut = "ctrl+enter", action = function()
                 remember(command)
-                launcher.run("wt", shell .. ' -NoExit -Command "' .. command:gsub('"', '\\"'):gsub(";", "\\;") .. '"')
+                launcher.run(shell, { "-NoExit", "-Command", command })
             end },
             { title = "Change", symbol = "pencil", query = "> " .. command },
         },

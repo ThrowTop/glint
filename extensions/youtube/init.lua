@@ -41,12 +41,13 @@ local function download(address, options)
             line = function(line)
                 local done, total, estimate, speed, left = line:match("^AT (%S+) (%S+) (%S+) (%S+) (%S+)")
                 if done then
-                    total = tonumber(total) or tonumber(estimate)
+                    -- "NA" stands for what is not known.
+                    done, total = tonumber(done), tonumber(total) or tonumber(estimate)
                     local text = total and sizeText(total) or ""
                     if tonumber(speed) then text = text .. ", " .. sizeText(tonumber(speed)) .. "/s" end
                     if tonumber(left) then text = text .. (", %d:%02d left"):format(left / 60, left % 60) end
                     launcher.activity { title = title, text = text,
-                        progress = total and total > 0 and math.min(1, tonumber(done) / total) or nil }
+                        progress = done and total and total > 0 and math.min(1, done / total) or nil }
                 elseif line:match("^TITLE ") then
                     title = line:sub(7)
                     launcher.activity { title = title, text = "Starting" }

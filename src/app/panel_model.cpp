@@ -46,7 +46,9 @@ PanelModel::PanelModel()
               .changed = [this] { changed(); },
               .settings = [this] { openSettings(); }}),
       maximumRows_(session_.config().results),
-      shortcut_([this](Shortcut::Request what) { DispatchQueue::main.async([this, what] { request(what); }); }) {
+      shortcut_([this, alive = std::weak_ptr(alive_)](Shortcut::Request what) {
+          DispatchQueue::main.async(guard(alive, [this, what] { request(what); }));
+      }) {
     session_.setQuery("");
 }
 
@@ -151,14 +153,14 @@ void PanelModel::show() {
     panel->makeKeyAndOrderFront();
     withAnimation(Animation::snappy(0.25f), [this] { settled = true; });
     // After the first picture is on its way.
-    DispatchQueue::main.async([this] {
+    DispatchQueue::main.async(whileAlive([this] {
         if (!shortcutProblem_.empty()) {
             useShortcut();
             redraw();
         }
         session_.refresh();
         wasRefreshing_ = true;
-    });
+    }));
 }
 
 void PanelModel::hide() {
@@ -225,16 +227,16 @@ NSImage PanelModel::icon(const Row& row) {
         const auto [found, added] = fileIcons_.try_emplace(row.iconFile);
         // Read once, on a thread of its own: the row has its symbol until then.
         if (added) {
-            std::thread([this, file = row.iconFile] {
+            std::thread([this, alive = std::weak_ptr(alive_), file = row.iconFile] {
                 CGImageSource source{URL(file)};
                 CGImage image = source.createThumbnailAtIndex(0, {.thumbnailMaxPixelSize = IconStore::size,
                                                                      .createThumbnailFromImageAlways = true,
                                                                      .createThumbnailWithTransform = true});
                 if (image) {
-                    DispatchQueue::main.async([this, file, image = std::move(image)]() mutable {
+                    DispatchQueue::main.async(guard(alive, [this, file, image = std::move(image)]() mutable {
                         fileIcons_[file] = NSImage(std::move(image));
                         redraw();
-                    });
+                    }));
                 }
             }).detach();
         }
@@ -243,15 +245,15 @@ NSImage PanelModel::icon(const Row& row) {
     if (!row.iconOf.empty()) {
         const auto [found, added] = fileIcons_.try_emplace("of:" + row.iconOf);
         if (added) {
-            std::thread([this, file = row.iconOf] {
+            std::thread([this, alive = std::weak_ptr(alive_), file = row.iconOf] {
                 if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE)))
                     return;
                 if (auto pixels = readIcon(file)) {
                     DispatchQueue::main.async(
-                        [this, file, pixels = std::make_shared<const IconPixels>(std::move(*pixels))] {
+                        guard(alive, [this, file, pixels = std::make_shared<const IconPixels>(std::move(*pixels))] {
                             fileIcons_["of:" + file] = imageOf(pixels);
                             redraw();
-                        });
+                        }));
                 }
                 CoUninitialize();
             }).detach();
@@ -306,15 +308,15 @@ const Shown* PanelModel::preview() {
     if (file.empty())
         return &preview_;
     // Moving through the rows quickly reads only the last one's file.
-    DispatchQueue::main.asyncAfter(DispatchTime::now() + 0.05, [this, file, number] {
+    DispatchQueue::main.asyncAfter(DispatchTime::now() + 0.05, whileAlive([this, file, number] {
         if (number != previews_ || !shown_)
             return;
-        std::thread([this, file, number] {
+        std::thread([this, alive = std::weak_ptr(alive_), file, number] {
             const HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
             FilePreview read = previewFile(file, 760);
             if (SUCCEEDED(com))
                 CoUninitialize();
-            DispatchQueue::main.async([this, number, read = std::move(read)] {
+            DispatchQueue::main.async(guard(alive, [this, number, read = std::move(read)] {
                 if (number != previews_)
                     return;
                 if (read.picture) {
@@ -330,9 +332,9 @@ const Shown* PanelModel::preview() {
                 }
                 preview_.facts = read.facts;
                 redraw();
-            });
+            }));
         }).detach();
-    });
+    }));
     return &preview_;
 }
 
@@ -341,7 +343,8 @@ void PanelModel::togglePreview() {
 }
 
 void PanelModel::follow(size_t select) {
-    selected = select;
+    const size_t rows = session_.rows().size();
+    selected = rows ? std::min(select, rows - 1) : 0;
     if (query.get() != session_.query()) {
         query = session_.query();
         written = written.get() + 1;
@@ -354,10 +357,10 @@ void PanelModel::watchBusy() {
     if (!session_.waitingForExtensions() || !shown_ || busy.get())
         return;
     // Most answer at once, and something that only flashes would disturb.
-    DispatchQueue::main.asyncAfter(DispatchTime::now() + 0.25, [this, wait = ++waits_] {
+    DispatchQueue::main.asyncAfter(DispatchTime::now() + 0.25, whileAlive([this, wait = ++waits_] {
         if (wait == waits_ && shown_ && session_.waitingForExtensions())
             busy = true;
-    });
+    }));
 }
 
 void PanelModel::setQuery(std::string text) {

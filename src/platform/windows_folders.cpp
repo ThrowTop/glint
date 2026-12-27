@@ -62,8 +62,13 @@ std::optional<std::string> setDataFolder(const Folders& now, const std::filesyst
             if (!std::filesystem::exists(now.data / name, error))
                 continue;
             std::filesystem::copy(now.data / name, folder / name, std::filesystem::copy_options::recursive, error);
-            if (error)
+            if (error) {
+                // What is there already would pass for a folder in use the next time. None of it was there before.
+                std::error_code ignored;
+                for (const wchar_t* copied : dataNames)
+                    std::filesystem::remove_all(folder / copied, ignored);
                 return "Not everything could be copied there; the old folder stays in use.";
+            }
         }
     }
     if (!replaceFile(now.cache / locationFile, toUtf8(folder.wstring())))

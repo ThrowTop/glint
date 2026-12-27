@@ -33,7 +33,7 @@ local function rowOf(file)
             { title = "Copy Path", symbol = "doc.on.doc", shortcut = "ctrl+shift+c",
                 action = function() launcher.copy(file.path) end },
             { title = "Open in Visual Studio Code", symbol = "chevron.left.forwardslash.chevron.right",
-                shortcut = "ctrl+e", action = function() launcher.run("code", '"' .. file.path .. '"', true) end },
+                shortcut = "ctrl+e", action = function() launcher.run("code", { file.path }, true) end },
         },
     }
 end

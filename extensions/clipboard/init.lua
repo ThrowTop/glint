@@ -31,6 +31,7 @@ launcher.command("c", about, function(query)
         local text = entry.text or "Picture"
         if text:lower():find(query, 1, true) then
             local line = text:gsub("^%s+", ""):gsub("%s+", " ")
+            if line == "" then line = "Only spaces" end
             rows[#rows + 1] = {
                 title = line:sub(1, 200),
                 symbol = entry.text and (text:match("^https?://") and "link" or "doc.text") or "photo",

@@ -54,23 +54,31 @@ Session::Session(Folders folders, Callbacks callbacks)
     if (!dataAvailable_)
         fileProblems_.push_back("The data folder is not available; nothing will be remembered.");
 
-    const auto read = [&](const wchar_t* name, auto load, auto& into) {
+    const auto read = [&](const char* name, auto load, auto& into) {
         const std::filesystem::path file = folders_.data / name;
         if (auto loaded = load(file)) {
             into = std::move(*loaded);
         } else if (std::filesystem::exists(file, error)) {
+            // Another program can hold it for a moment; then it is not damaged.
+            if (!readFile(file)) {
+                unreadable_.insert(name);
+                fileProblems_.push_back(std::format("{} could not be opened; changes to it are not kept.", name));
+                return;
+            }
             // Kept, because the next save would write over it.
             std::filesystem::path aside = file;
-            aside += L".damaged";
+            aside += ".damaged";
+            for (int i = 2; std::filesystem::exists(aside, error); ++i)
+                aside = std::format(L"{}.damaged{}", file.wstring(), i);
             std::filesystem::rename(file, aside, error);
             fileProblems_.push_back(std::format(
                 "{} could not be read and is kept as {}.", file.filename().string(), aside.filename().string()));
         }
     };
-    read(L"history.tsv", loadHistory, history_);
-    read(L"pins.tsv", loadPins, pins_);
-    read(L"settings.tsv", loadChoices, choices_);
-    if (dataAvailable_ && !std::filesystem::exists(folders_.data / L"config.lua", error))
+    read("history.tsv", loadHistory, history_);
+    read("pins.tsv", loadPins, pins_);
+    read("settings.tsv", loadChoices, choices_);
+    if (dataAvailable_ && !std::filesystem::exists(folders_.data / L"config.lua", error) && !error)
         replaceFile(folders_.data / L"config.lua", newConfigFile());
 
     icons_ = loadIcons(folders_.cache / L"icons.bin");
@@ -115,7 +123,7 @@ void Session::choose(const std::string& name, std::optional<std::string> value) 
         choices_[name] = std::move(*value);
     else
         choices_.erase(name);
-    if (dataAvailable_)
+    if (mayWrite("settings.tsv"))
         saveChoices(folders_.data / L"settings.tsv", choices_);
     const Config before = config_;
     loadConfiguration();
@@ -142,7 +150,7 @@ std::string Session::importFlow() {
         pins_.add(fold(query).letters, item->id);
         ++pins;
     }
-    if (dataAvailable_)
+    if (mayWrite("pins.tsv"))
         savePins(folders_.data / L"pins.tsv", pins_);
     if (flow.aliases.empty() && flow.font.empty() && !pins)
         return "Flow Launcher's settings were not found.";
@@ -178,45 +186,60 @@ void Session::startExtensions() {
     // Their pages and rows go with them, and what they were doing.
     pages_.resize(1);
     top().given.clear();
-    arrange(top());
     activities_.clear();
+    const bool again = host_++ != 0;
+    commands_.clear();
+    if (again)
+        setItems(std::move(indexed_));
+    const auto post = [this, host = host_](std::function<void()> function) {
+        this->post([this, host, function = std::move(function)] {
+            if (host == host_)
+                function();
+        });
+    };
     extensions_ = std::make_unique<ExtensionHost>(extensionFolders(), folders_.data / L"storage", config_.extensions,
         ExtensionHost::Callbacks{
             .commands =
-                [this](std::vector<ExtensionCommand> commands) {
-                    post([this, commands = std::move(commands)]() mutable {
+                [this, post, again](std::vector<ExtensionCommand> commands) {
+                    post([this, again, commands = std::move(commands)]() mutable {
                         commands_ = std::move(commands);
                         setItems(std::move(indexed_));
+                        // Until now the search did not know them.
+                        if (again && !query().empty() && !depth()) {
+                            top().own.clear();
+                            fillSearch(top());
+                            arrange(top());
+                        }
                         callbacks_.changed();
                     });
                 },
             .rows =
-                [this](uint64_t query, size_t handler, std::vector<ExtensionRow> rows) {
+                [this, post](uint64_t query, size_t handler, std::vector<ExtensionRow> rows) {
                     post([this, query, handler, rows = std::move(rows)]() mutable {
                         takeRows(query, handler, std::move(rows));
                     });
                 },
-            .answered = [this](uint64_t query) { post([this, query] { takeAnswered(query); }); },
+            .answered = [this, post](uint64_t query) { post([this, query] { takeAnswered(query); }); },
             .acted =
-                [this] {
+                [this, post] {
                     post([this] {
                         ask(top());
                         callbacks_.changed();
                     });
                 },
             .activity =
-                [this](Activity activity) {
+                [this, post](Activity activity) {
                     post([this, activity = std::move(activity)]() mutable { takeActivity(std::move(activity)); });
                 },
             .settings =
-                [this] {
+                [this, post] {
                     post([this] {
                         if (callbacks_.settings)
                             callbacks_.settings();
                     });
                 },
             .report =
-                [this](std::string text) {
+                [this, post](std::string text) {
                     post([this, text = std::move(text)] {
                         // An extension can fail with every letter typed.
                         if (extensionProblems_.size() == 50)
@@ -226,6 +249,7 @@ void Session::startExtensions() {
                     });
                 },
         });
+    ask(top());
 }
 
 void Session::setItems(std::vector<Item> items) {
@@ -583,7 +607,7 @@ bool Session::act(size_t rowIndex, size_t actionIndex) {
 void Session::remember(const std::string& id) {
     history_.choose(folded_, id, now());
     history_.prune(now());
-    if (dataAvailable_)
+    if (mayWrite("history.tsv"))
         saveHistory(folders_.data / L"history.tsv", history_);
 }
 
@@ -613,7 +637,7 @@ bool Session::perform(const Row& row, const RowAction& action, size_t index) {
             pins_.add(folded_, row.item.id);
         else
             pins_.remove(folded_, row.item.id);
-        if (dataAvailable_)
+        if (mayWrite("pins.tsv"))
             savePins(folders_.data / L"pins.tsv", pins_);
         setQuery(std::string(query()));
         callbacks_.changed();

@@ -22,6 +22,9 @@ struct ProgramResult {
     std::string errors;
 };
 
+// Arguments in one line, as programs take them apart again.
+std::string commandLine(const std::vector<std::string>& arguments);
+
 // Runs a program without a window and waits for it. With a function for lines, each line of its output goes there as it
 // comes, on this thread or another, one at a time. Stopping ends the program and everything it started.
 ProgramResult runForOutput(

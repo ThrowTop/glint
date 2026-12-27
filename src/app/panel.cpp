@@ -205,8 +205,9 @@ bool Panel::key(const KeyPress& press) {
 
 void Panel::list(const Session::Page& page, bool top, float height) {
     PanelModel* model = props.model;
-    const size_t selected =
-        top ? model->selected.get() : model->pages()[size_t(&page - model->pages().data()) + 1].left;
+    size_t selected = top ? model->selected.get() : model->pages()[size_t(&page - model->pages().data()) + 1].left;
+    // The rows of a page below can have become fewer.
+    selected = page.rows.empty() ? 0 : std::min(selected, page.rows.size() - 1);
     // By place, not by item: with every letter the rows are other ones, at once and without moving.
     std::vector<RowView::Props> rows;
     const bool actions = page.kind == Session::Page::Kind::actions;

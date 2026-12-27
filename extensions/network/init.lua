@@ -7,7 +7,8 @@ launcher.command("ip", { title = "Network Addresses", subtitle = "Of this PC", s
             rows[#rows + 1] = { title = address, subtitle = subtitle, symbol = symbol, actionTitle = "Copy",
                 action = function() launcher.copy(address) end }
         end
-        local result = launcher.execute { program = "ipconfig" }
+        -- In UTF-8, for the names of the adapters.
+        local result = launcher.execute { program = "cmd", arguments = { "/d", "/c", "chcp 65001 >nul & ipconfig" } }
         local adapter
         for line in (result and result.output or ""):gmatch("[^\r\n]+") do
             if line:match("^%S.*:$") then adapter = line:sub(1, -2) end

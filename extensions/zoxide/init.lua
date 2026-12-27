@@ -23,9 +23,9 @@ launcher.command("z", { title = "Often Used Folders", subtitle = "From zoxide", 
                 symbol = "folder", actions = {
                     { title = "Open Folder", symbol = "folder", action = go(function() launcher.open(path) end) },
                     { title = "Open Terminal", symbol = "terminal", shortcut = "ctrl+enter",
-                        action = go(function() launcher.run("wt", '-d "' .. path .. '"') end) },
+                        action = go(function() launcher.run("wt", { "-d", (path:gsub(";", "\\;")) }) end) },
                     { title = "Open in the Editor", symbol = "chevron.left.forwardslash.chevron.right", shortcut = "ctrl+e",
-                        action = go(function() launcher.run(editor, '"' .. path .. '"', true) end) },
+                        action = go(function() launcher.run(editor, { path }, true) end) },
                     { title = "Copy Path", symbol = "doc.on.doc", shortcut = "ctrl+shift+c",
                         action = function() launcher.copy(path) end },
                 } }

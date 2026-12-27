@@ -8,7 +8,7 @@ local function read()
         "nameWithOwner,description,url,isPrivate,pushedAt" } }
     if not result or result.code ~= 0 then return result and result.errors or problem end
     kept = { time = os.time(), repositories = launcher.decode(result.output) or {} }
-    table.sort(kept.repositories, function(a, b) return a.pushedAt > b.pushedAt end)
+    table.sort(kept.repositories, function(a, b) return (a.pushedAt or "") > (b.pushedAt or "") end)
     launcher.save(kept)
 end
 
@@ -38,7 +38,7 @@ launcher.command("repo", { title = "GitHub Repositories", subtitle = "Your own",
                         action = function() launcher.open(one.url .. path) end }
                 end
                 rows[#rows + 1] = { title = one.nameWithOwner, subtitle = one.description ~= "" and one.description or nil,
-                    symbol = one.isPrivate and "lock" or "cube", accessory = one.pushedAt:sub(1, 10), actions = {
+                    symbol = one.isPrivate and "lock" or "cube", accessory = (one.pushedAt or ""):sub(1, 10), actions = {
                         page("Open", "globe", ""),
                         page("Issues", "exclamationmark.triangle", "/issues", "ctrl+i"),
                         page("Pull Requests", "arrow.left.arrow.right", "/pulls", "ctrl+r"),

@@ -8,7 +8,7 @@ local used = launcher.load() or {}
 local function read()
     -- Typing on can end this in the middle, so the list counts only once it is whole.
     local list = {}
-    for line in io.lines(launcher.folder .. "/emoji.txt") do
+    for line in launcher.readFile(launcher.folder .. "/emoji.txt"):gmatch("[^\r\n]+") do
         local emoji, name, words = line:match("^([^\t]+)\t([^\t]*)\t(.*)$")
         list[#list + 1] = { emoji = emoji, name = name, words = words:lower() }
     end

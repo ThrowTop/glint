@@ -87,10 +87,11 @@ std::string beginningOf(const std::filesystem::path& path) {
             if (++lines == 400)
                 break;
             column = 0;
-        } else if (++column > 400 && (c & 0xC0) != 0x80) {
-            continue;
-        } else if (column > 400) {
-            continue;
+        } else {
+            // Letters, not bytes, so none is cut in two.
+            column += (c & 0xC0) != 0x80;
+            if (column > 400)
+                continue;
         }
         if (c == '\t')
             shown += "    ";

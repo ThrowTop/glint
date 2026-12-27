@@ -63,6 +63,8 @@ WebAnswer fetch(const WebRequest& request, std::stop_token stop) {
         return answer;
     }
     // Closing the request is what ends a call that waits.
+    // (WinHttpCloseHandle's documentation allows it.) Nothing begins on a closed one: its number can be another's by then.
+    const auto usable = [&open] { return open.load() != nullptr; };
     const auto close = [&open] {
         if (void* const now = open.exchange(nullptr))
             WinHttpCloseHandle(now);
@@ -74,15 +76,17 @@ WebAnswer fetch(const WebRequest& request, std::stop_token stop) {
             headers += toWide(name + ": " + value + "\r\n");
         const auto body = const_cast<char*>(request.body.data());
         const DWORD size = static_cast<DWORD>(request.body.size());
-        if (!WinHttpSendRequest(
+        if (!usable() ||
+            !WinHttpSendRequest(
                 handle, headers.empty() ? nullptr : headers.c_str(), static_cast<DWORD>(-1), body, size, size, 0) ||
-            !WinHttpReceiveResponse(handle, nullptr)) {
+            !usable() || !WinHttpReceiveResponse(handle, nullptr)) {
             answer.error = lastError("the request");
         } else {
             DWORD status = 0, length = sizeof(status);
-            WinHttpQueryHeaders(
-                handle, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, nullptr, &status, &length, nullptr);
-            while (true) {
+            if (usable())
+                WinHttpQueryHeaders(
+                    handle, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, nullptr, &status, &length, nullptr);
+            while (usable()) {
                 char part[16384];
                 DWORD read = 0;
                 if (!WinHttpReadData(handle, part, sizeof(part), &read)) {
