@@ -37,15 +37,15 @@ works. **At the end Glint runs again without `GLINT_DATA`.**
 
 ## Decided by the owner
 
+- The licence is PolyForm Noncommercial with use at work allowed, selling not, and any licence for extensions (`LICENSE.md`). So it is
+  "source available", not "open source".
 - The name is Glint; the icon is design 6, "Pane" ("for now"), drawn by `python make.py` in `C:\custom\code\cpp\glint-icon`, which
   writes `glint.ico` and `icon.png` for `src/app` and `docs/pictures`.
 - No volume or brightness: HyprWin does both (extension `volume` and `bright` taken out).
 
 ## Waiting for the owner
 
-- The first release: push AUI (the commit in `aui.rev`) and this repository, the licence (the owner leans to GPLv3 or later, with an exception for
-  AUI and any licence for extensions; told that the GPL allows selling), make the repository public, then
-  `gh workflow run release.yml`. The workflow has never run.
+- Making the repository public, then the first release: `gh workflow run release.yml`. Private until the owner says so; AUI stays private.
 
 
 ## Queue

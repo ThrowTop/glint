@@ -56,3 +56,8 @@ glint.item { title = "Start Work", action = function()
     glint.open("https://github.com")
 end }
 ```
+
+## License
+
+Free to use, also at work, and to change and share, but not to sell: the PolyForm Noncommercial License with a few more permissions,
+in [LICENSE.md](LICENSE.md). Extensions that you write can have any license.

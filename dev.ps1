@@ -65,7 +65,7 @@ function New-Installer {
     $dist = Join-Path $PSScriptRoot 'build/dist'
     if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
     New-Item -ItemType Directory -Force -Path $stage, $dist | Out-Null
-    Copy-Item -LiteralPath $program -Destination $stage
+    Copy-Item -LiteralPath $program, (Join-Path $PSScriptRoot 'LICENSE.md') -Destination $stage
     # From the source: the build's folder keeps files that are gone here.
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'extensions') -Destination $stage -Recurse
     $licenses = [ordered]@{ 'LuaJIT' = Join-Path $work '_deps/luajit-src/COPYRIGHT'
