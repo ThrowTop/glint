@@ -59,6 +59,7 @@ public:
     std::map<std::string, std::string> words; // that the owner has given for its keywords
     std::optional<bool> opensPreview; // as the owner has it for its rows
     std::vector<int> queries;
+    bool findsFiles = false; // one of them, as it says
     std::vector<int> fileActions;
     std::vector<int> filesActions; // for several at once
     std::vector<int> homes;

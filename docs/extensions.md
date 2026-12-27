@@ -57,7 +57,8 @@ end)
 - An action does something, or opens a page: a list with a field of its own, on top of the one before.
 - They run on one thread, and the window never waits for it. Each query and action is a coroutine: what waits (web, programs,
   files) lets the others go on. Programs show at once; an extension's rows come in below and never move the selected row.
-  Only files (`file`) whose name begins like the query come above programs that match badly; those wait for them.
+  Only with `glint.query(handler, { files = true })` files (`file`) whose name begins like the query come above programs that
+  match badly; those wait for them. `files` does it when its setting `below` is on; without such an extension nothing waits.
 - Each query has a number. Typing on gives up the work for the older one, and rows for it are thrown away.
 - Each extension has its own Lua state. All are loaded in the background at the start, because running `init.lua` is what
   tells the keywords. One that fails is reported and the others work.

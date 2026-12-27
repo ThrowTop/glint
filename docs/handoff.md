@@ -42,6 +42,8 @@ Not tried: Modify with the owner's real editor, and global shortcuts of extensio
   a click with Ctrl does what Ctrl+Enter does, in every list. That click was not tried.
 - `beam` sends and makes links in pills, with `beam --json` (0.1.4, its `docs/json.md`); an older beam opens its window. Tried with two
   copies of beam on this PC (`--home`), not with the laptop, nor somebody downloading from a link.
+- Files are found with `f` only (owner). The setting "Files in the normal search" of `files` (`below`, off) brings them back there.
+- `kill` shows the private working set, as Task Manager does, but per process: Task Manager adds up those of an app.
 - `c` is Glint's own clipboard history; recording and opening it with Super+V through HyprWin work for the owner. Its rows show the text,
   picture or files themselves (`content`). Not tried: pasting copied files into
   Explorer, and pointing and clicking in rows of different heights with the real mouse.

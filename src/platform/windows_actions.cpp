@@ -6,6 +6,8 @@
 
 #include <windows.h>
 
+#include <winternl.h>
+
 #include <objbase.h>
 #include <psapi.h>
 #include <shellapi.h>
@@ -24,6 +26,7 @@
 #include <functional>
 #include <future>
 #include <initializer_list>
+#include <map>
 #include <string_view>
 #include <thread>
 
@@ -279,18 +282,55 @@ bool moveFile(const std::string& from, const std::string& to) {
     return MoveFileExW(toWide(from).c_str(), toWide(to).c_str(), MOVEFILE_COPY_ALLOWED);
 }
 
+// The private working set of all processes. Windows tells it at once for all; the documented functions have it only since
+// Windows 11 or read every page. Empty when it does not.
+static std::map<uint32_t, uint64_t> privateWorkingSets() {
+    static const auto ask = reinterpret_cast<decltype(&NtQuerySystemInformation)>(
+        reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtQuerySystemInformation")));
+    std::map<uint32_t, uint64_t> sets;
+    if (!ask)
+        return sets;
+    std::vector<std::byte> buffer(1 << 20);
+    ULONG size = 0;
+    NTSTATUS status = 0;
+    // More can have started since it told the size.
+    for (int i = 0; i < 5; ++i) {
+        status = ask(SystemProcessInformation, buffer.data(), static_cast<ULONG>(buffer.size()), &size);
+        if (status != static_cast<NTSTATUS>(0xC0000004)) // STATUS_INFO_LENGTH_MISMATCH
+            break;
+        buffer.resize(std::max<size_t>(size, buffer.size()) + (256 << 10));
+    }
+    if (status < 0)
+        return sets;
+    for (size_t at = 0;;) {
+        SYSTEM_PROCESS_INFORMATION process;
+        std::memcpy(&process, buffer.data() + at, sizeof(process));
+        // WorkingSetPrivateSize, the first of what winternl.h calls reserved; since Windows Vista.
+        uint64_t bytes = 0;
+        std::memcpy(&bytes, process.Reserved1, sizeof(bytes));
+        sets[static_cast<uint32_t>(reinterpret_cast<uintptr_t>(process.UniqueProcessId))] = bytes;
+        if (!process.NextEntryOffset)
+            return sets;
+        at += process.NextEntryOffset;
+    }
+}
+
 std::vector<Process> runningProcesses() {
     std::vector<Process> processes;
     const HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
     if (snapshot == INVALID_HANDLE_VALUE)
         return processes;
+    const std::map<uint32_t, uint64_t> sets = privateWorkingSets();
     PROCESSENTRY32W entry = {.dwSize = sizeof(entry)};
     for (BOOL more = Process32FirstW(snapshot, &entry); more; more = Process32NextW(snapshot, &entry)) {
         Process process = {entry.th32ProcessID, toUtf8(entry.szExeFile), "", 0};
         if (const HANDLE handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, process.id)) {
             PROCESS_MEMORY_COUNTERS_EX memory = {.cb = sizeof(memory)};
-            if (GetProcessMemoryInfo(handle, reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&memory), sizeof(memory)))
-                process.memory = memory.PrivateUsage;
+            if (GetProcessMemoryInfo(handle, reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&memory), sizeof(memory))) {
+                process.known = true;
+                const auto set = sets.find(process.id);
+                process.memory = set != sets.end() ? set->second : memory.PrivateUsage;
+            }
             wchar_t path[1024];
             DWORD length = 1024;
             if (QueryFullProcessImageNameW(handle, 0, path, &length))

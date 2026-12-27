@@ -13,7 +13,7 @@ glint.command("kill", about, function(query)
     local found, count = {}, {}
     for _, process in ipairs(glint.processes()) do
         -- What Windows does not tell the memory of, it does not let us end either.
-        if process.memory > 0 and process.name:lower():find(query, 1, true) then
+        if process.memory and process.name:lower():find(query, 1, true) then
             found[#found + 1] = process
             count[process.name] = (count[process.name] or 0) + 1
         end

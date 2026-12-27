@@ -208,6 +208,8 @@ public:
         bool nothing = false; // asks nothing, only gives up what is still going on
     };
     void query(Query query);
+    // Whether an extension finds files for everything that is typed, so there can be some to wait for. Known before the commands.
+    bool findsFiles() const { return findsFiles_; }
 
     // Does what an item does.
     // An item, which is told what was typed when a key called it.
@@ -325,6 +327,7 @@ private:
     bool stopping_ = false;
     std::atomic<uint64_t> newest_ = 0;
     std::atomic<bool> stop_ = false;
+    std::atomic<bool> findsFiles_ = false;
     std::atomic<bool> hooked_ = false; // an extension waits for something that happens
     std::thread thread_; // last, so everything it uses exists
 };

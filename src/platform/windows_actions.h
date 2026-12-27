@@ -38,7 +38,8 @@ struct Process {
     uint32_t id = 0;
     std::string name;
     std::string path;    // empty for what may not be asked
-    uint64_t memory = 0; // private, in bytes; 0 for what may not be asked
+    uint64_t memory = 0; // in RAM and of nobody else, in bytes, as Task Manager's page Processes shows it
+    bool known = false;  // whether it may be asked; what may not cannot be ended either
 };
 
 std::vector<Process> runningProcesses();

@@ -1,8 +1,10 @@
 -- Find files and folders on all drives.
 --
--- "f name" finds files and folders by name on all drives. A word with a "/" or "\" has to be in the path. The best few also
--- come in below the programs, from three letters on, but above programs that match only badly. Files opened
--- before come first.
+-- "f name" finds files and folders by name on all drives. A word with a "/" or "\" has to be in the path. Files
+-- opened before come first. With the setting for it the normal search has the best few too, from three letters on.
+--
+-- Those come in below the programs, but above programs that match only badly. The names of all files are then read for
+-- everything that is typed, about 90 MB while the panel is open.
 
 local about = {
     title = "Find File",
@@ -38,7 +40,7 @@ glint.command("f", about, function(query)
     return rows
 end)
 
-local below = glint.option("below", { title = "Below the programs", about = "The best files for what is typed, without \"f\"", default = true })
+local below = glint.option("below", { title = "Files in the normal search", about = "The best ones below the programs, without \"f\"; about 90 MB more memory while the panel is open", default = false })
 -- What belongs to programs, not to people.
 local parts = { lnk = true, url = true, exe = true, dll = true, obj = true, o = true, lib = true, pdb = true, ilk = true, tmp = true, log = true }
 
@@ -60,5 +62,5 @@ if below then
             end
         end
         return rows
-    end)
+    end, { files = true })
 end

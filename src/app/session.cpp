@@ -351,7 +351,7 @@ void Session::ask(Page& page) {
     page.waiting = (page.kind != Page::Kind::actions && page.kind != Page::Kind::tasks && page.kind != Page::Kind::pick) || !file.empty() || all;
     if (page.kind == Page::Kind::search && page.query.empty() && !open_)
         page.waiting = false;
-    page.held = page.waiting && page.kind == Page::Kind::search && page.good < page.own.size();
+    page.held = page.waiting && page.kind == Page::Kind::search && page.good < page.own.size() && extensions_->findsFiles();
     page.above.reset();
     arrange(page);
     // Even then what was going on for the page before is given up.

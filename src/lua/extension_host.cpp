@@ -421,6 +421,7 @@ void ExtensionHost::load() {
         content && std::ranges::any_of(ownCommands, [&](const auto& name) { return content->contains(name); }))
         load("config", config, commands, options);
     hooked_ = std::ranges::any_of(extensions_, [](const auto& extension) { return !extension->hooks.empty(); });
+    findsFiles_ = std::ranges::any_of(extensions_, [](const auto& extension) { return extension->findsFiles; });
     if (callbacks_.recordClipboard)
         callbacks_.recordClipboard(recorded_);
     if (callbacks_.options)

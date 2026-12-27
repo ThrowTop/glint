@@ -88,7 +88,7 @@
 ---@field id integer
 ---@field name string
 ---@field path string
----@field memory number Private bytes; 0 when Windows does not tell.
+---@field memory? number Bytes in RAM that only it has, as Task Manager shows; nil when Windows does not tell.
 
 ---@class glint.App
 ---@field id string For `uninstall`; of a Windows app its package's full name.
@@ -233,8 +233,11 @@ function glint.command(keyword, about, handler) end
 function glint.item(item) end
 
 ---Sees everything that is typed and is not another extension's command.
+---With `files` it finds files (rows with `file`): those whose name begins like the query then come above programs that match
+---badly, which wait for them, half a second at most.
 ---@param handler fun(query: string): glint.Rows?
-function glint.query(handler) end
+---@param about? { files?: boolean }
+function glint.query(handler, about) end
 
 ---Shows rows when nothing is typed, below the owner's own. Asked each time the launcher opens; it has to be quick, or
 ---the rows come late.

@@ -752,7 +752,7 @@ void testRanking() {
     const std::string files = toUtf8Text(root / "files");
     for (const char* folder : {"a", "b", "c", "d", "e", "f"})
         replaceFile(root / "files" / folder / "handoff.md", "x");
-    replaceFile(folders.data / "config.lua", std::format("glint.extension('files', {{ folders = {{ [[{}]] }} }})", files));
+    replaceFile(folders.data / "config.lua", std::format("glint.extension('files', {{ below = true, folders = {{ [[{}]] }} }})", files));
     Loop loop;
     Session session(folders,
         {.post = [&loop](std::function<void()> function) { loop.post(std::move(function)); }, .changed = [] {}});
@@ -824,6 +824,32 @@ void testRanking() {
     while (!readFile(folders.data / "opened.txt").value_or("").contains(other) && seconds(start) < 5)
         Sleep(10);
     expect(readFile(folders.data / "opened.txt").value_or("").contains(daily), "They were opened");
+}
+
+// Usually only "f" finds files: then the normal search neither reads their names nor waits.
+void testWithoutFiles() {
+    const Folders folders = {root / "cache", root / "data", root / "bundled"};
+    saveIndex(folders.cache / "index.tsv", {{"id:brake", "HandBrake", "", "", ItemKind::application, false, "", {}}});
+    std::filesystem::create_directories(folders.extensions);
+    std::filesystem::copy(std::filesystem::path(LAUNCHER_EXTENSIONS) / "files", folders.extensions / "files");
+    replaceFile(folders.extensions / "slow" / "init.lua",
+        "glint.query(function(query) glint.wait(0.2) return { { title = 'Search ' .. query } } end)");
+    replaceFile(root / "files" / "handoff.md", "x");
+    replaceFile(folders.data / "config.lua",
+        std::format("glint.extension('files', {{ folders = {{ [[{}]] }} }})", toUtf8Text(root / "files")));
+    Loop loop;
+    Session session(folders,
+        {.post = [&loop](std::function<void()> function) { loop.post(std::move(function)); }, .changed = [] {}});
+    const auto settle = [&] { loop.runWhile([&] { return session.waitingForExtensions(); }); };
+    loop.runWhile([&] { return session.loadsExtensions(); });
+    expect(session.problems().empty(), session.problems().empty() ? "" : session.problems().front());
+    session.setQuery("hando");
+    expect(!session.held() && session.rows().size() == 1 && session.rows()[0].title == "HandBrake", "What matches badly is there at once");
+    settle();
+    expect(session.rows().size() == 2 && session.rows()[1].title == "Search hando", "The normal search has no files");
+    session.setQuery("f hando");
+    settle();
+    expect(session.rows().size() == 1 && session.rows()[0].title == "handoff.md", "The word finds them");
 }
 
 // Which key does what: the owner's, the usual ones and those that extensions ask for.
@@ -1111,8 +1137,21 @@ void testProcesses() {
     const uint32_t self = GetCurrentProcessId();
     bool found = false;
     for (const Process& process : runningProcesses())
-        found = found || (process.id == self && process.name == "launcher-app-tests.exe" && process.memory > 0);
+        found = found || (process.id == self && process.name == "launcher-app-tests.exe" && process.known && process.memory > 0);
     expect(found, "This process is listed");
+    // Only what is touched counts, not what is merely reserved for it as private.
+    const auto mine = [&] {
+        const std::vector<Process> all = runningProcesses();
+        return std::ranges::find(all, self, &Process::id)->memory;
+    };
+    constexpr size_t size = 64 << 20;
+    const uint64_t before = mine();
+    void* const memory = VirtualAlloc(nullptr, size, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+    const uint64_t untouched = mine();
+    expect(memory && untouched < before + size / 2, "Memory that was never used does not count");
+    std::memset(memory, 1, size);
+    expect(mine() > untouched + size / 2, "but what is used does");
+    VirtualFree(memory, 0, MEM_RELEASE);
     expect(!endProcess(self, "another.exe"), "A process with another name is not ended");
 }
 
@@ -1939,7 +1978,7 @@ void testClipboard() {
 
 int main(int count, char** arguments) {
     constexpr std::pair<std::string_view, void (*)()> parts[] = {{"config", testConfig}, {"environment", testEnvironment}, {"limit", testTimeLimit},
-        {"extensions", testExtensions}, {"waiting", testWaiting}, {"session", testSession}, {"ranking", testRanking}, {"pages", testPages}, {"keys", testKeys},
+        {"extensions", testExtensions}, {"waiting", testWaiting}, {"session", testSession}, {"ranking", testRanking}, {"nofiles", testWithoutFiles}, {"pages", testPages}, {"keys", testKeys},
         {"options", testOptions}, {"bundled", testBundled}, {"define", testDefine},
         {"files", testFiles}, {"names", testSavedNames}, {"command", testCommandLine}, {"database", testDatabase}, {"processes", testProcesses}, {"apps", testApps},
         {"kill", testKill}, {"folder", testDataFolder}, {"windows", testWindows}, {"clipboard", testClipboard}, {"start", testStart}, {"handover", testHandover}, {"pick", testPick}};
@@ -1964,7 +2003,7 @@ int main(int count, char** arguments) {
     const auto part = std::ranges::find(parts, name, &std::pair<std::string_view, void (*)()>::first);
     if (part == std::end(parts)) {
         std::println(
-            "Name a part: config, environment, limit, extensions, waiting, session, ranking, pages, processes, kill, folder, windows, clipboard, start, handover, pick");
+            "Name a part: config, environment, limit, extensions, waiting, session, ranking, nofiles, pages, processes, kill, folder, windows, clipboard, start, handover, pick");
         return 2;
     }
     if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED)))

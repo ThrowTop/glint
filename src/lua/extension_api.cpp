@@ -214,6 +214,8 @@ int item(lua_State* state) {
 
 int query(lua_State* state) {
     luaL_checktype(state, 1, LUA_TFUNCTION);
+    if (lua_settop(state, 2); lua_istable(state, 2))
+        extensionOf(state).findsFiles |= booleanField(state, "files");
     lua_settop(state, 1);
     extensionOf(state).queries.push_back(luaL_ref(state, LUA_REGISTRYINDEX));
     return 0;

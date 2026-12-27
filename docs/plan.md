@@ -70,7 +70,7 @@ One program, not elevated, that starts with Windows and stays running.
 | Environment | A hidden top-level window on the shortcut's thread hears that variables such as PATH have changed (message-only windows do not) and takes Windows' own over, about 2 ms. What Glint was given besides them stays (`windows_environment.cpp`). |
 | Panel | An AUI window without a frame: search field, results, glass. Made at the start, then only shown and hidden. |
 | Index | Start menu, Windows apps and settings pages, with their icons. Kept in memory and in a file for the next start. |
-| File names | One file for each drive in the cache folder, written after an answer. Read when files are searched, together with NTFS' own journal, which names the folders that changed since; only those are read again. Without a journal (not NTFS) everything is read each time. Files not written for 30 days go, and more than 3 million names are not saved. |
+| File names | One file for each drive in the cache folder, written after an answer. Read only when files are searched (`f`), never by the normal search unless the setting `below` of `files` is on (owner: off), together with NTFS' own journal, which names the folders that changed since; only those are read again. Without a journal (not NTFS) everything is read each time. Files not written for 30 days go, and more than 3 million names are not saved. |
 | Pills | What extensions work on, above the panel, and what has ended until the panel closes. A click or `open = true` opens one over the panel, with its `details`; Escape closes it. The list (Ctrl+T) keeps the last 20. |
 | Preview | Opens by its key, in lists of files (or text, a setting) or always. Never by itself in the normal search. Its key counts until the panel closes. |
 | Search | Matching and ranking, on the main thread: a few hundred items. |
@@ -111,10 +111,11 @@ Ideas to try when live's turn comes, neither tested:
 
 ## Better than Flow Launcher
 
-- Order: kept on top, chosen for this query before, programs and commands that match well, files whose name begins like the query,
-  programs that match badly (mistyped, the middle of a word), the rest. The bad ones wait for the files, half a second at most, so
+- Order: kept on top, chosen for this query before, programs and commands that match well, programs that match badly (mistyped, the
+  middle of a word), the rest. With files in the normal search (a setting, off) those whose name begins like the query come before the
+  bad ones, which wait for them, half a second at most, so
   nothing on the screen moves; until then the rows before stay, and any key but text shows them at once. Built.
-- Files learn as programs do: opened by the search or `f`, they come first among files. Built.
+- Files learn as programs do: opened by `f` or the search, they come first among files. Built.
 - One alias matches while it is typed. Flow needs one shortcut for every prefix. Built.
 - What was chosen for a query before comes first, recent choices counting more (half after two weeks). Built.
 - Enter goes to the program if it already runs; the actions can start another. Built.

@@ -81,8 +81,10 @@ int processes(lua_State* state) {
         lua_setfield(state, -2, "id");
         setField(state, "name", process.name);
         setField(state, "path", process.path);
-        lua_pushnumber(state, static_cast<double>(process.memory));
-        lua_setfield(state, -2, "memory");
+        if (process.known) {
+            lua_pushnumber(state, static_cast<double>(process.memory));
+            lua_setfield(state, -2, "memory");
+        }
         lua_rawseti(state, -2, ++position);
     }
     return 1;

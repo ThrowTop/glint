@@ -58,7 +58,7 @@ Closed, it uses no processor time: no timers, no polling, no keyboard hook. No E
 <td valign="top">
 
 ### Finds files at once
-By name, on all drives, with nothing indexing in the background.
+Type `f` and a name: on all drives, with nothing indexing in the background.
 
 </td>
 <td valign="top">
