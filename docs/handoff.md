@@ -60,7 +60,8 @@ works. **At the end Glint runs again without `GLINT_DATA`.**
 
 ## Waiting for the owner
 
-- Making the repository public, then the first release: `gh workflow run release.yml`. Private until the owner says so; AUI stays private.
+- Not now, and do not ask: the owner says when to publish. Before that a better README and a short video or GIF of the best features
+  (they bring that up too). Making the repository public, then the first release: `gh workflow run release.yml`. Private until the owner says so; AUI stays private.
   The whole workflow has passed with `-f publish=false` (30e235a). What came later is not pushed, and `aui.rev` names a commit of
   AUI that is not on GitHub: both have to be pushed first, with the owner's leave.
 
