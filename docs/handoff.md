@@ -55,8 +55,9 @@ rectangle (`.clipped()` in `src/app/panel.cpp`), not to the shape of the glass. 
 
 When the owner says not to stop, go on with the queue without a closing report.
 
-Typing that did not reach the panel is fixed (`docs/plan.md`, Rows and actions). Not tried: a window of an elevated program or a full-screen
-game in front.
+Typing goes to the panel whenever it is asked for (`docs/plan.md`, Rows and actions). Proven cause: a click beside the field. The owner's
+own case, another window taking the focus without such a click, was never reproduced, so ask whether it still happens. Not tried: the
+real keys of the shortcut, `--pick`, the tray, the settings window beside it, dialogs, an elevated or full-screen window in front.
 
 Look with `tools/trial-panel.ps1`: a trial copy on a hidden desktop, its data apart, no real keys. A copy with `GLINT_DATA` set
 runs beside the one in use. It opens nothing, only writes `opened.txt` in its data: a browser once
