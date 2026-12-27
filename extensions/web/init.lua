@@ -9,7 +9,6 @@ local engines = {
     { keyword = "yt", title = "YouTube", address = "https://www.youtube.com/results?search_query=%s" },
     { keyword = "sc", title = "SoundCloud", address = "https://soundcloud.com/search?q=%s" },
     { keyword = "maps", title = "Google Maps", address = "https://www.google.com/maps/search/%s" },
-    { keyword = "tr", title = "Google Translate", address = "https://translate.google.com/?sl=auto&tl=en&text=%s" },
     { keyword = "img", title = "Google Images", address = "https://www.google.com/search?udm=2&q=%s" },
     { keyword = "steamdb", title = "SteamDB", address = "https://steamdb.info/search/?a=all&q=%s" },
     { keyword = "npm", title = "npm", address = "https://www.npmjs.com/search?q=%s" },

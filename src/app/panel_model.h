@@ -7,6 +7,7 @@
 #include "platform/windows_preview.h"
 #include "platform/windows_shortcut.h"
 
+#include <algorithm>
 #include <memory>
 #include <optional>
 #include <string>
@@ -29,12 +30,12 @@ inline constexpr float previewWidth = 380;
 inline constexpr float margin = 48; // around the panel, for its shadow
 inline constexpr float tileSpacing = 6;
 inline constexpr float tileCaption = 18;
-// Tiles are square, with their names below when they are large enough for it.
+// Large tiles have their names below.
 inline constexpr float tileWidth(size_t columns) {
     return (width - 2 * padding - static_cast<float>(columns - 1) * tileSpacing) / static_cast<float>(columns);
 }
 inline constexpr float tileHeight(size_t columns) {
-    return columns > 6 ? tileWidth(columns) : tileWidth(columns) * 0.7f + tileCaption;
+    return columns > 6 ? std::min(tileWidth(columns), 56.0f) : tileWidth(columns) * 0.7f + tileCaption;
 }
 inline constexpr float listHeight(size_t rows) {
     return rows ? static_cast<float>(rows) * (rowHeight + rowSpacing) - rowSpacing + padding : 0;

@@ -25,8 +25,8 @@ Font face(const PanelModel* model, float size, Font::Weight weight = Font::Weigh
 void picture(const NSImage& image, const std::string& symbol, float size) {
     if (image) {
         Image(image).resizable().frame({.width = size, .height = size});
-    } else if (!symbol.empty() && static_cast<unsigned char>(symbol[0]) >= 0x80) {
-        // Any other character, such as an emoji.
+    } else if (!symbol.empty() && std::ranges::none_of(symbol, [](char c) { return c >= 'a' && c <= 'z'; })) {
+        // Any other characters, such as an emoji or a number.
         Text(symbol).font(Font::system(size * 0.75f)).lineLimit(1).frame({.width = size, .height = size});
     } else {
         Image({.systemName = symbol.empty() ? Str("puzzlepiece.extension") : Str(symbol)})
@@ -127,7 +127,7 @@ struct TileView {
                             .frame({.width = width - 8, .height = height - layout::tileCaption - 8})
                             .clipShape(RoundedRectangle{layout::rowRadius - 4});
                     else
-                        picture(props.image, props.symbol, std::min(width, height) * 0.62f);
+                        picture(props.image, props.symbol, std::min(width, height) * 0.68f);
                 }).frame({.width = width - 8, .height = height - 8 - (named ? layout::tileCaption : 0)});
                 if (named)
                     Text(props.title)

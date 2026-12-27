@@ -1,0 +1,85 @@
+-- "git" shows the repositories in your project folders: what is changed, and what is not pushed or pulled.
+-- Settings: folders = { "C:/custom/code" }, editor = "code"
+
+local folders = launcher.settings.folders or { "C:/custom/code" }
+local editor = launcher.settings.editor or "code"
+
+local function git(folder, ...)
+    local result = launcher.execute { program = "git", folder = folder, arguments = { ... } }
+    return result and result.code == 0 and result.output or nil
+end
+
+local function act(title, folder, ...)
+    local arguments = { ... }
+    return function()
+        launcher.activity { title = title .. " " .. folder:match("[^\\/]+$") }
+        local result, problem = launcher.execute { program = "git", folder = folder, arguments = arguments }
+        local good = result and result.code == 0
+        local said = result and (result.output .. "\n" .. result.errors):match("([^\r\n]+)%s*$")
+        launcher.activity { text = said or problem or "Done", failed = not good }
+    end
+end
+
+local function commits(folder)
+    return function(query)
+        local rows = {}
+        for hash, by, age, title in (git(folder, "log", "-60", "--format=%h\t%an\t%ar\t%s") or ""):gmatch("([^\t\r\n]+)\t([^\t]*)\t([^\t]*)\t([^\r\n]*)") do
+            if title:lower():find(query:lower(), 1, true) then
+                rows[#rows + 1] = { title = title, subtitle = by, accessory = age, symbol = "number", actions = {
+                    { title = "Changes", symbol = "text.quote", page = function()
+                        return { { title = title, subtitle = hash, symbol = "number",
+                            preview = { text = (git(folder, "show", "--stat", "-p", hash) or ""):sub(1, 20000), code = true },
+                            action = function() launcher.copy(hash) end, actionTitle = "Copy Hash" } }
+                    end },
+                    { title = "Copy Hash", symbol = "doc.on.doc", shortcut = "ctrl+shift+c", action = function() launcher.copy(hash) end },
+                } }
+            end
+        end
+        return rows
+    end
+end
+
+launcher.command("git", { title = "Repositories", subtitle = "What is changed and not pushed", symbol = "folder",
+    words = "status projects commit push" }, function(query)
+    local found = {}
+    for _, folder in ipairs(folders) do
+        for _, each in ipairs(launcher.list(folder) or {}) do
+            if each.folder and each.name:lower():find(query:lower(), 1, true) and launcher.info(each.path .. "/.git") then
+                each.path = each.path:gsub("/", "\\")
+                found[#found + 1] = each
+            end
+        end
+    end
+    table.sort(found, function(a, b) return a.time > b.time end)
+    local rows = {}
+    for i, each in ipairs(found) do
+        rows[i] = { title = each.name, subtitle = "…", file = each.path, symbol = "folder", actions = {
+            { title = "Commits", symbol = "list.bullet", page = commits(each.path) },
+            { title = "Open in the Editor", symbol = "chevron.left.forwardslash.chevron.right", shortcut = "ctrl+enter",
+                action = function() launcher.run(editor, { each.path }, true) end },
+            { title = "Pull", symbol = "arrow.down.circle", action = act("Pull", each.path, "pull", "--ff-only") },
+            { title = "Push", symbol = "square.and.arrow.up", action = act("Push", each.path, "push") },
+            { title = "Fetch", symbol = "arrow.clockwise", action = act("Fetch", each.path, "fetch", "--all") },
+        } }
+    end
+    launcher.show(rows)
+    for i, each in ipairs(found) do
+        local status = git(each.path, "status", "--porcelain=v2", "--branch")
+        if status then
+            local branch = status:match("# branch.head ([^\r\n]+)") or "?"
+            local ahead, behind = status:match("# branch.ab %+(%d+) %-(%d+)")
+            local changed = 0
+            for _ in ("\n" .. status):gmatch("\n[12u?] ") do changed = changed + 1 end
+            local parts = { branch }
+            if changed > 0 then parts[#parts + 1] = changed .. " changed" end
+            if ahead and ahead ~= "0" then parts[#parts + 1] = ahead .. " to push" end
+            if behind and behind ~= "0" then parts[#parts + 1] = behind .. " to pull" end
+            if not ahead then parts[#parts + 1] = "no remote" end
+            rows[i].subtitle = table.concat(parts, " · ")
+            rows[i].accessory = (changed > 0 or (ahead and ahead ~= "0")) and "●" or nil
+            if changed > 0 then rows[i].preview = { text = git(each.path, "status", "--short") or "", code = true } end
+        end
+        if i % 4 == 0 then launcher.show(rows) end
+    end
+    return rows
+end)

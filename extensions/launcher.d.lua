@@ -24,7 +24,7 @@
 ---@field actions? launcher.Action[] More, on the right arrow. Without one in the row, Enter does the first.
 ---@field icon? string An image: a file in the extension's folder, a whole path or an https address.
 ---@field iconOf? string A file or program, shown with its own icon.
----@field symbol? string An SF Symbol of the launcher's symbols.txt, or an emoji.
+---@field symbol? string An SF Symbol of the launcher's symbols.txt, or an emoji, a number or a few capitals.
 ---@field color? string "#rrggbb", shown in place of the icon.
 ---@field accessory? string At the right end.
 ---@field progress? number 0 to 1
