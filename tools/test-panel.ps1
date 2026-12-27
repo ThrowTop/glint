@@ -103,7 +103,7 @@ function Save-Panel([int]$Number) {
     "$Out-$Number.png $($bitmap.Width)x$($bitmap.Height) at $($rect.L),$($rect.T) visible=$([Panel]::IsWindowVisible($window))"
 }
 
-$keys = @{ up = 0x26; down = 0x28; left = 0x25; right = 0x27; enter = 0x0D; esc = 0x1B; back = 0x08; tab = 0x09; f1 = 0x70
+$keys = @{ space = 0x20;  up = 0x26; down = 0x28; left = 0x25; right = 0x27; enter = 0x0D; esc = 0x1B; back = 0x08; tab = 0x09; f1 = 0x70
     ctrl = 0x11; shift = 0x10; alt = 0x12; home = 0x24; end = 0x23; pageup = 0x21; pagedown = 0x22 }
 # From the beginning: one that is open is closed first.
 for ($i = 0; $i -lt 10 -and [Panel]::IsWindowVisible($window); ++$i) {

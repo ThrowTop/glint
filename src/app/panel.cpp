@@ -55,7 +55,7 @@ struct RowView {
         NSImage image;
         std::string title, subtitle, symbol, color, accessory;
         double progress = -1;
-        bool pinned = false, running = false, more = false;
+        bool marked = false, pinned = false, running = false, more = false;
         bool operator==(const Props&) const = default;
     } props;
 
@@ -90,6 +90,8 @@ struct RowView {
                         .monospacedDigit()
                         .foregroundStyle(ShapeStyle::Secondary)
                         .lineLimit(1);
+                if (props.marked)
+                    Image({.systemName = "checkmark.circle.fill"}).foregroundStyle(Color::Accent);
                 if (props.pinned)
                     Image({.systemName = "pin.fill"}).font(Font::system(11)).foregroundStyle(ShapeStyle::Secondary);
                 if (props.more)
@@ -244,7 +246,7 @@ bool Panel::key(const KeyPress& press) {
         // J, K, N and P as in a shell and in Vim, without leaving the letters.
         constexpr std::pair<std::string_view, std::string_view> usual[] = {{"ctrl+,", "settings"},
             {"ctrl+y", "preview"}, {"f1", "preview"}, {"ctrl+j", "down"}, {"ctrl+n", "down"}, {"ctrl+k", "up"},
-            {"ctrl+p", "up"}};
+            {"ctrl+p", "up"}, {"ctrl+space", "mark"}};
         for (const auto& [name, command] : usual) {
             if (name == shortcut)
                 return model->command(command);
@@ -300,6 +302,7 @@ void Panel::list(const Session::Page& page, bool top, float height) {
             .color = row.color,
             .accessory = actions ? shownShortcut(row.actions.front().shortcut) : row.accessory,
             .progress = row.progress,
+            .marked = model->marked(row),
             .pinned = row.pinned,
             .running = row.running,
             .more = rows.size() == selected && (row.actions.size() > 1 || row.asks)});
@@ -477,7 +480,7 @@ void Panel::body() {
             if (!notice.empty()) {
                 HStack({.alignment = VerticalAlignment::Center, .spacing = 8},
                     [&] {
-                        Image({.systemName = "exclamationmark.triangle.fill"}).foregroundStyle(ShapeStyle::Secondary);
+                        Image({.systemName = model->marking() ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"}).foregroundStyle(ShapeStyle::Secondary);
                         Text(notice).lineLimit(1).frame({.maxWidth = infinity, .alignment = Alignment::Leading});
                     })
                     .font(face(props.model, 12))

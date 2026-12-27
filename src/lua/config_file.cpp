@@ -244,7 +244,7 @@ launcher.settings {
 -- launcher.hotkey("alt+shift+c", { run = "Pick Color from Screen" })
 
 -- Keys in the launcher: down, up, page down, page up, actions, back, close, complete, preview, settings,
--- recall (the query before), open 1 to open 9.
+-- recall (the query before), mark (a file, for what is done with several), open 1 to open 9.
 -- launcher.key("ctrl+l", "actions")
 -- launcher.key("ctrl+g", { query = "g " })
 

@@ -16,6 +16,7 @@ camera
 character.bubble
 checkmark
 checkmark.circle
+checkmark.circle.fill
 chevron.left.forwardslash.chevron.right
 chevron.right
 clipboard
@@ -129,3 +130,7 @@ wrench.and.screwdriver
 xmark
 xmark.circle
 xmark.octagon
+bitcoinsign.circle
+dice
+text.magnifyingglass
+rectangle.split.2x1

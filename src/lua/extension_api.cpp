@@ -121,6 +121,13 @@ int fileActions(lua_State* state) {
     return 0;
 }
 
+int filesActions(lua_State* state) {
+    luaL_checktype(state, 1, LUA_TFUNCTION);
+    lua_settop(state, 1);
+    extensionOf(state).filesActions.push_back(luaL_ref(state, LUA_REGISTRYINDEX));
+    return 0;
+}
+
 int home(lua_State* state) {
     luaL_checktype(state, 1, LUA_TFUNCTION);
     lua_settop(state, 1);
@@ -756,7 +763,7 @@ constexpr std::pair<const char*, lua_CFunction> api[] = {{"command", command}, {
     {"wait", wait}, {"fetch", fetch}, {"database", database}, {"execute", execute}, {"findFiles", findFiles},
     {"clipboardHistory", clipboardHistoryOf}, {"restoreClipboard", restoreClipboard},
     {"deleteClipboard", deleteClipboard}, {"notify", notifyOwner}, {"openSettings", openSettings},
-    {"openWith", openWith}, {"fileActions", fileActions}, {"home", home}, {"commands", ExtensionApi::commands}, {"media", mediaOf}, {"controlMedia", controlMediaOf},
+    {"openWith", openWith}, {"fileActions", fileActions}, {"filesActions", filesActions}, {"home", home}, {"commands", ExtensionApi::commands}, {"media", mediaOf}, {"controlMedia", controlMediaOf},
     {"pickColor", pickColorOf}, {"captureRegion", captureRegionOf}, {"clipboardPicture", clipboardPictureOf},
     {"textInPicture", textInPictureOf}, {"selectedText", selectedTextOf}, {"copyFiles", copyFilesOf},
     {"recycle", recycleOf}, {"move", move}, {"info", info}, {"makeFolder", makeFolder}};

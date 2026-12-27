@@ -135,6 +135,7 @@ public:
         int function = 0;
         // Not a query: what else can be done with this file.
         std::string file;
+        std::vector<std::string> files; // or with all of these
         // Earlier queries whose rows are still in use.
         std::vector<uint64_t> kept;
     };
@@ -186,7 +187,7 @@ private:
     void take(const Event& event);
     // With a text for the function, and also whether it is the path of a folder.
     void start(Extension& extension, int function, const std::string* text, uint64_t query, size_t handler,
-        bool keepsOpen, std::optional<bool> folder = std::nullopt);
+        bool keepsOpen, std::optional<bool> folder = std::nullopt, const std::vector<std::string>* files = nullptr);
     // Goes on with a task until it waits or ends.
     void go(uint64_t id, int arguments);
     void finish(uint64_t id);

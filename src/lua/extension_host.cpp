@@ -294,7 +294,7 @@ void ExtensionHost::load(
 
 void ExtensionHost::load() {
     constexpr std::string_view ownCommands[] = {
-        "launcher.command", "launcher.item", "launcher.query", "launcher.fileActions", "launcher.home"};
+        "launcher.command", "launcher.item", "launcher.query", "launcher.fileActions", "launcher.filesActions", "launcher.home"};
     std::vector<ExtensionCommand> commands;
     for (const auto& [name, folder] : findExtensions(folders_)) {
         if (stop_)
@@ -326,7 +326,12 @@ void ExtensionHost::answer(Query query) {
         extension->keep(kept);
 
     size_t handler = 0;
-    if (!query.file.empty()) {
+    if (!query.files.empty()) {
+        for (const auto& extension : extensions_) {
+            for (const int function : extension->filesActions)
+                start(*extension, function, nullptr, query.number, handler++, false, std::nullopt, &query.files);
+        }
+    } else if (!query.file.empty()) {
         std::error_code error;
         const bool folder =
             std::filesystem::is_directory(std::u8string(query.file.begin(), query.file.end()), error);
@@ -377,7 +382,7 @@ void ExtensionHost::act(const Run& run) {
 }
 
 void ExtensionHost::start(Extension& extension, int function, const std::string* text, uint64_t query, size_t handler,
-    bool keepsOpen, std::optional<bool> folder) {
+    bool keepsOpen, std::optional<bool> folder, const std::vector<std::string>* files) {
     if (stop_ || (query && newest_ != query))
         return;
     auto task = std::make_unique<ExtensionTask>();
@@ -393,9 +398,16 @@ void ExtensionHost::start(Extension& extension, int function, const std::string*
         lua_pushlstring(task->thread, text->data(), text->size());
     if (folder)
         lua_pushboolean(task->thread, *folder);
+    if (files) {
+        lua_createtable(task->thread, static_cast<int>(files->size()), 0);
+        for (int i = 0; const std::string& file : *files) {
+            lua_pushlstring(task->thread, file.data(), file.size());
+            lua_rawseti(task->thread, -2, ++i);
+        }
+    }
     const uint64_t id = task->id;
     tasks_.emplace(id, std::move(task));
-    go(id, (text ? 1 : 0) + (folder ? 1 : 0));
+    go(id, (text ? 1 : 0) + (folder ? 1 : 0) + (files ? 1 : 0));
 }
 
 void ExtensionHost::go(uint64_t id, int arguments) {

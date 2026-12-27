@@ -10,6 +10,7 @@
 #include "platform/windows_desktop.h"
 #include "platform/windows_folders.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cstdint>
 #include <functional>
@@ -159,6 +160,16 @@ public:
 
     // Puts the actions of a row on top. False when there are none but Enter's.
     bool showActions(size_t row);
+    // Marks a row that is a file, or takes the mark away. The marks stay while other things are searched.
+    bool mark(size_t row);
+    bool marked(const Row& row) const { return std::ranges::contains(marked_, row.item.path); }
+    const std::vector<std::string>& marks() const { return marked_; }
+    // Files are marked, and Enter is about all of them; not while a page shows what can be done.
+    bool marking() const {
+        return !marked_.empty() && std::ranges::none_of(pages_, [](const Page& page) { return page.kind == Page::Kind::actions; });
+    }
+    // Puts what can be done with all marked files on top.
+    void showMarked(size_t row);
     // Back to the page below, and which of its rows was left. Nothing on the search itself.
     std::optional<size_t> back();
     // Back to an empty search.
@@ -230,6 +241,7 @@ private:
     std::u32string folded_; // the query of the search
     uint64_t number_ = 0;
     std::optional<size_t> wish_;
+    std::vector<std::string> marked_; // paths
     uint64_t host_ = 0; // counts the extension hosts; an earlier one's calls no longer count
     uint64_t lastPage_ = 0;
     bool refreshing_ = false;

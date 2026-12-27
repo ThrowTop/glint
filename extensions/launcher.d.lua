@@ -148,6 +148,10 @@ function launcher.home(handler) end
 ---@param handler fun(path: string, folder: boolean): launcher.Rows?
 function launcher.fileActions(handler) end
 
+---The same for several files that were marked with Ctrl+Space.
+---@param handler fun(paths: string[]): launcher.Rows?
+function launcher.filesActions(handler) end
+
 ---Shows rows before the query has ended, in place of those shown before.
 ---@param rows launcher.Rows
 function launcher.show(rows) end

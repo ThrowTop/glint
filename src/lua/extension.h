@@ -53,6 +53,7 @@ public:
     std::vector<ExtensionCommand> items;
     std::vector<int> queries;
     std::vector<int> fileActions;
+    std::vector<int> filesActions; // for several at once
     std::vector<int> homes;
     std::map<uint64_t, std::vector<int>> functions; // of the rows, by query
     ExtensionTask* running = nullptr;

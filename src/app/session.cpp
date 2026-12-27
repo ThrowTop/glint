@@ -452,7 +452,8 @@ void Session::ask(Page& page) {
     page.number = ++number_;
     // Also the actions of extensions, for a file.
     const std::string file = page.kind == Page::Kind::actions ? page.origin->item.path : "";
-    page.waiting = page.kind != Page::Kind::actions || !file.empty();
+    const bool all = page.kind == Page::Kind::actions && page.origin->actions.empty();
+    page.waiting = page.kind != Page::Kind::actions || !file.empty() || all;
     arrange(page);
     if (page.kind == Page::Kind::search && page.query.empty() && !open_)
         page.waiting = false;
@@ -462,7 +463,8 @@ void Session::ask(Page& page) {
         .text = page.query,
         .extension = page.extension,
         .function = page.function,
-        .file = file};
+        .file = file,
+        .files = all ? marked_ : std::vector<std::string>()};
     const auto keep = [&](const Row& row) {
         if (row.extension.query && !std::ranges::contains(asked.kept, row.extension.query))
             asked.kept.push_back(row.extension.query);
@@ -577,6 +579,24 @@ void Session::push(Page page) {
     ask(top());
 }
 
+bool Session::mark(size_t row) {
+    if (top().kind == Page::Kind::actions || row >= rows().size())
+        return false;
+    const std::string& path = rows()[row].item.path;
+    if (path.size() < 3 || path[1] != ':')
+        return false;
+    if (!std::erase(marked_, path))
+        marked_.push_back(path);
+    return true;
+}
+
+void Session::showMarked(size_t row) {
+    Row origin;
+    origin.title = std::format("{} Files", marked_.size());
+    origin.symbol = "checkmark.circle";
+    push({.title = "Actions", .origin = std::move(origin), .left = row, .kind = Page::Kind::actions});
+}
+
 bool Session::showActions(size_t row) {
     if (top().kind == Page::Kind::actions || row >= rows().size() ||
         (rows()[row].actions.size() < 2 && !rows()[row].asks))
@@ -599,6 +619,7 @@ std::optional<size_t> Session::back() {
 void Session::reset() {
     pages_.resize(1);
     open_ = false;
+    marked_.clear();
     extensions_->closed();
     setQuery("");
 }

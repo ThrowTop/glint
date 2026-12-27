@@ -4,6 +4,7 @@ local keys = {
     { "Right arrow or Tab", "What else can be done with a row" }, { "Left arrow or Escape", "Back" },
     { "Ctrl+1 to Ctrl+9", "Opens that row" }, { "Ctrl+J, Ctrl+K", "Down and up" }, { "F1", "Shows or hides the preview" },
     { "Up arrow in an empty field", "What was typed before" }, { "Ctrl+P", "Keeps a program on top for what is typed" },
+    { "Ctrl+Space", "Marks a file; Enter then shows what can be done with all of them" },
     { "Ctrl+,", "Settings" },
 }
 

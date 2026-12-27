@@ -150,6 +150,10 @@ public:
     void complete();
     // Puts an earlier query into the field, or a later one again. False when there is none.
     bool recall(bool earlier);
+    // Marks the selected file and goes to the next row.
+    bool mark();
+    bool marking() const { return session_.marking(); }
+    bool marked(const Row& row) const { return session_.marked(row); }
     // To the page below. False on the search.
     bool back();
 

@@ -263,6 +263,8 @@ std::optional<ColorScheme> PanelModel::appearance() const {
 
 std::string PanelModel::notice() const {
     (void)revision_.get();
+    if (const size_t marks = session_.marks().size(); marking())
+        return std::format("{} marked. Enter shows what can be done with {}.", marks, marks == 1 ? "it" : "them");
     if (!query.get().empty() || session_.depth())
         return "";
     if (!shortcutProblem_.empty())
@@ -437,7 +439,26 @@ void PanelModel::point(size_t index) {
         selected = index;
 }
 
+bool PanelModel::mark() {
+    if (!session_.mark(selected.get())) {
+        MessageBeep(MB_ICONWARNING);
+        return false;
+    }
+    if (selected.get() + 1 < session_.rows().size())
+        move(1);
+    redraw();
+    return true;
+}
+
 void PanelModel::activate(size_t row, size_t action) {
+    // With files marked Enter is about them.
+    if (marking() && !action && row < session_.rows().size()) {
+        withAnimation(pageTurn, [&] {
+            session_.showMarked(row);
+            follow(0);
+        });
+        return;
+    }
     if (row >= session_.rows().size() || action >= session_.rows()[row].actions.size())
         return;
     if (session_.staysOpen(row, action)) {
@@ -498,6 +519,8 @@ bool PanelModel::command(std::string_view name) {
         openSettings();
     else if (name == "recall")
         recall(true);
+    else if (name == "mark")
+        mark();
     else if (name.starts_with("open "))
         activate(static_cast<size_t>(name.back() - '1'));
     else if (name.starts_with("query "))

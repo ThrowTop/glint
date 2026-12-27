@@ -19,6 +19,7 @@ end)
   else that is typed; `launcher.item` is found like a program.
 - `launcher.fileActions` adds actions to every row that is a file, whoever made it. A row names its file in `file` and gets
   its icon, preview and the usual actions with it.
+- `launcher.filesActions` does it for several files, marked with Ctrl+Space.
 - `launcher.home` gives rows for the empty panel. It is asked while the panel is open only, so its rows come a moment later.
 - `config.lua` can use all of these too, for what is not worth a folder of its own.
 - They return rows as data. The launcher draws them, so they all look alike. With `columns` they are tiles, up to 12 beside

@@ -98,3 +98,69 @@ launcher.fileActions(function(path, folder)
     end)
     return rows
 end)
+
+-- Several files at once. "photo {n}" numbers them; {name} is the name each has now, {date} the day it was changed.
+local function renameAll(paths)
+    return function(query)
+        if query == "" then
+            return { { title = "Type the new name", subtitle = "{n} for the number, {name} for the old name, {date} for the day it was changed",
+                symbol = "pencil" } }
+        end
+        local rows, moves, taken, clash = {}, {}, {}, false
+        if not query:find("{", 1, true) then query = query .. " {n}" end
+        for number, path in ipairs(paths) do
+            local folder, name, stem, ending = parts(path)
+            local info = launcher.info(path)
+            if info and info.folder then stem, ending = name, "" end
+            local width = #tostring(#paths)
+            local values = { n = string.format("%0" .. width .. "d", number), name = stem, date = info and os.date("%Y-%m-%d", info.time) or "" }
+            local new = query:gsub("{(%w+)}", values):gsub('[\\/:*?"<>|]', "-") .. ending
+            local to = folder .. "\\" .. new
+            clash = clash or taken[to:lower()] or (to:lower() ~= path:lower() and launcher.info(to) ~= nil)
+            taken[to:lower()] = true
+            moves[#moves + 1] = { path, to }
+            rows[#rows + 1] = { title = new, subtitle = name, symbol = "doc" }
+        end
+        table.insert(rows, 1, clash and { title = "Two would have the same name, or one is taken", symbol = "exclamationmark.triangle" }
+            or { title = "Rename " .. #paths .. " Files", symbol = "pencil", action = function()
+                local failed = 0
+                for _, move in ipairs(moves) do
+                    if move[1] ~= move[2] and not launcher.move(move[1], move[2]) then failed = failed + 1 end
+                end
+                if failed > 0 then launcher.notify(failed .. " could not be renamed") end
+            end })
+        return rows
+    end
+end
+
+launcher.filesActions(function(paths)
+    local folder = parts(paths[1])
+    local function each(action)
+        return function() for _, path in ipairs(paths) do action(path) end end
+    end
+    return {
+        { title = "Copy Files", symbol = "doc.on.doc", action = function() launcher.copyFiles(paths) end },
+        { title = "Copy Paths", symbol = "doc.on.doc", action = function() launcher.copy(table.concat(paths, "\r\n")) end },
+        { title = "Open All", symbol = "arrow.up.forward.app", action = each(launcher.open) },
+        { title = "Rename All", symbol = "pencil", page = renameAll(paths) },
+        { title = "Compress to One Zip", symbol = "doc", action = function()
+            local _, _, name = parts(folder)
+            local to = free(folder, name ~= "" and name or "Files", ".zip")
+            launcher.activity { title = "Compress " .. #paths .. " files" }
+            local arguments = { "-a", "-cf", to }
+            for _, path in ipairs(paths) do
+                local parent, own = parts(path)
+                for _, argument in ipairs { "-C", parent, own } do arguments[#arguments + 1] = argument end
+            end
+            local result = launcher.execute { program = "tar", arguments = arguments }
+            local good = result and result.code == 0
+            launcher.activity { text = good and to or (result and result.errors or "tar did not start"),
+                file = good and to or nil, failed = not good }
+        end },
+        { title = "Move All to Recycle Bin", symbol = "trash", action = function()
+            local failed = 0
+            for _, path in ipairs(paths) do if not launcher.recycle(path) then failed = failed + 1 end end
+            if failed > 0 then launcher.notify(failed .. " could not be recycled") end
+        end },
+    }
+end)

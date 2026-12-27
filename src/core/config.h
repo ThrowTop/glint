@@ -29,7 +29,7 @@ constexpr const char* nameOf(DisplaySetting value) {
 
 // What a key in the panel can do.
 inline constexpr std::string_view panelCommands[] = {"down", "up", "page down", "page up", "actions", "back", "close",
-    "complete", "preview", "settings", "recall", "open 1", "open 2", "open 3", "open 4", "open 5", "open 6", "open 7", "open 8",
+    "complete", "preview", "settings", "recall", "mark", "open 1", "open 2", "open 3", "open 4", "open 5", "open 6", "open 7", "open 8",
     "open 9"};
 
 // A shortcut everywhere in Windows.

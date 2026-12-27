@@ -532,6 +532,7 @@ void testPages() {
             return { sub, { title = "thing " .. query, action = function() end, keepOpen = true, actions = { sub } } }
         end)
         launcher.command("file", { title = "Two" }, function() return { { title = "two", file = "C:\\two.txt" } } end)
+        launcher.filesActions(function(paths) return { { title = #paths .. " " .. paths[1], action = function() end } } end)
         launcher.fileActions(function(path, folder)
             assert(folder == false)
             return { { title = "Look at " .. path, action = function() end }, { title = "Copy Path", action = function() end } }
@@ -600,6 +601,15 @@ void testPages() {
     expect(session.rows()[0].actions.size() == 3 && session.rows()[0].item.path == "C:\\two.txt" &&
                session.rows()[0].extension.preview.file == "C:\\two.txt",
         "A row that is a file knows what files can do");
+    expect(!session.marking() && session.mark(0) && session.marking() && session.marked(session.rows()[0]), "It can be marked");
+    session.setQuery("portal");
+    settle();
+    expect(session.mark(0) && session.marks().size() == 2, "together with others");
+    session.showMarked(0);
+    settle();
+    expect(titles() == "2 C:\\two.txt" && !session.marking(), "and something done with all");
+    session.reset();
+    expect(session.marks().empty(), "Then the marks are gone");
 }
 
 // Not the drives of this PC: only a folder of its own.

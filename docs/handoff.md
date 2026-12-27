@@ -20,18 +20,17 @@ What is being worked on, so a new or compacted session can go on. Rewrite it wit
 
 The queue, from the top. Everything up to the core customization (sizes, hotkeys that run, recall, `?`) is built.
 
-Trying things out: start with `LAUNCHER_DATA` set to a folder in the scratchpad, so the owner's history stays clean. **At the
+**Send keys only while a window of ours is in front** (one Escape too many went to the owner's Paint). Trying things out: start with `LAUNCHER_DATA` set to a folder in the scratchpad, so the owner's history stays clean. **At the
 end start it again without the variable.**
 
 ## Queue
 
-1. Marking several files (a key), and actions for all of them.
-2. More extensions: regular expressions, documentation search (cppreference, MDN), GIFs, window layouts, bulk rename.
-3. Try what was built but never tried: next/previous/seek in `media`, unpack and hash, Open With, setting a wallpaper, resolution, dark
+1. Try what was built but never tried: next/previous/seek in `media`, unpack and hash, Open With, setting a wallpaper, resolution, dark
    mode, services, removing a startup program, git pull/push/commits, `json`, `crate`, `pip`, installing and updating an
    extension, saving a to do, `shots`, Capture Part of Screen, Search Selected Text, winget install, run as administrator.
-4. One review by Gemini of the C++ made this night.
-5. Live glass, once it no longer hides the launcher from OBS and screenshots.
+2. One review by Gemini of the C++ made this night.
+3. More ideas of its own.
+4. Live glass, once it no longer hides the launcher from OBS and screenshots.
 
 ## For the owner to decide
 
