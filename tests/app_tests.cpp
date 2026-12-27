@@ -129,6 +129,7 @@ void testConfig() {
     odd["font"] = "A \"b\" \\c\n\t1";
     odd["a-b"] = "007";
     odd["preview"] = "true";
+    odd["animations"] = "false";
     odd["alias:v \"s"] = "C:\\x";
     odd["key:f1"] = "";
     odd["key:ctrl+k"] = "page down";
@@ -137,7 +138,7 @@ void testConfig() {
     odd["hotkey:alt+x"] = "run Lock";
     odd["hotkey:alt+y"] = "";
     expect(saveChoices(chosen, odd) && loadChoices(chosen) == odd, "Choices are kept");
-    expect(loadConfig(chosen).results == 5 && loadConfig(chosen).preview && loadConfig(chosen).extensions["emoji"] == "false",
+    expect(loadConfig(chosen).results == 5 && loadConfig(chosen).preview && !loadConfig(chosen).animations && loadConfig(chosen).extensions["emoji"] == "false",
         "Their file can be config.lua too");
     expect(saveChoices(chosen, {}) && loadChoices(chosen) == Choices(), "There can be none");
     expect(loadConfig(root / "config" / "none.lua", settingsOf({})).problems.empty() &&
@@ -508,9 +509,9 @@ struct Loop {
 
 void testSession() {
     const Folders folders = {root / "cache", root / "data", root / "bundled"};
-    saveIndex(folders.cache / "index.tsv",
-        {{"id:one", "Portal 2", "", "C:\\one.exe", ItemKind::application, true, "", {}},
-            {"id:two", "Portal Revolution", "", "", ItemKind::application, false, "", {}}});
+    const std::vector<Item> items = {{"id:one", "Portal 2", "", "C:\\one.exe", ItemKind::application, true, "", {}},
+        {"id:two", "Portal Revolution", "", "", ItemKind::application, false, "", {}}};
+    saveIndex(folders.cache / "index.tsv", items);
     replaceFile(folders.extensions / "echo" / "init.lua",
         "glint.query(function(q) return { { title = 'echo ' .. q } } end)");
     replaceFile(folders.data / "history.tsv", "damaged");
@@ -567,6 +568,8 @@ void testSession() {
     } // The end does not wait for the loop, nor for all the icons.
     loop.runWhile([&] { return !loop.functions.empty(); });
 
+    // refresh() has put this PC's own programs there.
+    saveIndex(folders.cache / "index.tsv", items);
     // Another program has the pins open.
     const HANDLE held = CreateFileW(
         (folders.data / "pins.tsv").c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
@@ -827,7 +830,14 @@ void testKill() {
     if (rows.size() == 1)
         host.run(rows[0]);
     expect(WaitForSingleObject(process.hProcess, 5000) == WAIT_OBJECT_0, "and ended");
-    expect(host.ask("kill launcher-test-victim").empty(), "and no longer listed");
+    // Windows can list it for a moment longer.
+    bool listed = true;
+    for (int i = 0; i < 40 && listed; ++i) {
+        listed = !host.ask("kill launcher-test-victim").empty();
+        if (listed)
+            std::this_thread::sleep_for(50ms);
+    }
+    expect(!listed, "and no longer listed");
     expect(host.reports().empty(), "without an error");
     CloseHandle(process.hThread);
     CloseHandle(process.hProcess);

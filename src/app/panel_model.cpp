@@ -39,7 +39,7 @@ NSImage imageOf(const std::shared_ptr<const IconPixels>& pixels) {
         new std::shared_ptr<const IconPixels>(pixels));
 }
 
-const Animation pageTurn = Animation::snappy(0.28f);
+constexpr float pageTurn = 0.28f;
 
 } // namespace
 
@@ -397,7 +397,7 @@ void PanelModel::show() {
     pointerX_ = pointer.x;
     pointerY_ = pointer.y;
     panel->makeKeyAndOrderFront();
-    withAnimation(Animation::snappy(0.25f), [this] { settled = true; });
+    withAnimation(motion(0.25f), [this] { settled = true; });
     // After the first picture is on its way.
     DispatchQueue::main.async(whileAlive([this] {
         if (!shown_)
@@ -624,7 +624,7 @@ const Shown* PanelModel::preview() {
 }
 
 void PanelModel::togglePreview() {
-    withAnimation(pageTurn, [&] { previewing_ = preview() == nullptr; });
+    withAnimation(motion(pageTurn), [&] { previewing_ = preview() == nullptr; });
 }
 
 void PanelModel::follow(size_t select) {
@@ -716,7 +716,7 @@ bool PanelModel::mark() {
 void PanelModel::activate(size_t row, size_t action) {
     // With files marked Enter is about them.
     if (marking() && !action) {
-        withAnimation(pageTurn, [&] {
+        withAnimation(motion(pageTurn), [&] {
             session_.showMarked(row);
             follow(0);
         });
@@ -731,7 +731,7 @@ void PanelModel::open(size_t row, size_t action) {
     if (session_.staysOpen(row, action)) {
         const size_t depth = session_.depth();
         const std::string before = session_.query();
-        withAnimation(pageTurn, [&] {
+        withAnimation(motion(pageTurn), [&] {
             session_.act(row, action);
             const bool same = session_.depth() == depth && session_.query() == before;
             follow(same ? std::min(row, session_.rows().size() - !session_.rows().empty()) : 0);
@@ -816,7 +816,7 @@ bool PanelModel::command(const std::string& name) {
 
 bool PanelModel::showActions() {
     bool shown = false;
-    withAnimation(pageTurn, [&] {
+    withAnimation(motion(pageTurn), [&] {
         shown = session_.showActions(selected.get());
         if (shown)
             follow(0);
@@ -826,7 +826,7 @@ bool PanelModel::showActions() {
 
 bool PanelModel::showTasks() {
     bool shown = false;
-    withAnimation(pageTurn, [&] {
+    withAnimation(motion(pageTurn), [&] {
         shown = session_.showTasks();
         if (shown)
             follow(0);
@@ -846,7 +846,7 @@ void PanelModel::complete() {
 bool PanelModel::back() {
     if (!session_.depth())
         return false;
-    withAnimation(pageTurn, [&] { follow(session_.back().value_or(0)); });
+    withAnimation(motion(pageTurn), [&] { follow(session_.back().value_or(0)); });
     return true;
 }
 

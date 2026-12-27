@@ -130,6 +130,10 @@ public:
         return session_.config();
     }
     GlassSetting glass() const { return session_.config().glass; }
+    // None when the owner wants none: everything is in its place at once.
+    aui::Animation motion(float seconds) const {
+        return session_.config().animations ? aui::Animation::snappy(seconds) : aui::Animation{};
+    }
     const std::string& font() const { return session_.config().font; }
     std::optional<aui::ColorScheme> appearance() const;
 

@@ -19,6 +19,8 @@ Nothing is half done; all is committed, and all that AUI has built for us is ado
 Built and seen in trials: settings of extensions (`glint.option`), other keywords, Modify and Revert to Original, pills, Lua with
 colors, labels on tiles (`accessory`), `shots` with month folders, pointing that does not scroll,
 the Extensions page going to the copy after Modify (with `editor = "where.exe"` in the trial's `config.lua` no editor opens).
+Glint is installed on the owner's laptop too (SSH host `laptop`, through beam), from `dev.ps1 package`; its frame rates are in
+`docs/measurements.md`. On battery they were not measured.
 Not tried: Modify with the owner's real editor, and global shortcuts of extensions, which were tested without pressing them.
 
 - `play` reads which games are owned from Steam's own files (`extensions/games/licenses.lua`); a new form of them gives no "Owned".

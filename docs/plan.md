@@ -6,7 +6,7 @@ Updated 2026-12-27. Numbers are in `measurements.md`.
 
 Built: the index of programs and settings pages; search with history, pins and aliases; actions, pages of extensions, preview;
 going to a program's window instead of starting it again; `config.lua`, the settings window, extensions; shortcut, tray icon,
-Open at Login; static or no glass; tiles; width, density, corners, colors and font of the panel.
+Open at Login; static or no glass; animations or none; tiles; width, density, corners, colors and font of the panel.
 
 | Folder | Holds |
 | --- | --- |

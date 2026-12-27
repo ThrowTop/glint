@@ -85,6 +85,7 @@ struct Config {
     std::string tint, highlight, highlightText, background, text, secondaryText, border;
     AppearanceSetting appearance = AppearanceSetting::automatic;
     bool preview = false; // shown from the start
+    bool animations = true;
     DisplaySetting display = DisplaySetting::main;
     int width = 680;
     DensitySetting density = DensitySetting::normal;

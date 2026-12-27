@@ -156,6 +156,7 @@ function glint.option(name, option) end
 ---@field tint string|nil Of the glass. All colors are "#rrggbb" or "#rrggbbaa", and nil where the usual one is used.
 ---@field highlight string|nil The selected row's.
 ---@field highlightText string|nil This one and those below count without glass.
+---@field animations boolean|nil false: everything is in its place at once.
 ---@field blur integer|nil 0 to 100, of what is behind the panel.
 ---@field background string|nil
 ---@field text string|nil

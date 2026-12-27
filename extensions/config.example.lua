@@ -10,6 +10,7 @@ glint.settings = {
     tint = "#3050a073",       -- a color for the glass; the last two digits say how much of it
     appearance = "auto",      -- or "light", "dark"
     preview = false,          -- true shows the preview at once; a key (F1) shows and hides it
+    animations = true,        -- false: everything is in its place at once
     width = 680,              -- of the panel, 480 to 1000
     density = "normal",       -- or "compact", "large"
     radius = 14,              -- of the corners, 0 to 24

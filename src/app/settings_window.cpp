@@ -327,6 +327,9 @@ void SettingsWindow::look() {
                 Text("Shows the screen behind the panel, as it was on opening.");
             })
             .disabled(config.written.contains("glass"));
+        Toggle("Animations", Binding<bool>([on = config.animations] { return on; },
+                                 [model](bool on) { model->choose("animations", on ? "true" : "false"); }))
+            .disabled(config.written.contains("animations"));
         if (config.glass == GlassSetting::none)
             numberRow(model, &blur);
         LabeledContent("Font", [&] {
@@ -645,7 +648,7 @@ void SettingsWindow::extension(size_t index, ScrollViewProxy scroll) {
             .contentShape(Rectangle{})
             .onClick([this, name = info.name, open, settings] {
                 if (settings)
-                    withAnimation(Animation::snappy(0.25f), [&] { expanded = open ? std::string() : name; });
+                    withAnimation(props.model->motion(0.25f), [&] { expanded = open ? std::string() : name; });
             });
         // With several they are below.
         if (info.keywords.size() == 1)
@@ -660,7 +663,7 @@ void SettingsWindow::extension(size_t index, ScrollViewProxy scroll) {
         };
         if (!info.own) {
             Button("Modify", [this, model, edit, say, scroll, name = info.name] {
-                withAnimation(Animation::snappy(0.35f), [&] {
+                withAnimation(model->motion(0.35f), [&] {
                     say(model->modifyExtension(name));
                     // The copy is at the top, among the owner's own.
                     scroll.scrollTo(name, UnitPoint::Center);
@@ -671,7 +674,7 @@ void SettingsWindow::extension(size_t index, ScrollViewProxy scroll) {
         } else {
             if (info.bundled)
                 Button("Revert", [model, say, name = info.name] {
-                    withAnimation(Animation::snappy(0.35f), [&] { say(model->revertExtension(name)); });
+                    withAnimation(model->motion(0.35f), [&] { say(model->revertExtension(name)); });
                 });
             Button("Edit", edit);
         }
@@ -814,6 +817,7 @@ void SettingsWindow::body() {
         })
         .frame({.minWidth = 595, .minHeight = 440})
         .preferredColorScheme(model->appearance())
+        .environment(&EnvironmentValues::accessibilityReduceMotion, !model->config().animations)
         .onChange(page.get(), [this](Page, Page) { stopRecording(); })
         .onChange(appearsActive.get(), [this](bool, bool) { stopRecording(); })
         .fileImporter(choosingPlace, {UTType::Folder}, choosePlace)

@@ -429,7 +429,7 @@ void Panel::list(const Session::Page& page, bool top, float height) {
                         .fill(highlight(look))
                         .frame({.height = look.rowHeight})
                         .offset(0, static_cast<float>(selected) * (look.rowHeight + Look::rowSpacing))
-                        .animation(Animation::snappy(0.14f), selected);
+                        .animation(props.model->motion(0.14f), selected);
                 LazyVStack({.spacing = Look::rowSpacing}, [&] {
                     ForEach(rows, &RowView::Props::index,
                         [](const RowView::Props& row) { View<RowView>(RowView::Props(row)); });
@@ -481,7 +481,7 @@ void Panel::tiles(const Session::Page& page, bool top, float height) {
                     .frame({.width = width, .height = tall})
                     .offset(static_cast<float>(selected % columns) * (width + Look::tileSpacing),
                         static_cast<float>(line) * (tall + Look::tileSpacing))
-                    .animation(Animation::snappy(0.14f), selected);
+                    .animation(props.model->motion(0.14f), selected);
                 LazyVStack({.alignment = HorizontalAlignment::Leading, .spacing = Look::tileSpacing}, [&] {
                     ForEach(lines, &TileLine::index, [](const TileLine& line) {
                         HStack({.spacing = Look::tileSpacing}, [&] {
@@ -609,7 +609,7 @@ void Panel::tasks() {
             Text(std::format("{} more", more)).font(face(model, 12)).foregroundStyle(ShapeStyle::Secondary);
     })
         .foregroundStyle(text(model->look()))
-        .animation(Animation::snappy(0.25f), shown.size())
+        .animation(model->motion(0.25f), shown.size())
         .frame({.maxWidth = model->look().width, .alignment = Alignment::Center})
         .frame({.height = Look::taskRoom, .alignment = Alignment::Top});
 }
@@ -651,8 +651,8 @@ void Panel::body() {
             .frame({.width = width})
             .foregroundStyle(surface.ink)
             .overlay(surface.border), RoundedRectangle{look.panelRadius()})
-            .animation(Animation::snappy(0.2f), height)
-            .animation(Animation::snappy(0.28f), width);
+            .animation(model->motion(0.2f), height)
+            .animation(model->motion(0.28f), width);
     };
     VStack({.spacing = 0}, [&] {
         tasks();
@@ -662,6 +662,7 @@ void Panel::body() {
         .padding(Look::margin)
         .frame({.maxWidth = infinity, .maxHeight = infinity, .alignment = Alignment::Top})
         .preferredColorScheme(model->appearance())
+        .environment(&EnvironmentValues::accessibilityReduceMotion, !model->config().animations)
         .onChange(appearsActive.get(), [model](bool, bool active) {
             if (!active)
                 model->hide();

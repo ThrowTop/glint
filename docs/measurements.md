@@ -24,6 +24,19 @@ good for the size of a number, not for its last digit.
 | Panel or settings open, nothing touched | 0 ms of CPU time (2026-12-27) |
 | Memory after a file search, closed again | about 145 MB private, 84 MB before it. Collecting Lua's garbage and `_heapmin` on closing gave nothing, so that is not done |
 
+On the owner's laptop (i7-1260P, Iris Xe, 1920 x 1080 at 60 Hz, plugged in), PresentMon, 2026-12-27. Typing eight letters, 25 rows down,
+erasing, twice:
+
+| Settings | Between pictures, median / slowest 5% | GPU time per picture | CPU time in about 14 s |
+| --- | --- | --- | --- |
+| Glass | 16.7 / 17 to 18 ms | 1.6 to 4.2 ms | 0.65 to 0.75 s |
+| No glass | 16.7 / 17 to 18 ms | 1.3 to 3.1 ms | 0.63 to 0.69 s |
+| No glass, blur 50 | 16.7 / 17 to 18 ms | 1.3 to 3.2 ms | 0.75 s |
+| Glass, no animations | only about a third of the pictures | 2.5 to 4.7 ms | 0.25 s |
+| No glass, no animations | only about a third of the pictures | 1.5 to 3.4 ms | 0.23 to 0.30 s |
+
+It opens there in 24 to 54 ms. The first time, while all icons are read, once in 0.4 s and once in 0.6 s.
+
 Flow Launcher 2.1.4 closed, with the owner's settings: 204 to 219 MB private, 328 modules, about 0.04% of one core. It keeps a
 keyboard hook, listens to every window that moves (Dialog Jump) and updates its clock every second.
 
