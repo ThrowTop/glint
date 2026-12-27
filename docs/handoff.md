@@ -88,6 +88,5 @@ works. **At the end Glint runs again without `GLINT_DATA`.**
 
 ## Waiting for AUI
 
-- Not blocking: a long path in a row loses its end instead of its middle (`truncationMode`, asked 2026-12-27).
 - Not blocking: a `Section` that expands. `searchable` is built now (AUI 3a474cc2); the settings' Extensions page still has a search
   field of its own in the toolbar, which could become one.
