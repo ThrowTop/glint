@@ -59,7 +59,9 @@ end
 local archives = { [".zip"] = true, [".7z"] = true, [".rar"] = true, [".tar"] = true, [".gz"] = true, [".tgz"] = true,
     [".xz"] = true }
 
-glint.fileActions(function(path, folder)
+glint.fileActions(function(path, folder, program)
+    -- To rename or move one breaks it.
+    if program then return end
     local parent, name, stem, ending = parts(path)
     if folder then stem, ending = name, "" end
     local rows = {}

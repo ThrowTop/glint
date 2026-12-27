@@ -52,8 +52,11 @@ struct ExtensionRow {
     std::string symbol;
     std::string color; // "#rrggbb", shown in place of the icon
     std::string accessory;
+    std::string info; // a line below its actions
     double progress = -1; // 0 to 1
     ExtensionPreview preview;
+    // Whether the preview opens by itself for it, when the row or the owner's settings of the extension say so.
+    std::optional<bool> opensPreview;
     std::string file; // what the row is; the launcher then knows its icon, its preview and what can be done with it
     // The first is what Enter does. Can be empty.
     std::vector<ExtensionAction> actions;
@@ -170,6 +173,7 @@ public:
         int function = 0;
         // Not a query: what else can be done with this file.
         std::string file;
+        bool program = false; // the file is one that the index has
         std::vector<std::string> files; // or with all of these
         // Earlier queries whose rows are still in use.
         std::vector<uint64_t> kept;
@@ -250,9 +254,10 @@ private:
     void answer(Query query);
     void act(const Run& run);
     void take(const Event& event);
-    // With a text for the function, and also whether it is the path of a folder.
+    // With a text for the function, and also whether it is the path of a folder or program.
     void start(Extension& extension, int function, const std::string* text, uint64_t query, size_t handler,
-        bool keepsOpen, std::optional<bool> folder = std::nullopt, const std::vector<std::string>* files = nullptr);
+        bool keepsOpen, std::optional<bool> folder = std::nullopt, const std::vector<std::string>* files = nullptr,
+        bool program = false);
     // Goes on with a task until it waits or ends.
     void go(uint64_t id, int arguments);
     void finish(uint64_t id);

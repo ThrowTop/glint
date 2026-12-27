@@ -2,12 +2,6 @@
 --
 -- "large C:\folder" shows what takes the most room in a folder, and goes deeper from there.
 
-local function size(bytes)
-    if bytes >= 2 ^ 30 then return ("%.1f GB"):format(bytes / 2 ^ 30) end
-    if bytes >= 2 ^ 20 then return ("%.0f MB"):format(bytes / 2 ^ 20) end
-    return ("%.0f KB"):format(bytes / 1024)
-end
-
 -- Counting in PowerShell takes a while for large folders, so each result is kept while the launcher runs.
 local known = {}
 
@@ -46,7 +40,7 @@ function page(folder)
         for _, each in ipairs(all) do total = total + each.size end
         for _, each in ipairs(all) do
             if each.name:lower():find(query:lower(), 1, true) then
-                rows[#rows + 1] = { title = each.name, file = each.path, symbol = each.folder and "folder" or "doc", accessory = size(each.size),
+                rows[#rows + 1] = { title = each.name, file = each.path, symbol = each.folder and "folder" or "doc", accessory = glint.size(each.size),
                     progress = total > 0 and each.size / total or 0,
                     actions = { each.folder and { title = "Look Inside", symbol = "arrow.right", page = page(each.path) }
                         or { title = "Open", symbol = "arrow.up.forward.app", action = function() glint.open(each.path) end } } }

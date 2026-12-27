@@ -99,9 +99,16 @@ void readSetting(Config& config, std::string_view name, std::string_view value) 
                                 : value == "dark" ? AppearanceSetting::dark
                                                   : AppearanceSetting::automatic;
     } else if (name == "preview") {
+        // It was only on or off once.
+        good = value == "key" || value == "auto" || value == "always" || value == "true" || value == "false";
+        if (good)
+            config.preview = value == "auto"                       ? PreviewSetting::automatic
+                             : value == "always" || value == "true" ? PreviewSetting::always
+                                                                    : PreviewSetting::key;
+    } else if (name == "previewFiles" || name == "previewText") {
         good = value == "true" || value == "false";
         if (good)
-            config.preview = value == "true";
+            (name == "previewFiles" ? config.previewFiles : config.previewText) = value == "true";
     } else if (name == "animations") {
         good = value == "true" || value == "false";
         if (good)
@@ -493,7 +500,9 @@ std::map<std::string, std::string> settingsOf(const Config& config) {
         {"appearance", config.appearance == AppearanceSetting::light  ? "light"
                        : config.appearance == AppearanceSetting::dark ? "dark"
                                                                       : "auto"},
-        {"preview", truth(config.preview)},
+        {"preview", nameOf(config.preview)},
+        {"previewFiles", truth(config.previewFiles)},
+        {"previewText", truth(config.previewText)},
         {"animations", truth(config.animations)},
         {"display", config.display == DisplaySetting::main      ? "main"
                     : config.display == DisplaySetting::pointer ? "pointer"

@@ -18,28 +18,12 @@ local function latest(query)
     return found
 end
 
-local function age(time)
-    local seconds = os.time() - time
-    if seconds < 60 then return "now" end
-    if seconds < 3600 then return math.floor(seconds / 60) .. " min" end
-    if seconds < 86400 then return math.floor(seconds / 3600) .. " h" end
-    if seconds < 86400 * 14 then return math.floor(seconds / 86400) .. " d" end
-    return os.date("%d %b %Y", time)
-end
-
-local function size(bytes)
-    for _, unit in ipairs { "B", "KB", "MB", "GB" } do
-        if bytes < 1000 or unit == "GB" then return ((unit == "B" or bytes >= 100) and "%.0f %s" or "%.1f %s"):format(bytes, unit) end
-        bytes = bytes / 1024
-    end
-end
-
 glint.command("d", { title = "Downloads", subtitle = "The latest first", symbol = "arrow.down.circle", words = "browser files" },
     function(query)
         local rows = {}
         for i, file in ipairs(latest(query:lower())) do
             if i > 60 then break end
-            rows[i] = { title = file.name, subtitle = file.folder and "Folder" or size(file.size), file = file.path, accessory = age(file.time) }
+            rows[i] = { title = file.name, subtitle = file.folder and "Folder" or glint.size(file.size), file = file.path, accessory = glint.age(file.time) }
         end
         if #rows == 0 then rows[1] = { title = "Nothing there", subtitle = place, symbol = "arrow.down.circle" } end
         return rows

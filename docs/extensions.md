@@ -32,7 +32,11 @@ end)
   `glint.extension("ask", { keywords = { ask = "claude" } })`. The extension does not notice. The window says when another one has it too.
 - Modify copies an extension that came with the launcher into the owner's folder, where it counts instead, and opens it in the editor; Revert
   puts the copy into the recycle bin.
-- `preview = { text = "...", code = "lua" }` shows Lua with colors.
+- `preview = { text = "...", code = "lua" }` shows Lua with colors. When the preview opens by itself is a setting: for lists of files
+  unless the owner chose otherwise. `preview = false` keeps a row from opening it, and `glint.extension("name", { preview = true })` or
+  `false` in `config.lua` decides it for one extension.
+- `confirm = "What it does"` in an action asks once more. `info` is a line below the actions of a row. `glint.size` and `glint.age` write
+  sizes and times, so they look the same everywhere.
 - `glint.settings` are the launcher's own: reading a field gives what counts now, writing one changes it as the settings
   window does, and nil takes that back. `glint.settings = { width = 720 }` writes only what is in the table.
 - An item or command can ask for a `key` in the panel and a `hotkey` everywhere. It gets them if they are free; the owner can

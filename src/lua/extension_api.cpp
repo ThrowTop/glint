@@ -18,6 +18,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstring>
+#include <ctime>
 #include <format>
 #include <mutex>
 
@@ -1001,7 +1002,41 @@ int openSettings(lua_State* state) {
     return 0;
 }
 
-constexpr std::pair<const char*, lua_CFunction> api[] = {{"command", command}, {"option", option}, {"item", item}, {"query", query},
+// "850 B", "3.4 MB", "128 GB", as Windows counts them.
+int sizeText(lua_State* state) {
+    double bytes = std::max(luaL_checknumber(state, 1), 0.0);
+    constexpr const char* units[] = {"B", "KB", "MB", "GB", "TB"};
+    size_t unit = 0;
+    for (; bytes >= 1000 && unit + 1 < std::size(units); ++unit)
+        bytes /= 1024;
+    push(state, std::format("{:.{}f} {}", bytes, unit && bytes < 100 ? 1 : 0, units[unit]));
+    return 1;
+}
+
+// "now", "5 min", "3 h", "2 d", and the day for what is older.
+int ageText(lua_State* state) {
+    const auto time = static_cast<std::time_t>(luaL_checknumber(state, 1));
+    const std::time_t now = std::time(nullptr);
+    const auto seconds = static_cast<int64_t>(now - time);
+    std::tm then{}, today{};
+    if (seconds < 60)
+        push(state, "now");
+    else if (seconds < 3600)
+        push(state, std::format("{} min", seconds / 60));
+    else if (seconds < 86400)
+        push(state, std::format("{} h", seconds / 3600));
+    else if (seconds < 14 * 86400)
+        push(state, std::format("{} d", seconds / 86400));
+    else if (!localtime_s(&then, &time) && !localtime_s(&today, &now)) {
+        constexpr const char* months[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+        const std::string day = std::format("{} {}", then.tm_mday, months[then.tm_mon]);
+        push(state, then.tm_year == today.tm_year ? day : std::format("{} {}", day, then.tm_year + 1900));
+    } else
+        push(state, "");
+    return 1;
+}
+
+constexpr std::pair<const char*, lua_CFunction> api[] = {{"size", sizeText}, {"age", ageText}, {"command", command}, {"option", option}, {"item", item}, {"query", query},
     {"show", show}, {"activity", activity}, {"open", open}, {"edit", edit}, {"run", run}, {"readFile", readWhole},
     {"writeFile", writeWhole}, {"showFile", showFile}, {"copy", copy}, {"paste", paste}, {"clipboard", clipboard},
     {"processes", processes}, {"endProcess", endProcess}, {"apps", apps}, {"uninstall", uninstall}, {"windows", windows}, {"showWindow", showWindow},
@@ -1097,6 +1132,10 @@ void ExtensionApi::install(Extension& extension) {
             lua_pop(state, 1);
         }
     }
+    lua_pop(state, 1);
+    lua_getfield(state, -1, "preview");
+    if (lua_isboolean(state, -1))
+        extension.opensPreview = lua_toboolean(state, -1);
     lua_pop(state, 1);
     lua_pushvalue(state, -1);
     lua_setfield(state, LUA_REGISTRYINDEX, optionsTable);

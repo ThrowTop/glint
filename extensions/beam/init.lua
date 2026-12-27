@@ -22,14 +22,9 @@ local function named(paths)
     return #paths == 1 and name or name .. " and " .. #paths - 1 .. " more"
 end
 
-local function size(bytes)
-    if bytes >= 1e9 then return ("%.1f GB"):format(bytes / 1e9) end
-    return ("%.0f MB"):format(bytes / 1e6)
-end
-
 local function howFar(event)
-    local text = size(event.done) .. " of " .. size(event.total)
-    return event.speed > 0 and text .. ", " .. size(event.speed) .. "/s" or text
+    local text = glint.size(event.done) .. " of " .. glint.size(event.total)
+    return event.speed > 0 and text .. ", " .. glint.size(event.speed) .. "/s" or text
 end
 
 -- Runs beam and gives each of its events (beam's docs/json.md). False for a beam before 0.1.4, which has none.

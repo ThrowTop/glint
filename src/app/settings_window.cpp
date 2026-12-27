@@ -369,14 +369,31 @@ void SettingsWindow::look() {
     });
     Section("Results", [&] {
         numberRow(model, &results);
-        Toggle(Binding<bool>([on = config.preview] { return on; },
-                   [model](bool on) { model->choose("preview", on ? "true" : "false"); }),
+    });
+    const std::string key = model->keyOf("preview");
+    Section("Preview", [&] {
+        Picker("Opens", choice(model, "preview", [](const Config& now) -> std::string { return nameOf(now.preview); }),
             [&] {
-                Text("Preview");
-                const std::string key = model->keyOf("preview");
-                Text("Beside the results from the start." + (key.empty() ? "" : " " + key + " shows and hides it."));
+                Text(key.empty() ? "Never" : "Only with " + key).tag(std::string("key"));
+                Text("Automatically").tag(std::string("auto"));
+                Text("Always").tag(std::string("always"));
             })
+            .pickerStyle(PickerStyle::Segmented)
             .disabled(config.written.contains("preview"));
+        if (config.preview == PreviewSetting::automatic) {
+            const auto kind = [&](const char* name, bool on, const char* title, const char* about) {
+                Toggle(Binding<bool>([on] { return on; }, [model, name](bool now) { model->choose(name, now ? "true" : "false"); }),
+                    [&] {
+                        Text(title);
+                        Text(about);
+                    })
+                    .disabled(config.written.contains(name));
+            };
+            kind("previewFiles", config.previewFiles, "Lists of Files", "Such as Find File, downloads and folders.");
+            kind("previewText", config.previewText, "Lists with Text or Pictures", "Such as the clipboard, snippets and documentation.");
+        }
+        if (!key.empty())
+            Text(key + " opens and closes it at any time, until Glint closes.").foregroundStyle(ShapeStyle::Secondary);
     });
 }
 

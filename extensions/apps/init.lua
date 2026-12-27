@@ -7,15 +7,16 @@
 local known
 glint.on("close", function() known = nil end)
 
-local function size(bytes)
-    if bytes >= 2 ^ 30 then return ("%.1f GB"):format(bytes / 2 ^ 30) end
-    return bytes > 0 and ("%.0f MB"):format(math.max(1, bytes / 2 ^ 20)) or nil
-end
-
 -- "27 Dec", with the year when it is another.
 local function date(time)
     if time <= 0 then return nil end
     return (os.date(os.date("%Y", time) == os.date("%Y") and "%d %b" or "%d %b %Y", time):gsub("^0", ""))
+end
+
+local function joined(parts)
+    local all = {}
+    for _, part in ipairs(parts) do if part ~= "" then all[#all + 1] = part end end
+    return table.concat(all, " · ")
 end
 
 local function uninstall(app)
@@ -30,14 +31,6 @@ local function uninstall(app)
     local text = good and "Uninstalled" or "Windows could not uninstall it"
     glint.activity { text = text, failed = not good }
     glint.notify(app.title, text)
-end
-
--- Some uninstallers begin without a question, so this one comes first.
-local function ask(app)
-    return function()
-        return { { title = "Uninstall " .. app.title, subtitle = app.package and "It is removed at once" or "Starts its uninstaller",
-            iconOf = app.icon, symbol = "trash", actionTitle = "Uninstall", action = function() uninstall(app) end } }
-    end
 end
 
 -- Those that have all the words. Of a title from the Start menu ("Git Bash") not all need to be there.
@@ -62,15 +55,16 @@ glint.command("apps", { title = "Installed Apps", subtitle = "Uninstall one or o
     local rows = {}
     for i, app in ipairs(find(known, query)) do
         local actions = {}
-        local function add(title, symbol, shortcut, action, page)
-            actions[#actions + 1] = { title = title, symbol = symbol, shortcut = shortcut, action = action, page = page }
+        local function add(title, symbol, shortcut, action, confirm)
+            actions[#actions + 1] = { title = title, symbol = symbol, shortcut = shortcut, action = action, confirm = confirm }
         end
         if app.folder ~= "" then
             add("Open Folder", "folder", "ctrl+o", function() glint.open(app.folder) end)
         else
             add("Copy Name", "doc.on.doc", nil, function() glint.copy(app.title) end)
         end
-        add("Uninstall", "trash", nil, nil, ask(app))
+        -- Some uninstallers begin without a question, so one comes first.
+        add("Uninstall", "trash", nil, function() uninstall(app) end, app.package and "It is removed at once" or "Starts its uninstaller")
         if app.folder ~= "" then
             add("Copy Path", "doc.on.doc", "ctrl+shift+c", function() glint.copy(app.folder) end)
             add("Copy Name", "doc.on.doc", nil, function() glint.copy(app.title) end)
@@ -81,11 +75,10 @@ glint.command("apps", { title = "Installed Apps", subtitle = "Uninstall one or o
         if app.command ~= "" then
             add("Copy Uninstall Command", "terminal", nil, function() glint.copy(app.command) end)
         end
-        local about = {}
-        for _, part in ipairs { app.version, app.publisher, size(app.size) or "" } do
-            if part ~= "" then about[#about + 1] = part end
-        end
-        rows[i] = { title = app.title, subtitle = table.concat(about, " · "), accessory = date(app.time), iconOf = app.icon ~= "" and app.icon or nil, symbol = "app", actions = actions }
+        local size, day = app.size > 0 and glint.size(app.size) or "", date(app.time)
+        local about = joined { app.version, app.publisher, size }
+        rows[i] = { title = app.title, subtitle = about, accessory = day,
+            info = joined { app.version, size, day and "Installed " .. day or "" }, iconOf = app.icon ~= "" and app.icon or nil, symbol = "app", actions = actions }
     end
     if #rows == 0 then rows[1] = { title = "Nothing of that name is installed", symbol = "app" } end
     return rows

@@ -16,6 +16,8 @@ enum class GlassSetting { fixed, none };
 enum class AppearanceSetting { automatic, light, dark };
 enum class DisplaySetting { main, pointer, activeWindow };
 enum class DensitySetting { compact, normal, large };
+// When the preview opens: by its key only, by itself in lists that have something to show, or at once.
+enum class PreviewSetting { key, automatic, always };
 
 // As config.lua writes them.
 constexpr const char* nameOf(AppearanceSetting value) {
@@ -23,6 +25,9 @@ constexpr const char* nameOf(AppearanceSetting value) {
 }
 constexpr const char* nameOf(DensitySetting value) {
     return value == DensitySetting::compact ? "compact" : value == DensitySetting::large ? "large" : "normal";
+}
+constexpr const char* nameOf(PreviewSetting value) {
+    return value == PreviewSetting::key ? "key" : value == PreviewSetting::always ? "always" : "auto";
 }
 constexpr const char* nameOf(DisplaySetting value) {
     return value == DisplaySetting::pointer ? "pointer" : value == DisplaySetting::activeWindow ? "active" : "main";
@@ -84,7 +89,9 @@ struct Config {
     // others are for the panel without it.
     std::string tint, highlight, highlightText, background, text, secondaryText, border;
     AppearanceSetting appearance = AppearanceSetting::automatic;
-    bool preview = false; // shown from the start
+    PreviewSetting preview = PreviewSetting::automatic;
+    bool previewFiles = true; // for which lists it opens by itself: those of files and folders,
+    bool previewText = false; // and those with a text or picture of their own
     bool animations = true;
     DisplaySetting display = DisplaySetting::main;
     int width = 680;

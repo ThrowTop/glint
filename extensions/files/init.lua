@@ -1,6 +1,7 @@
 -- Find files and folders on all drives.
 --
--- "f name" finds files and folders by name on all drives. A word with a "/" or "\" has to be in the path.
+-- "f name" finds files and folders by name on all drives. A word with a "/" or "\" has to be in the path. The best few also
+-- come in below the programs, from three letters on.
 
 local about = {
     title = "Find File",
@@ -9,15 +10,6 @@ local about = {
     words = "search files folders explorer",
 }
 
-local function age(time)
-    local days = math.floor((os.time() - time) / 86400)
-    if days < 1 then return "today" end
-    if days < 2 then return "yesterday" end
-    if days < 60 then return days .. " days ago" end
-    if days < 730 then return math.floor(days / 30) .. " months ago" end
-    return math.floor(days / 365) .. " years ago"
-end
-
 local function rowOf(file)
     local folder, name = file.path:match("^(.*)\\([^\\]+)$")
     return {
@@ -25,7 +17,7 @@ local function rowOf(file)
         subtitle = folder,
         file = file.path,
         symbol = file.folder and "folder" or "doc",
-        accessory = age(file.time),
+        accessory = glint.age(file.time),
         action = function() glint.open(file.path) end,
         actions = {
             { title = "Open in the Editor", symbol = "chevron.left.forwardslash.chevron.right",
@@ -43,3 +35,28 @@ glint.command("f", about, function(query)
     end
     return rows
 end)
+
+local below = glint.option("below", { title = "Below the programs", about = "The best files for what is typed, without \"f\"", default = true })
+-- What belongs to programs, not to people.
+local parts = { lnk = true, url = true, exe = true, dll = true, obj = true, o = true, lib = true, pdb = true, ilk = true, tmp = true, log = true }
+
+if below then
+    glint.query(function(query)
+        if #query < 3 or query:find("[\\/:]") then return end
+        glint.wait(0.12) -- until typing pauses
+        local first = query:lower():match("%S+")
+        local rows = {}
+        for _, file in ipairs(glint.findFiles(query, 30, folders)) do
+            local name = file.path:match("[^\\]+$") or ""
+            local ending = name:lower():match("%.(%w+)$")
+            -- Only where a word begins with it; "f" finds the others.
+            local at = name:lower():find(first, 1, true)
+            if at and (at == 1 or not name:sub(at - 1, at - 1):match("%w")) and not parts[ending] then
+                rows[#rows + 1] = rowOf(file)
+                rows[#rows].preview = false
+                if #rows == 4 then break end
+            end
+        end
+        return rows
+    end)
+end

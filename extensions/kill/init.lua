@@ -2,13 +2,6 @@
 --
 -- "kill chrome" lists the running programs of that name, the largest first. Enter ends one.
 
-local function size(bytes)
-    if bytes >= 2 ^ 30 then
-        return ("%.1f GB"):format(bytes / 2 ^ 30)
-    end
-    return ("%.0f MB"):format(bytes / 2 ^ 20)
-end
-
 local about = {
     title = "End Program",
     subtitle = "Lists what is running, the largest first",
@@ -33,7 +26,7 @@ glint.command("kill", about, function(query)
         local row = {
             title = process.name,
             subtitle = "Process " .. process.id,
-            accessory = size(process.memory),
+            accessory = glint.size(process.memory),
             file = process.path ~= "" and process.path or nil,
             symbol = "app",
             actions = {

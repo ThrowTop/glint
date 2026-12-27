@@ -54,6 +54,7 @@ public:
     std::vector<ExtensionCommand> items;
     std::vector<ExtensionOption> options;
     std::map<std::string, std::string> words; // that the owner has given for its keywords
+    std::optional<bool> opensPreview; // as the owner has it for its rows
     std::vector<int> queries;
     std::vector<int> fileActions;
     std::vector<int> filesActions; // for several at once

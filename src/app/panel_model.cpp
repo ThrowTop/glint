@@ -453,6 +453,8 @@ void PanelModel::putAway() {
     // Also ends the wait for one that is still being read.
     ++previews_;
     preview_ = {};
+    // The key counts until then, so the next opening is as the settings say.
+    previewing_ = std::nullopt;
     session_.close();
     follow(0);
 }
@@ -525,6 +527,11 @@ std::string PanelModel::notice() const {
     return problems.empty() ? "" : problems.front();
 }
 
+std::string PanelModel::info() const {
+    const Session::Page& page = session_.pages().back();
+    return page.kind == Session::Page::Kind::actions ? page.origin->extension.info : "";
+}
+
 NSImage PanelModel::icon(const Row& row) {
     if (!row.iconFile.empty())
         return pictures_.find(Pictures::Source::image, row.iconFile, IconStore::size);
@@ -560,14 +567,33 @@ const Row* PanelModel::previewed() const {
     return selected.get() < page.rows.size() ? &page.rows[selected.get()] : nullptr;
 }
 
+// For the whole list, so that the width stays while the selection moves.
+bool PanelModel::opensPreview() const {
+    const Config& config = session_.config();
+    if (config.preview == PreviewSetting::always)
+        return true;
+    // The actions of a row leave it as it was.
+    const std::vector<Session::Page>& pages = session_.pages();
+    const Session::Page& page = pages.size() > 1 && pages.back().kind == Session::Page::Kind::actions ? pages[pages.size() - 2] : pages.back();
+    // Tiles need the width.
+    if (Session::columnsOf(page))
+        return false;
+    // Not for what comes in below the programs.
+    const bool automatic = config.preview == PreviewSetting::automatic && page.own.empty();
+    return std::ranges::any_of(page.rows, [&](const Row& row) {
+        const ExtensionRow& given = row.extension;
+        if (given.preview == ExtensionPreview())
+            return false;
+        const bool file = !given.file.empty() && given.preview.file == given.file;
+        return given.opensPreview.value_or(automatic && (file ? config.previewFiles : config.previewText));
+    });
+}
+
 const Shown* PanelModel::preview() {
     const Row* const row = previewed();
     if (!row)
         return nullptr;
-    // Tiles need the width.
-    const bool offered = !session_.columns() && std::ranges::any_of(
-        session_.pages().back().rows, [](const Row& each) { return each.extension.preview != ExtensionPreview(); });
-    if (!previewing_.get().value_or(session_.config().preview || offered))
+    if (!previewing_.get().value_or(opensPreview()))
         return nullptr;
 
     const ExtensionPreview& given = row->extension.preview;

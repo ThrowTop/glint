@@ -29,6 +29,35 @@ double numberField(lua_State* state, const char* name, double otherwise) {
     return number;
 }
 
+// An action of the table on top with "confirm" becomes a page with the same action as its only row.
+void askFirst(lua_State* state, const std::string& title) {
+    const int row = lua_gettop(state);
+    for (const char* const field : {"confirm", "action", "symbol"}) {
+        lua_pushstring(state, field);
+        lua_rawget(state, row);
+    }
+    if (!lua_toboolean(state, -3) || !lua_isfunction(state, -2)) {
+        lua_pop(state, 3);
+        return;
+    }
+    lua_pushlstring(state, title.data(), title.size());
+    lua_pushcclosure(state, [](lua_State* state) {
+        lua_createtable(state, 1, 0);
+        lua_createtable(state, 0, 5);
+        constexpr std::pair<const char*, int> given[] = {{"subtitle", 1}, {"action", 2}, {"symbol", 3}, {"title", 4}, {"actionTitle", 4}};
+        for (const auto& [name, value] : given) {
+            // Only a text says more; true just asks.
+            if (value == 1 && lua_type(state, lua_upvalueindex(1)) != LUA_TSTRING)
+                continue;
+            lua_pushvalue(state, lua_upvalueindex(value));
+            lua_setfield(state, -2, name);
+        }
+        lua_rawseti(state, -2, 1);
+        return 1;
+    }, 4);
+    lua_setfield(state, -2, "page");
+}
+
 } // namespace
 
 bool booleanField(lua_State* state, const char* name) {
@@ -64,6 +93,7 @@ std::vector<ExtensionRow> Extension::readRows(lua_State* state, uint64_t query) 
     };
     // The action described by the table on top, which can be the row itself.
     const auto readAction = [&](std::string title, std::vector<ExtensionAction>& actions) {
+        askFirst(state, title);
         ExtensionAction action{.title = std::move(title),
             .symbol = stringField(state, "symbol"),
             .shortcut = plainShortcut(stringField(state, "shortcut")),
@@ -89,6 +119,7 @@ std::vector<ExtensionRow> Extension::readRows(lua_State* state, uint64_t query) 
                 .symbol = stringField(state, "symbol"),
                 .color = stringField(state, "color"),
                 .accessory = stringField(state, "accessory"),
+                .info = stringField(state, "info"),
                 .progress = numberField(state, "progress", -1),
                 .file = filePath("file"),
                 .selected = booleanField(state, "selected"),
@@ -97,14 +128,17 @@ std::vector<ExtensionRow> Extension::readRows(lua_State* state, uint64_t query) 
                 .query = query};
             lua_pushstring(state, "preview");
             lua_rawget(state, -2);
-            if (lua_istable(state, -1))
-                {
+            if (lua_istable(state, -1)) {
                 // true, or "lua".
                 const std::string code = stringField(state, "code");
                 row.preview = {filePath("file"), stringField(state, "text"), booleanField(state, "code"), code == "lua"};
-            }
-            else if (lua_isstring(state, -1))
+            } else if (lua_isstring(state, -1)) {
                 row.preview.text = lua_tostring(state, -1);
+            } else if (lua_isboolean(state, -1)) {
+                row.opensPreview = lua_toboolean(state, -1);
+            }
+            if (opensPreview)
+                row.opensPreview = opensPreview;
             lua_pop(state, 1);
 
             std::string title = stringField(state, "actionTitle");
@@ -391,7 +425,7 @@ void ExtensionHost::answer(Query query) {
             std::filesystem::is_directory(std::u8string(query.file.begin(), query.file.end()), error);
         for (const auto& extension : extensions_) {
             for (const int function : extension->fileActions)
-                start(*extension, function, &query.file, query.number, handler++, false, folder);
+                start(*extension, function, &query.file, query.number, handler++, false, folder, nullptr, query.program);
         }
     } else if (query.function) {
         // The page can be from before the extensions were loaded again.
@@ -437,7 +471,7 @@ void ExtensionHost::act(const Run& run) {
 }
 
 void ExtensionHost::start(Extension& extension, int function, const std::string* text, uint64_t query, size_t handler,
-    bool keepsOpen, std::optional<bool> folder, const std::vector<std::string>* files) {
+    bool keepsOpen, std::optional<bool> folder, const std::vector<std::string>* files, bool program) {
     if (stop_ || (query && newest_ != query))
         return;
     auto task = std::make_unique<ExtensionTask>();
@@ -451,8 +485,10 @@ void ExtensionHost::start(Extension& extension, int function, const std::string*
     lua_rawgeti(task->thread, LUA_REGISTRYINDEX, function);
     if (text)
         lua_pushlstring(task->thread, text->data(), text->size());
-    if (folder)
+    if (folder) {
         lua_pushboolean(task->thread, *folder);
+        lua_pushboolean(task->thread, program);
+    }
     if (files) {
         lua_createtable(task->thread, static_cast<int>(files->size()), 0);
         for (int i = 0; const std::string& file : *files) {
@@ -462,7 +498,7 @@ void ExtensionHost::start(Extension& extension, int function, const std::string*
     }
     const uint64_t id = task->id;
     tasks_.emplace(id, std::move(task));
-    go(id, (text ? 1 : 0) + (folder ? 1 : 0) + (files ? 1 : 0));
+    go(id, (text ? 1 : 0) + (folder ? 2 : 0) + (files ? 1 : 0));
 }
 
 void ExtensionHost::go(uint64_t id, int arguments) {

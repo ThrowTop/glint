@@ -9,7 +9,9 @@ glint.settings = {
     font = "JetBrainsMono NF", -- any installed font, by the name of its family
     tint = "#3050a073",       -- a color for the glass; the last two digits say how much of it
     appearance = "auto",      -- or "light", "dark"
-    preview = false,          -- true shows the preview at once; a key (F1) shows and hides it
+    preview = "auto",         -- when it opens by itself; "always", or "key": only with F1, which opens and closes it at any time
+    previewFiles = true,      -- with "auto", in lists of files
+    previewText = false,      -- and in lists with a text or picture, such as the clipboard
     animations = true,        -- false: everything is in its place at once
     width = 680,              -- of the panel, 480 to 1000
     density = "normal",       -- or "compact", "large"
@@ -43,8 +45,8 @@ glint.item { title = "Start Work", action = function()
 end }
 
 -- glint.settings can be read and written at any time, so a shortcut can do that too; nil takes back what was changed:
-glint.item { title = "Preview on or off", hotkey = "alt+shift+p", action = function()
-    glint.settings.preview = not glint.settings.preview
+glint.item { title = "Glass on or off", hotkey = "alt+shift+p", action = function()
+    glint.settings.glass = glint.settings.glass == "none" and "static" or "none"
 end }
 
 -- Something at a time of the launcher's own: "open", "close", "choose".

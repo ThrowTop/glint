@@ -748,6 +748,7 @@ void Session::ask(Page& page) {
         .extension = page.extension,
         .function = page.function,
         .file = file,
+        .program = page.origin && page.origin->item.kind == ItemKind::application,
         .files = all ? marked_ : std::vector<std::string>(),
         .nothing = !page.waiting};
     tell(std::move(asked));

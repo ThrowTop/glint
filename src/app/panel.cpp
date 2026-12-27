@@ -617,7 +617,8 @@ void Panel::tasks() {
 void Panel::body() {
     PanelModel* model = props.model;
     const std::vector<Session::Page>& pages = model->pages();
-    const std::string notice = model->notice();
+    const std::string info = model->info();
+    const std::string notice = info.empty() ? model->notice() : info;
     const Look look = model->look();
     const Shown* shown = model->preview();
     const float width = look.width + (shown ? Look::previewWidth : 0);
@@ -638,7 +639,7 @@ void Panel::body() {
                 if (!notice.empty()) {
                     HStack({.alignment = VerticalAlignment::Center, .spacing = 8},
                         [&] {
-                            Image({.systemName = model->marking() ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"}).foregroundStyle(secondary(look));
+                            Image({.systemName = !info.empty() ? "info.circle" : model->marking() ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"}).foregroundStyle(secondary(look));
                             Text(notice).lineLimit(1).frame({.maxWidth = infinity, .alignment = Alignment::Leading});
                         })
                         .font(face(props.model, 12))

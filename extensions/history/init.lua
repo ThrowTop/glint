@@ -19,13 +19,6 @@ local function files()
     return found
 end
 
-local function age(time)
-    local seconds = os.time() - time
-    if seconds < 3600 then return math.max(0, math.floor(seconds / 60)) .. " min" end
-    if seconds < 86400 then return math.floor(seconds / 3600) .. " h" end
-    return math.floor(seconds / 86400) .. " d"
-end
-
 glint.command("h", { title = "Browser History", subtitle = "Pages seen before", symbol = "clock",
     words = "visited pages brave chrome edge" }, function(query)
     local conditions, texts = {}, {}
@@ -43,7 +36,7 @@ glint.command("h", { title = "Browser History", subtitle = "Pages seen before", 
             if not seen[title] then
                 seen[title] = true
                 rows[#rows + 1] = { title = title, subtitle = page.url, symbol = "globe", time = page.time,
-                    accessory = age(page.time), actions = {
+                    accessory = glint.age(page.time), actions = {
                         { title = "Open", symbol = "globe", action = function() glint.open(page.url) end },
                         { title = "Copy Address", symbol = "link", shortcut = "ctrl+shift+c",
                             action = function() glint.copy(page.url) end },

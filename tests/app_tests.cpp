@@ -141,7 +141,7 @@ void testConfig() {
     odd["hotkey:alt+x"] = "run Lock";
     odd["hotkey:alt+y"] = "";
     expect(saveChoices(chosen, odd) && loadChoices(chosen) == odd, "Choices are kept");
-    expect(loadConfig(chosen).results == 5 && loadConfig(chosen).preview && !loadConfig(chosen).animations && loadConfig(chosen).extensions["emoji"] == "false",
+    expect(loadConfig(chosen).results == 5 && loadConfig(chosen).preview == PreviewSetting::always && !loadConfig(chosen).animations && loadConfig(chosen).extensions["emoji"] == "false",
         "Their file can be config.lua too");
     expect(saveChoices(chosen, {}) && loadChoices(chosen) == Choices(), "There can be none");
     expect(loadConfig(root / "config" / "none.lua", settingsOf({})).problems.empty() &&
@@ -152,7 +152,7 @@ void testConfig() {
         "A mistake in it is told");
     replaceFile(root / "config" / "get.lua", R"(
         local json = require("json")
-        glint.settings { preview = not glint.settings.preview, width = glint.settings().width + 20 }
+        glint.settings { preview = glint.settings.preview == "auto" and "always" or "key", width = glint.settings().width + 20 }
         assert(launcher == glint and glint.settings.width == 700 and glint.settings.gone == nil)
         local value, problem = json.decode('{"a": [1, nul]}')
         assert(value == nil and problem == "no JSON at character 11", problem)
@@ -161,7 +161,7 @@ void testConfig() {
         assert(json.decode("null") == nil and json.encode { a = json.null } == '{"a":null}')
         assert(json.encode({ { 1.5, "a\"b\1" }, {} }, 2) == '[\n  [\n    1.5,\n    "a\\"b\\u0001"\n  ],\n  []\n]'))");
     config = loadConfig(root / "config" / "get.lua");
-    expect(config.problems.empty() && config.preview && config.width == 700,
+    expect(config.problems.empty() && config.preview == PreviewSetting::always && config.width == 700,
         config.problems.empty() ? "config.lua reads settings" : config.problems.front());
     expect(loadConfig(file, {{"alias:vs", "Visual Studio"}}).aliases == std::vector<Alias>{{"vs", "Visual Studio", ""}},
         "An alias can be a choice");
@@ -413,6 +413,13 @@ void testWaiting() {
             return { { title = value.a[2].b .. value.d }, { title = glint.encode { 1, "\"x\"" } },
                 { title = tostring(glint.decode("{")) } }
         end)
+        glint.command("helped", function()
+            local old = os.time { year = 2020, month = 3, day = 7 }
+            return { { title = table.concat({ glint.size(850), glint.size(1536), glint.size(2 ^ 30 * 128), glint.age(os.time() - 7200),
+                glint.age(old) }, ", "), info = "more", file = "C:/a.txt", preview = false,
+                actions = { { title = "Remove", confirm = "It is gone then", action = function() glint.copy = nil end },
+                    { title = "Drop", action = function() end } } } }
+        end)
         glint.command("act", function()
             return { { title = "activity", action = function()
                 glint.activity { title = "Loading", text = "first", copy = "a link" }
@@ -431,7 +438,7 @@ void testWaiting() {
     Host host({root / "extensions"});
     auto rows = host.ask("wait x");
     expect(rows.size() == 1 && rows[0].title == "late x" && host.shows() == 2, "Rows can come first and be replaced");
-    expect(host.commands().size() == 11 && std::ranges::contains(host.commands(), ExtensionCommand{.keyword = "wait",
+    expect(host.commands().size() == 12 && std::ranges::contains(host.commands(), ExtensionCommand{.keyword = "wait",
                                                                                       .extension = "work",
                                                                                       .title = "Works",
                                                                                       .subtitle = "for a test",
@@ -466,6 +473,17 @@ void testWaiting() {
     expect(rows.size() == 3 && rows[0].title == "é\n-150" && rows[1].title == "[1,\"\\\"x\\\"\"]" &&
                rows[2].title == "nil",
         "JSON is read and written");
+
+    rows = host.ask("helped ");
+    expect(rows.size() == 1 && rows[0].title == "850 B, 1.5 KB, 128 GB, 2 h, 7 Mar 2020" && rows[0].info == "more" &&
+               rows[0].opensPreview == false,
+        rows.empty() ? "nothing" : rows[0].title);
+    expect(rows.at(0).actions.size() == 2 && rows[0].actions[0].page && !rows[0].actions[1].page, "Only one action asks first");
+    const ExtensionRow asking = rows[0];
+    rows = host.ask("", &asking);
+    expect(rows.size() == 1 && rows[0].title == "Remove" && rows[0].subtitle == "It is gone then" && rows[0].actions.size() == 1 &&
+               !rows[0].actions[0].page,
+        "and then does it");
 
     rows = host.ask("act ");
     host.run(rows.at(0));

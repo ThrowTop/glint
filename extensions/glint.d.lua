@@ -8,6 +8,7 @@
 ---@field action? fun()
 ---@field page? fun(query: string): glint.Rows? Opens a page of its own, which this function answers.
 ---@field query? string Puts this into the field.
+---@field confirm? boolean|string Asks once more before the action; a text says what it does.
 ---@field keepOpen? boolean The panel stays, and asks again when the action has ended.
 ---@field symbol? string An SF Symbol of the launcher's symbols.txt.
 ---@field shortcut? string "ctrl+d", "ctrl+shift+enter", "f2"
@@ -27,9 +28,10 @@
 ---@field symbol? string An SF Symbol of the launcher's symbols.txt, or an emoji, a number or a few capitals.
 ---@field color? string "#rrggbb", shown in place of the icon.
 ---@field accessory? string At the right end; on a tile a small label over the picture.
+---@field info? string A line below its actions, for what there is to know about it.
 ---@field progress? number 0 to 1
 ---@field selected? boolean This row is selected first.
----@field preview? string|glint.Preview Beside the rows.
+---@field preview? string|glint.Preview|false Beside the rows. false: that of its file does not open by itself.
 ---@field file? string What the row is. It gives the row its icon, its preview, "Open", "Show in Folder", "Copy Path" and what
 ---the extensions can do with files.
 
@@ -179,7 +181,9 @@ function glint.option(name, option) end
 ---@field density "compact"|"normal"|"large"|nil
 ---@field radius integer|nil 0 to 24
 ---@field results integer|nil 1 to 20
----@field preview boolean|nil
+---@field preview "auto"|"always"|"key"|nil When it opens by itself; "key": only with its key.
+---@field previewFiles boolean|nil With "auto", in lists of files.
+---@field previewText boolean|nil With "auto", in lists with a text or picture.
 ---@field remember integer|nil Seconds.
 ---@field display "main"|"pointer"|"active"|nil
 ---@field editor string|nil
@@ -212,9 +216,9 @@ function glint.query(handler) end
 ---@param handler fun(): glint.Rows?
 function glint.home(handler) end
 
----Adds to the actions of every row that is a file or program: gets its path and whether it is a folder, and gives a row for
----each action.
----@param handler fun(path: string, folder: boolean): glint.Rows?
+---Adds to the actions of every row that is a file or program: gets its path, whether it is a folder and whether it is a
+---program that the search lists, and gives a row for each action.
+---@param handler fun(path: string, folder: boolean, program: boolean): glint.Rows?
 function glint.fileActions(handler) end
 
 ---The same for several files that were marked with Ctrl+Space.
@@ -475,6 +479,16 @@ function glint.wait(seconds) end
 ---@param json string
 ---@return any
 function glint.decode(json) end
+
+---"3.4 MB", "128 GB"
+---@param bytes number
+---@return string
+function glint.size(bytes) end
+
+---How long ago it was: "now", "5 min", "3 h", "2 d", or the day, "3 Nov".
+---@param time number As os.time.
+---@return string
+function glint.age(time) end
 
 ---Writes JSON.
 ---@param value any

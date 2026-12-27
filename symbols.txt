@@ -54,6 +54,7 @@ hammer
 headphones
 heart
 house
+info.circle
 internaldrive
 key
 keyboard

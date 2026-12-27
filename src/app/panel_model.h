@@ -107,6 +107,8 @@ public:
     const std::vector<Session::Page>& pages() const;
     const std::vector<Row>& rows() const { return pages().back().rows; }
     std::string notice() const;
+    // What there is to know of the row whose actions are shown.
+    std::string info() const;
     aui::NSImage icon(const Row& row);
     // The same for a tile, large.
     aui::NSImage tile(const Row& row);
@@ -234,6 +236,7 @@ private:
     void setDraft(const std::string& name, OptionValue value);
     void takeDrafts();
     const Row* previewed() const;
+    bool opensPreview() const;
     // For what other threads and timers call back: it does nothing once the model is gone.
     template <class F> auto whileAlive(F function) const { return guard(alive_, std::move(function)); }
     template <class F> static auto guard(std::weak_ptr<const char> alive, F function) {
@@ -245,7 +248,7 @@ private:
 
     aui::ObservationTracked<int> revision_ = 0;
     int waits_ = 0;
-    aui::ObservationTracked<std::optional<bool>> previewing_; // what the owner chose; otherwise it depends on the rows
+    aui::ObservationTracked<std::optional<bool>> previewing_; // what its key chose; otherwise it depends on the settings and rows
     Shown preview_;
     int previews_ = 0;
     bool shown_ = false;

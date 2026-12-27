@@ -13,11 +13,6 @@ ffi.cdef [[
     unsigned GetDriveTypeA(const char* drive);
 ]]
 
-local function size(bytes)
-    bytes = tonumber(bytes)
-    return bytes >= 1e12 and ("%.2f TB"):format(bytes / 1e12) or ("%.1f GB"):format(bytes / 1e9)
-end
-
 local function times()
     local idle, kernel, user = ffi.new("uint64_t[1]"), ffi.new("uint64_t[1]"), ffi.new("uint64_t[1]")
     ffi.C.GetSystemTimes(idle, kernel, user)
@@ -34,7 +29,7 @@ glint.command("stat", { title = "System Status", subtitle = "Processor, memory, 
         local rows = {
             { title = "Processor", subtitle = "…", symbol = "cpu", actions = { { title = "Task Manager", symbol = "chart.bar", action = function() glint.open("taskmgr.exe") end },
                 { title = "What Uses It", symbol = "list.bullet", query = "kill " } } },
-            { title = "Memory", subtitle = size(used) .. " of " .. size(memory.total), accessory = memory.load .. " %", progress = memory.load / 100, symbol = "memorychip", query = "kill " },
+            { title = "Memory", subtitle = glint.size(tonumber(used)) .. " of " .. glint.size(tonumber(memory.total)), accessory = memory.load .. " %", progress = memory.load / 100, symbol = "memorychip", query = "kill " },
         }
         for i = 0, 25 do
             local drive = string.char(65 + i) .. ":\\"
@@ -42,7 +37,7 @@ glint.command("stat", { title = "System Status", subtitle = "Processor, memory, 
                 local free, total = ffi.new("uint64_t[1]"), ffi.new("uint64_t[1]")
                 if ffi.C.GetDiskFreeSpaceExA(drive, nil, total, free) ~= 0 then
                     local share = 1 - tonumber(free[0]) / tonumber(total[0])
-                    rows[#rows + 1] = { title = "Disk " .. drive:sub(1, 2), subtitle = size(free[0]) .. " free of " .. size(total[0]), accessory = ("%d %%"):format(share * 100),
+                    rows[#rows + 1] = { title = "Disk " .. drive:sub(1, 2), subtitle = glint.size(tonumber(free[0])) .. " free of " .. glint.size(tonumber(total[0])), accessory = ("%d %%"):format(share * 100),
                         progress = share, symbol = "internaldrive", actions = { { title = "Open", symbol = "folder", action = function() glint.open(drive) end },
                             { title = "What Takes Room", symbol = "list.bullet", query = "large " .. drive } } }
                 end

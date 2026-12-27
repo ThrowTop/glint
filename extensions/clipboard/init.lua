@@ -9,14 +9,6 @@ local about = {
     words = "paste copied",
 }
 
-local function age(time)
-    local seconds = os.time() - time
-    if seconds < 60 then return "now" end
-    if seconds < 3600 then return math.floor(seconds / 60) .. " min" end
-    if seconds < 86400 then return math.floor(seconds / 3600) .. " h" end
-    return math.floor(seconds / 86400) .. " d"
-end
-
 glint.command("c", about, function(query)
     local entries = glint.clipboardHistory()
     if not entries then
@@ -37,7 +29,7 @@ glint.command("c", about, function(query)
             rows[#rows + 1] = {
                 title = line:sub(1, 200),
                 symbol = entry.text and (text:match("^https?://") and "link" or "doc.text") or "photo",
-                accessory = age(entry.time),
+                accessory = glint.age(entry.time),
                 preview = entry.text and { text = text, code = true } or { file = entry.image },
                 actions = {
                     { title = "Paste", symbol = "doc.on.clipboard", action = function()
