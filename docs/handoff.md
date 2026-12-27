@@ -14,22 +14,32 @@ What is being worked on, so a new or compacted session can go on. Rewrite it wit
 
 ## Now
 
-Built and seen in trials: settings of extensions (`glint.option`), other keywords, Modify and Revert to Original, pills for what is
-going on, Lua with colors. Global shortcuts of extensions were tested without pressing them.
+Nothing is half done; all is committed. **First: adopt what AUI has built for us** (`docs/aui-changes.md` there, name glint):
 
-Pills show only while the panel is open: the owner wants it so, a glance by opening it. One for `beam` comes when the owner has
-changed beam (`beam send` prints its progress only to a terminal, `src/main.cpp` in `C:\custom\code\beam`).
+1. `scrollTo` for rows of a `Form` (`4e160b11`): after Modify the Extensions page scrolls up to the copy, which is at the top then.
+   In `src/app/settings_window.cpp`: a `ScrollViewReader` around the `Form` in `body`, and a counter that the Modify button raises,
+   with `onChange` and `scrollTo(name of the extension, UnitPoint::Center)` in `withAnimation`. The rows of both sections have the
+   same id now; if it finds the old one, give those in "Your own" another. Seen working when a trial does: `{wheel -5}`, expand
+   a row, click Modify, with `editor = "where.exe"` in the trial's `config.lua` so that no editor opens.
+2. `DisclosureGroup` (`87c709de`) in place of our chevron rows there, if the box and the switch still fit in its label.
+3. `SyntaxGrammar::lua()` in place of `src/app/lua_syntax.cpp`.
+4. `orderFrontRegardless` is not needed: pills show only while the panel is open, the owner wants it so.
 
-`play` reads which games are owned from Steam's own files (`extensions/games/licenses.lua`); a new form of them gives no "Owned".
+Built and seen in trials: settings of extensions (`glint.option`), other keywords, Modify and Revert to Original, pills, Lua with
+colors, labels on tiles (`accessory`), `shots` with month folders, pointing that does not scroll. Not tried: Modify with the owner's
+real editor, and global shortcuts of extensions, which were tested without pressing them.
 
-The owner deletes `C:\custom\code\launcher` and the T3 project "launcher" after the next restart.
+- `play` reads which games are owned from Steam's own files (`extensions/games/licenses.lua`); a new form of them gives no "Owned".
+- A pill for `beam` comes when the owner has changed beam: `beam send` prints its progress only to a terminal (`src/main.cpp` in
+  `C:\custom\code\beam`). No file was sent with `beam` yet; its list is right.
+- Emoji are dots in trials. Windows' own font was put back on 2026-12-27, after the owner's last sign-in, so a restart probably
+  mends it. Look again after it.
+- The owner deletes `C:\custom\code\launcher` and the T3 project "launcher" after the next restart.
 
-The queue, from the top. Everything up to the core customization (sizes, hotkeys that run, recall, `?`) is built.
+When the owner says not to stop, go on with the queue without a closing report.
 
 Look with `tools/trial-panel.ps1`: a trial copy on a hidden desktop, its data apart, no real keys. A copy with `GLINT_DATA` set
 runs beside the one in use. Notifications of a trial are real ones and show on the owner's screen.
-
-No file was sent with `beam` yet; its list is right.
 
 **Real keys only while a window of ours is in front** (one Escape too many went to the owner's Paint), and not while the owner
 works. **At the end Glint runs again without `GLINT_DATA`.**
@@ -52,14 +62,11 @@ works. **At the end Glint runs again without `GLINT_DATA`.**
 
 - The data folder `C:\custom\config\launcher` could be called `glint` too.
 - The tray icon is a magnifying glass: AUI takes only symbols there. Our own picture would be a request.
-- `./dev.ps1 install` puts Glint in its own place, so that a build does not close the one in use.
 - Whether HyprWin covers window halves; then the extension `layout` can go.
 - Symbols: only those of `symbols.txt` are built in. AUI could read all of them from a file at run time; that would be a request.
 - `./dev.ps1 install` copies the launcher to `%LOCALAPPDATA%\Programs\glint` and starts it there, so building does not stop
   the one in daily use. It works in a trial folder; it has not been run for real. Open at Login has to be switched on again there.
-- The emoji font is Windows' own again; seen after they have signed in again.
 
 ## Waiting for AUI
 
-- Scrolling to a row of a `Form`: Modify moves the extension to the top of the page, and the page should scroll there too.
-- `DisclosureGroup` and a Lua grammar; not blocking. Ours: `src/app/settings_window.cpp`, `src/app/lua_syntax.cpp`.
+Nothing; see "Now".

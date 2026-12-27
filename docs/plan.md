@@ -31,6 +31,7 @@ Enter does a row's first action; the right arrow, with the cursor at the end of 
   ones. The owner's come first, then the selected row's actions, the usual ones, and what extensions ask for (`key`, `hotkey`).
 - `glint.settings` in Lua reads and writes every setting, and only what is written changes. An extension's own options are
   `glint.options`, and those made with `glint.option` have a control in the settings.
+- Pointing selects a row but never scrolls; keys do. Nothing in a row may move when another one is selected.
 - What is going on (a download, a transfer) shows as pills above the panel, three at most. They are part of the panel's window,
   so they show only while it is open.
 - With glass there are two colors, the tint and the selected row's; without it also the background, the texts and the border.

@@ -26,7 +26,7 @@
 ---@field iconOf? string A file or program, shown with its own icon.
 ---@field symbol? string An SF Symbol of the launcher's symbols.txt, or an emoji, a number or a few capitals.
 ---@field color? string "#rrggbb", shown in place of the icon.
----@field accessory? string At the right end.
+---@field accessory? string At the right end; on a tile a small label over the picture.
 ---@field progress? number 0 to 1
 ---@field selected? boolean This row is selected first.
 ---@field preview? string|glint.Preview Beside the rows.
