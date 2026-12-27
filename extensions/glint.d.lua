@@ -41,7 +41,8 @@
 
 ---@class glint.Item Found by the search like a program.
 ---@field title string
----@field action fun()
+---@field action fun(typed?: string) Gets what is typed when its key calls it.
+---@field keepOpen? boolean The panel stays, for what shows how it goes in its pill.
 ---@field subtitle? string
 ---@field symbol? string
 ---@field iconOf? string
@@ -108,9 +109,11 @@
 ---@field folder? string Where it runs.
 ---@field line? fun(line: string) Gets each line as it is written; `output` stays empty then.
 
----@class glint.Activity A pill above the panel while the action runs, then a row on the empty panel; what is left out stays as it was.
+---@class glint.Activity A pill above the panel while the action runs, and until the panel closes after it has ended; what is left out stays as it was.
 ---@field title? string
 ---@field text? string
+---@field details? string What the pill shows when it is opened: lines, "Name\tValue" for a name with a large value.
+---@field open? boolean The pill opens by itself.
 ---@field progress? number 0 to 1
 ---@field file? string What came of it, to open.
 ---@field copy? string Such as a link: Enter copies it, also while the action runs.

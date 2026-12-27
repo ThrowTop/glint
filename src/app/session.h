@@ -179,6 +179,8 @@ public:
     bool showTasks();
     // Ends one that goes on.
     void stopTask(uint64_t activity) { extensions_->stop(activity & 0xffffffff); }
+    // Takes one that has ended out of the list.
+    void removeTask(uint64_t activity) { std::erase_if(activities_, [&](const Activity& each) { return each.id == activity; }); }
     // Work of extensions, also some that has ended. What is chosen for them counts once it has ended, because loading them
     // again would end it.
     const std::vector<Activity>& activities() const { return activities_; }
@@ -240,7 +242,9 @@ public:
     // Can take a while, so hide the panel first unless staysOpen. False when it did not work.
     bool act(size_t row, size_t action);
     // Does what the item or program with this title does. False when there is none.
-    bool run(const std::string& title);
+    bool run(const std::string& title, std::string typed = {});
+    // What is typed on the search, without the word that calls an extension.
+    std::string typed() const;
     // The row an extension wants to be selected first; told once.
     std::optional<size_t> takeWish() { return std::exchange(wish_, std::nullopt); }
     bool staysOpen(size_t row, size_t action) const;
@@ -262,7 +266,7 @@ private:
     void tellSettings();
     void ask(Page& page);
     void tell(ExtensionHost::Query asked);
-    bool runCommand(const std::string& id);
+    bool runCommand(const std::string& id, std::string typed = {});
     void push(Page page);
     // The index is the row's on the top page.
     void remember(const std::string& id);

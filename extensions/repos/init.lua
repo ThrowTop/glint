@@ -16,7 +16,7 @@ local function act(title, folder, ...)
         local result, problem = glint.execute { program = "git", folder = folder, arguments = arguments }
         local good = result and result.code == 0
         local said = result and (result.output .. "\n" .. result.errors):match("([^\r\n]+)%s*$")
-        glint.activity { text = said or problem or "Done", failed = not good }
+        glint.activity { text = said or problem or "Done", details = result and (result.output .. result.errors) or nil, failed = not good }
     end
 end
 

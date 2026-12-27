@@ -1057,7 +1057,9 @@ void testOptions() {
                 query = "one again" } }
         end))");
     replaceFile(folders.extensions / "one" / "more" / "data.txt", "data");
-    replaceFile(folders.extensions / "two" / "init.lua", "-- two\nglint.command('two', function() end)");
+    replaceFile(folders.extensions / "two" / "init.lua", R"(-- two
+        glint.command('two', function() end)
+        glint.item { title = "Typed", action = function(typed) glint.activity { title = typed, details = "a\tb", open = true } end })");
     replaceFile(config, "");
     Loop loop;
     Session session(folders,
@@ -1119,6 +1121,17 @@ void testOptions() {
     expect(info("one").keywords[0].other == "two", "One that another has is told");
     session.nameKeyword("one", "one", "");
     expect(answer("one q").ends_with(" q") && !session.choices().contains("option:one:keywords"), "and it goes back");
+
+    answer("one hello there");
+    expect(session.typed() == "hello there" && (answer("no such"), session.typed() == "no such"), "What is typed is known without the word");
+    expect(session.run("typed", "some words"), "An item runs by its title");
+    loop.runWhile([&] { return session.activities().empty() || session.activities()[0].state == Activity::State::running; });
+    const Activity said = session.activities().at(0);
+    expect(said.title == "some words" && said.details == "a\tb" && said.opens && !said.seen, "and is told what was typed");
+    session.close();
+    expect(session.activities().size() == 1 && session.activities()[0].seen, "What has ended was seen once the panel closes");
+    session.removeTask(said.id);
+    expect(session.activities().empty(), "and can be taken away");
 
     session.press(info("one").options[5]);
     loop.runWhile([&] { return session.activities().empty(); });

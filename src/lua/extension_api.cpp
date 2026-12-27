@@ -194,6 +194,8 @@ int item(lua_State* state) {
     const int function = luaL_ref(state, LUA_REGISTRYINDEX);
     lua_getfield(state, 1, "confirm");
     const bool confirm = lua_toboolean(state, -1);
+    lua_getfield(state, 1, "keepOpen");
+    const bool keepsOpen = lua_toboolean(state, -1);
     lua_settop(state, 1);
     Extension& extension = extensionOf(state);
     extension.items.push_back({.extension = extension.name,
@@ -204,6 +206,7 @@ int item(lua_State* state) {
         .iconOf = stringField(state, "iconOf"),
         .words = stringField(state, "words"),
         .confirm = confirm,
+        .keepsOpen = keepsOpen,
         .index = extension.index});
     readShortcuts(state, extension.items.back());
     return 0;
@@ -281,6 +284,11 @@ int activity(lua_State* state) {
         shown.file = std::move(file);
     if (std::string copy = stringField(state, "copy"); !copy.empty())
         shown.copy = std::move(copy);
+    if (std::string details = stringField(state, "details"); !details.empty())
+        shown.details = std::move(details);
+    lua_getfield(state, 1, "open");
+    if (lua_toboolean(state, -1))
+        shown.opens = true;
     lua_getfield(state, 1, "progress");
     if (lua_isnumber(state, -1))
         shown.progress = lua_tonumber(state, -1);

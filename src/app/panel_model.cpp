@@ -2,6 +2,7 @@
 
 #include "app/keys.h"
 #include "lua/config_file.h"
+#include "platform/windows_actions.h"
 #include "platform/windows_desktop.h"
 #include "platform/windows_text.h"
 
@@ -455,6 +456,7 @@ void PanelModel::putAway() {
     preview_ = {};
     // The key counts until then, so the next opening is as the settings say.
     previewing_ = std::nullopt;
+    pill_ = std::pair(uint64_t(0), false);
     session_.close();
     follow(0);
 }
@@ -813,7 +815,9 @@ bool PanelModel::command(const std::string& name) {
     else if (name == "back")
         return back();
     else if (name == "leave") {
-        if (!back())
+        if (const uint64_t open = openPill())
+            togglePill(open);
+        else if (!back())
             hide();
     } else if (name == "close")
         hide();
@@ -821,7 +825,10 @@ bool PanelModel::command(const std::string& name) {
         complete();
     else if (name == "preview")
         togglePreview();
-    else if (name == "tasks")
+    else if (name == "refresh") {
+        session_.setQuery(std::string(session_.query()));
+        redraw();
+    } else if (name == "tasks")
         return showTasks();
     else if (name == "settings")
         openSettings();
@@ -834,8 +841,9 @@ bool PanelModel::command(const std::string& name) {
     else if (name.starts_with("query "))
         openWith(name.substr(6));
     else if (name.starts_with("run ")) {
+        std::string typed = session_.typed();
         hide();
-        if (!session_.run(name.substr(4)))
+        if (!session_.run(name.substr(4), std::move(typed)))
             MessageBeep(MB_ICONWARNING);
     } else if (name.starts_with("action ")) {
         const std::optional<size_t> action = session_.actionNamed(selected.get(), std::string_view(name).substr(7));
@@ -855,6 +863,59 @@ bool PanelModel::showActions() {
             follow(0);
     });
     return shown;
+}
+
+std::vector<const Activity*> PanelModel::pills() const {
+    (void)revision_.get();
+    std::vector<const Activity*> all;
+    for (const Activity& activity : session_.activities()) {
+        if (activity.state == Activity::State::running || !activity.seen)
+            all.push_back(&activity);
+    }
+    return all;
+}
+
+uint64_t PanelModel::openPill() const {
+    const auto [id, open] = pill_.get();
+    const std::vector<const Activity*> all = pills();
+    if (open && std::ranges::contains(all, id, &Activity::id))
+        return id;
+    const auto asks = std::ranges::find_if(all, [&](const Activity* each) { return each->opens && each->id != id; });
+    return asks == all.end() ? 0 : (*asks)->id;
+}
+
+void PanelModel::togglePill(uint64_t activity) {
+    withAnimation(motion(0.35f), [&] { pill_ = std::pair(activity, openPill() != activity); });
+}
+
+void PanelModel::dropPill(uint64_t activity) {
+    const auto known = std::ranges::find(session_.activities(), activity, &Activity::id);
+    if (known == session_.activities().end())
+        return;
+    if (known->state == Activity::State::running)
+        return session_.stopTask(activity);
+    withAnimation(motion(0.25f), [&] {
+        session_.removeTask(activity);
+        redraw();
+    });
+}
+
+void PanelModel::openFileOf(uint64_t activity, bool inFolder) {
+    const auto known = std::ranges::find(session_.activities(), activity, &Activity::id);
+    if (known == session_.activities().end())
+        return;
+    const std::string file = known->file;
+    hide();
+    if (!(inFolder ? showInFolder(file) : openItem(file, OpenMode::normal)))
+        MessageBeep(MB_ICONWARNING);
+}
+
+void PanelModel::copyOf(uint64_t activity) {
+    const auto known = std::ranges::find(session_.activities(), activity, &Activity::id);
+    if (known == session_.activities().end())
+        return;
+    copyText(!known->copy.empty() ? known->copy : known->details.empty() ? known->text : known->details);
+    hide();
 }
 
 bool PanelModel::showTasks() {

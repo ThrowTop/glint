@@ -78,6 +78,7 @@ struct ExtensionCommand {
     std::string iconOf;
     std::string words; // more that find it
     bool confirm = false;
+    bool keepsOpen = false;
     size_t index = 0; // of the extension
     // Shortcuts it would like: in the panel, and everywhere. The owner's choice counts before them.
     std::string key, hotkey;
@@ -116,7 +117,11 @@ struct Activity {
     std::string text;
     std::string file; // what came of it, to open
     std::string copy; // such as a link, to put on the clipboard; also while it runs
+    // Shown when its pill is opened: lines, each with a name and a value when a tab divides it.
+    std::string details;
+    bool opens = false; // the pill, by itself
     double progress = -1;
+    bool seen = false; // for the launcher: it had ended when the panel closed
 };
 
 // The folders that are extensions, by name. A later folder's replaces an earlier one of the same name.
@@ -182,7 +187,8 @@ public:
     void query(Query query);
 
     // Does what an item does.
-    void run(const ExtensionCommand& item);
+    // An item, which is told what was typed when a key called it.
+    void run(const ExtensionCommand& item, std::string typed = {});
     // Does what the button among an extension's settings is for.
     void run(const ExtensionOption& button);
     // The panel has closed: what was only kept to answer faster can go.
@@ -238,6 +244,7 @@ private:
         size_t extension = 0;
         uint64_t query = 0;
         ExtensionAction action;
+        std::string typed;
     };
     // What waiting work gives back: for a line of output with a function to call, or its end.
     struct Event {

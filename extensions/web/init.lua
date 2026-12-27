@@ -65,3 +65,13 @@ glint.query(function(query)
         if engine.keyword == fallback then return { rowFor(engine, query) } end
     end
 end)
+
+-- Ctrl+G searches for what is typed, whatever it is; with nothing typed, for the text selected in the window before.
+glint.item { title = "Search the Web", subtitle = "For what is typed, or else the selected text", symbol = "magnifyingglass", words = "google selected text",
+    key = "ctrl+g", action = function(typed)
+        local words = typed or glint.selectedText()
+        if not words then return glint.notify("Nothing is typed or selected") end
+        for _, engine in ipairs(engines) do
+            if engine.keyword == fallback then return rowFor(engine, words).action() end
+        end
+    end }

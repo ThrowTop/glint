@@ -231,10 +231,10 @@ void ExtensionHost::run(const ExtensionRow& row, size_t action) {
     wake_.notify_one();
 }
 
-void ExtensionHost::run(const ExtensionCommand& item) {
+void ExtensionHost::run(const ExtensionCommand& item, std::string typed) {
     {
         const std::lock_guard lock(mutex_);
-        runs_.push_back({item.index, 0, {.function = item.function}});
+        runs_.push_back({item.index, 0, {.function = item.function}, std::move(typed)});
     }
     wake_.notify_one();
 }
@@ -462,7 +462,7 @@ void ExtensionHost::act(const Run& run) {
     if (!run.query) {
         if (std::ranges::contains(extension.items, run.action.function, &ExtensionCommand::function) ||
             std::ranges::contains(extension.options, run.action.function, &ExtensionOption::function))
-            start(extension, run.action.function, nullptr, 0, 0, false);
+            start(extension, run.action.function, run.typed.empty() ? nullptr : &run.typed, 0, 0, false);
         return;
     }
     const auto known = extension.functions.find(run.query);

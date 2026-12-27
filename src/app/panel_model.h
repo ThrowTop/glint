@@ -38,6 +38,7 @@ struct Look {
     static constexpr float margin = 48; // around the panel, for its shadow
     static constexpr float taskHeight = 34; // of the pills above the panel
     static constexpr float taskRoom = taskHeight + 10;
+    static constexpr float openTaskWidth = 360;
     static constexpr float tileSpacing = 6;
     static constexpr float tileCaption = 18;
 
@@ -201,6 +202,15 @@ public:
     // What is going on, as a page.
     bool showTasks();
     void stopTask(uint64_t activity) { session_.stopTask(activity); }
+    // Those with a pill above the panel: what goes on, and what has ended since the panel was last open.
+    std::vector<const Activity*> pills() const;
+    // The pill that is opened; 0 for none.
+    uint64_t openPill() const;
+    void togglePill(uint64_t activity);
+    // Ends it, or takes it away when it has ended.
+    void dropPill(uint64_t activity);
+    void openFileOf(uint64_t activity, bool inFolder);
+    void copyOf(uint64_t activity);
     // Puts a command's word into the field, or lists the actions.
     void complete();
     // Puts an earlier query into the field. False when there is none.
@@ -250,6 +260,8 @@ private:
     int waits_ = 0;
     aui::ObservationTracked<std::optional<bool>> previewing_; // what its key chose; otherwise it depends on the settings and rows
     Shown preview_;
+    // What was clicked last; without a click those open that ask for it.
+    aui::ObservationTracked<std::pair<uint64_t, bool>> pill_;
     int previews_ = 0;
     bool shown_ = false;
     size_t opened_ = 0; // by which shortcut

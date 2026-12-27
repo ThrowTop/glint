@@ -55,7 +55,7 @@ glint.on("open", function()
 end)
 
 -- Keys in the launcher, any of them: choose (Enter), actions, complete (Tab), back, leave (Escape), close, down, up,
--- page down, page up, recall (the query before), preview, mark (a file, for what is done with several), tasks, settings,
+-- page down, page up, recall (the query before), refresh, preview, mark (a file, for what is done with several), tasks, settings,
 -- open 1 to open 9. The settings window lists them all, on its page Shortcuts.
 glint.key("ctrl+l", "actions")
 glint.key("f1", false)                             -- does nothing
@@ -70,5 +70,5 @@ glint.command("hi", function(query) return { { title = "Hello " .. query } } end
 -- What an extension is told, or false to switch it off. The settings window lists what each one knows. "keywords" gives
 -- the words that call it other ones.
 glint.extension("youtube", { folder = "D:/Videos" })
-glint.extension("ask", { keywords = { ask = "claude" } })
+glint.extension("currency", { keywords = { cc = "money" } })
 glint.extension("emoji", false)

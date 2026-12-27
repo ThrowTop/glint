@@ -40,7 +40,7 @@ struct PanelCommand {
 inline constexpr PanelCommand panelCommands[] = {{"choose", "Open"}, {"actions", "Actions"},
     {"complete", "Complete, or Actions"}, {"back", "Back"}, {"leave", "Back, or Close"}, {"close", "Close"},
     {"down", "Down"}, {"up", "Up, or What Was Typed Before"}, {"page down", "Page Down"}, {"page up", "Page Up"},
-    {"recall", "What Was Typed Before"}, {"preview", "Preview"}, {"mark", "Mark a File"}, {"tasks", "What Is Going On"}, {"settings", "Settings"},
+    {"recall", "What Was Typed Before"}, {"preview", "Preview"}, {"refresh", "Refresh"}, {"mark", "Mark a File"}, {"tasks", "What Is Going On"}, {"settings", "Settings"},
     {"open 1", "Open Row 1"}, {"open 2", "Open Row 2"}, {"open 3", "Open Row 3"}, {"open 4", "Open Row 4"},
     {"open 5", "Open Row 5"}, {"open 6", "Open Row 6"}, {"open 7", "Open Row 7"}, {"open 8", "Open Row 8"},
     {"open 9", "Open Row 9"}};
@@ -55,7 +55,8 @@ struct UsualKey {
 inline constexpr UsualKey usualKeys[] = {{"enter", "choose"}, {"escape", "leave"}, {"tab", "complete"},
     {"right", "actions"}, {"left", "back"}, {"backspace", "back"}, {"down", "down"}, {"up", "up"},
     {"pagedown", "page down"}, {"pageup", "page up"}, {"ctrl+j", "down"}, {"ctrl+n", "down"}, {"ctrl+k", "up"},
-    {"ctrl+p", "up"}, {"f1", "preview"}, {"ctrl+y", "preview"}, {"ctrl+space", "mark"}, {"ctrl+t", "tasks"}, {"ctrl+,", "settings"},
+    {"ctrl+p", "up"}, {"f1", "preview"}, {"ctrl+y", "preview"}, {"ctrl+space", "mark"}, {"ctrl+t", "tasks"}, {"ctrl+r", "refresh"},
+    {"ctrl+enter", "refresh"}, {"ctrl+,", "settings"},
     {"ctrl+1", "open 1"}, {"ctrl+2", "open 2"}, {"ctrl+3", "open 3"}, {"ctrl+4", "open 4"}, {"ctrl+5", "open 5"},
     {"ctrl+6", "open 6"}, {"ctrl+7", "open 7"}, {"ctrl+8", "open 8"}, {"ctrl+9", "open 9"}};
 // Those of the launcher's own actions of a row, which come before the ones above. Extensions give theirs with the row.

@@ -1,6 +1,6 @@
 -- Make passwords and IDs, or change a text: "gen", "tx words".
 --
--- "gen" makes identifiers, passwords and times. "tx words" changes a text: base64, web address, hash, letters.
+-- "gen" makes identifiers, passwords and times, "gen 10" also a number from 1 to 10, "gen 5-20" one between these. "tx words" changes a text: base64, web address, hash, letters.
 
 local ffi = require("ffi")
 local bit = require("bit")
@@ -79,11 +79,26 @@ local function row(text, what, symbol)
         action = function() glint.copy(text) end }
 end
 
-glint.command("gen", { title = "Generate", subtitle = "UUID, password, time", symbol = "wand.and.stars", words = "uuid password random" },
+-- Each as likely as the others.
+local function between(from, to)
+    local count = to - from + 1
+    local limit = 2 ^ 48 - 2 ^ 48 % count
+    while true do
+        local bytes, value = random(6), 0
+        for i = 0, 5 do value = value * 256 + bytes[i] end
+        if value < limit then return ("%d"):format(from + value % count) end
+    end
+end
+
+glint.command("gen", { title = "Generate", subtitle = "Random number, password, UUID, time", symbol = "wand.and.stars", words = "uuid password random number roll dice" },
     function(query)
+        local from, to = query:match("^%s*(%d+)%s*[-%s]%s*(%d+)%s*$")
+        if not from then from, to = 1, query:match("^%s*(%d+)%s*$") end
+        from, to = tonumber(from), tonumber(to)
+        local number = to and from <= to and to < 1e12 and row(between(from, to), ("From %d to %d; Ctrl+Enter for another"):format(from, to), "dice")
         local length = math.max(4, math.min(tonumber(query:match("%d+")) or 20, 128))
         local letters = "abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-        return {
+        local rows = {
             row(uuid(), "UUID", "number"),
             row(password(length, letters .. "!#$%&*+-=?@_"), length .. " letters, digits and signs; a number changes that", "key"),
             row(password(length, letters), length .. " letters and digits", "key"),
@@ -92,6 +107,8 @@ glint.command("gen", { title = "Generate", subtitle = "UUID, password, time", sy
             row(os.date("!%Y-%m-%dT%H:%M:%SZ"), "Now, ISO 8601", "clock"),
             row(os.date("%Y-%m-%d"), "Today", "calendar"),
         }
+        if number then table.insert(rows, 1, number) end
+        return rows
     end)
 
 glint.command("tx", { title = "Change Text", subtitle = "Base64, hash, letters; takes the clipboard", symbol = "textformat",

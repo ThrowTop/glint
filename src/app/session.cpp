@@ -343,13 +343,6 @@ void Session::tell(ExtensionHost::Query asked) {
 }
 
 void Session::fillSearch(Page& page) {
-    if (page.query.empty()) {
-        // What still goes on is shown above the panel.
-        for (const Activity& activity : activities_) {
-            if (activity.state != Activity::State::running)
-                page.own.push_back(rowFor(activity));
-        }
-    }
     const std::string keyword = splitCommand(page.query).first;
     if (!keyword.empty() && std::ranges::contains(commands_, keyword, &ExtensionCommand::keyword))
         return;
@@ -425,12 +418,6 @@ void Session::takeActivity(Activity activity) {
         *known = std::move(activity);
     if (startsLater_)
         startExtensionsSoon();
-    Page& search = pages_.front();
-    if (search.query.empty()) {
-        search.own.clear();
-        fillSearch(search);
-        arrange(search);
-    }
     if (top().kind == Page::Kind::tasks)
         ask(top());
     callbacks_.changed();
@@ -528,6 +515,14 @@ void Session::close() {
     if (std::exchange(open_, false))
         extensions_->happened("close");
     extensions_->closed();
+    // What has ended was shown now; the list still has the latest.
+    size_t ended = 0;
+    std::erase_if(activities_, [&](Activity& activity) {
+        if (activity.state == Activity::State::running)
+            return false;
+        activity.seen = true;
+        return ++ended > 20;
+    });
     reset();
 }
 
@@ -560,6 +555,11 @@ bool Session::staysOpen(size_t rowIndex, size_t actionIndex) const {
     case ActionKind::command:
     case ActionKind::uninstall:
     case ActionKind::stopActivity: return true;
+    case ActionKind::item: {
+        const Row& row = top().kind == Page::Kind::actions ? *top().origin : rows()[rowIndex];
+        const auto command = std::ranges::find(commands_, row.item.id, idOf);
+        return command != commands_.end() && command->keepsOpen;
+    }
     case ActionKind::extension: {
         const Row& row =
             top().kind == Page::Kind::actions && !rows()[rowIndex].extension.query ? *top().origin : rows()[rowIndex];
@@ -597,7 +597,7 @@ bool Session::act(size_t rowIndex, size_t actionIndex) {
     return done;
 }
 
-bool Session::runCommand(const std::string& id) {
+bool Session::runCommand(const std::string& id, std::string typed) {
     if (loadingCommands_) {
         chosenMeanwhile_ = id;
         return true;
@@ -605,15 +605,21 @@ bool Session::runCommand(const std::string& id) {
     const auto command = std::ranges::find(commands_, id, idOf);
     if (command == commands_.end())
         return false;
-    extensions_->run(*command);
+    extensions_->run(*command, std::move(typed));
     return true;
 }
 
-bool Session::run(const std::string& title) {
+std::string Session::typed() const {
+    const std::string& query = pages_.front().query;
+    const auto [keyword, rest] = splitCommand(query);
+    return !keyword.empty() && std::ranges::contains(commands_, keyword, &ExtensionCommand::keyword) ? rest : query;
+}
+
+bool Session::run(const std::string& title, std::string typed) {
     const auto command = std::ranges::find_if(commands_,
         [&](const ExtensionCommand& command) { return command.keyword.empty() && sameText(command.title, title); });
     if (command != commands_.end())
-        return runCommand(idOf(*command));
+        return runCommand(idOf(*command), std::move(typed));
     const Item* const item = search_.named(title);
     if (!item)
         return false;

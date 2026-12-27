@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <format>
 #include <optional>
+#include <ranges>
 #include <string>
 
 using namespace aui;
@@ -188,44 +189,101 @@ struct Surface {
     }
 };
 
-// Work that goes on, above the panel. A click shows all of it, and the cross ends it.
+// Work that goes on or has just ended, above the panel. A click opens the pill, over the panel, to say all of it.
 struct TaskView {
     struct Props {
         PanelModel* model;
         uint64_t id;
-        std::string title, text;
+        Activity::State state;
+        std::string title, text, details;
+        bool file, copy;
         double progress;
+        bool open;
         Surface surface;
         bool operator==(const Props&) const = default;
     } props;
 
-    void body() {
-        props.surface.behind(HStack({.alignment = VerticalAlignment::Center, .spacing = 8}, [&] {
+    void head() {
+        const bool running = props.state == Activity::State::running;
+        HStack({.alignment = VerticalAlignment::Center, .spacing = 8}, [&] {
             HStack({.alignment = VerticalAlignment::Center, .spacing = 8}, [&] {
-                if (props.progress < 0)
+                if (!running)
+                    Image({.systemName = props.state == Activity::State::failed ? "exclamationmark.triangle.fill" : "checkmark.circle.fill"})
+                        .foregroundStyle(ShapeStyle::Secondary);
+                else if (props.progress < 0)
                     ProgressView().controlSize(ControlSize::Small);
-                Text(props.title).font(face(props.model, 12, Font::Weight::Medium)).lineLimit(1);
-                if (props.progress >= 0)
+                Text(props.title).font(face(props.model, props.open ? 13 : 12, Font::Weight::Medium)).lineLimit(1);
+                if (running && props.progress >= 0 && !props.open)
                     ProgressView(props.progress).controlSize(ControlSize::Small).frame({.width = 72});
-                const std::string percent = props.progress >= 0 ? std::format("{:.0f} %", props.progress * 100) : "";
-                if (const std::string& said = percent.empty() ? props.text : percent; !said.empty())
+                const std::string percent = running && props.progress >= 0 ? std::format("{:.0f} %", props.progress * 100) : "";
+                if (const std::string& said = percent.empty() ? props.text : percent; !said.empty() && !props.open)
                     Text(said)
                         .font(face(props.model, 12))
                         .monospacedDigit()
                         .foregroundStyle(ShapeStyle::Secondary)
                         .lineLimit(1)
                         .layoutPriority(1);
+                if (props.open)
+                    Spacer();
             })
                 .contentShape(Rectangle{})
-                .onClick([this] { props.model->showTasks(); });
+                .onClick([this] { props.model->togglePill(props.id); });
             Image({.systemName = "xmark.circle.fill"})
                 .foregroundStyle(ShapeStyle::Secondary)
                 .contentShape(Rectangle{})
-                .onClick([this] { props.model->stopTask(props.id); });
+                .onClick([this] { props.model->dropPill(props.id); });
         })
-            .padding(Edge::Set::Horizontal, 12)
-            .frame({.height = Look::taskHeight}), Capsule{});
+            .frame({.height = Look::taskHeight});
+    }
 
+    void all() {
+        VStack({.alignment = HorizontalAlignment::Leading, .spacing = 8}, [&] {
+            if (props.state == Activity::State::running && props.progress >= 0)
+                ProgressView(props.progress);
+            // At the end the details say it.
+            if (!props.text.empty() && (props.details.empty() || props.state != Activity::State::done))
+                Text(props.text).font(face(props.model, 12)).foregroundStyle(ShapeStyle::Secondary).lineLimit(4);
+            size_t shown = 0;
+            for (const auto part : std::views::split(std::string_view(props.details), '\n')) {
+                const std::string_view line(part.begin(), part.end());
+                if (line.empty() || ++shown > 8)
+                    continue;
+                const size_t tab = line.find('\t');
+                if (tab == std::string_view::npos) {
+                    Text(std::string(line)).font(face(props.model, 12)).lineLimit(3);
+                    continue;
+                }
+                HStack({.alignment = VerticalAlignment::FirstTextBaseline, .spacing = 8}, [&] {
+                    Text(std::string(line.substr(0, tab))).font(face(props.model, 12)).foregroundStyle(ShapeStyle::Secondary);
+                    Spacer();
+                    Text(std::string(line.substr(tab + 1))).font(face(props.model, 17, Font::Weight::Semibold)).monospacedDigit().lineLimit(1);
+                });
+            }
+            HStack({.spacing = 8}, [&] {
+                Spacer();
+                if (props.copy || !props.details.empty())
+                    Button("Copy", [this] { props.model->copyOf(props.id); });
+                if (props.file) {
+                    Button("Show in Folder", [this] { props.model->openFileOf(props.id, true); });
+                    Button("Open", [this] { props.model->openFileOf(props.id, false); });
+                }
+                if (props.state == Activity::State::running)
+                    Button("Stop", [this] { props.model->stopTask(props.id); });
+            });
+        })
+            .padding(Edge::Set::Bottom, 12)
+            .transition(Transition::opacity);
+    }
+
+    void body() {
+        props.surface.behind(VStack({.alignment = HorizontalAlignment::Leading, .spacing = 0}, [&] {
+            head();
+            if (props.open)
+                all();
+        })
+            .padding(Edge::Set::Horizontal, props.open ? 16 : 12)
+            .frame({.width = props.open ? Look::openTaskWidth : FixedFrame{}.width})
+            .clipShape(RoundedRectangle{Look::taskHeight / 2}), RoundedRectangle{Look::taskHeight / 2});
     }
 };
 
@@ -586,32 +644,43 @@ void Panel::tasks() {
     const Surface surface(model->config());
     std::vector<TaskView::Props> shown;
     size_t more = 0;
-    for (const Activity& activity : model->session().activities()) {
-        if (activity.state != Activity::State::running)
-            continue;
+    const uint64_t open = model->openPill();
+    for (const Activity* activity : model->pills()) {
         if (shown.size() == 3) {
             ++more;
             continue;
         }
         shown.push_back({.model = model,
-            .id = activity.id,
-            .title = activity.title,
-            .text = activity.text,
-            .progress = activity.progress,
+            .id = activity->id,
+            .state = activity->state,
+            .title = activity->title,
+            .text = activity->text,
+            .details = activity->details,
+            .file = !activity->file.empty(),
+            .copy = !activity->copy.empty(),
+            .progress = activity->progress,
+            .open = activity->id == open,
             .surface = surface});
-
     }
-    HStack({.spacing = 8}, [&] {
+    HStack({.alignment = VerticalAlignment::Top, .spacing = 8}, [&] {
         ForEach(shown, &TaskView::Props::id, [](const TaskView::Props& task) {
             View<TaskView>(TaskView::Props(task)).transition(Transition::opacity);
         });
         if (more)
-            Text(std::format("{} more", more)).font(face(model, 12)).foregroundStyle(ShapeStyle::Secondary);
+            Text(std::format("{} more", more))
+                .font(face(model, 12))
+                .foregroundStyle(ShapeStyle::Secondary)
+                .frame({.height = Look::taskHeight})
+                .contentShape(Rectangle{})
+                .onClick([model] { model->showTasks(); });
     })
         .foregroundStyle(text(model->look()))
         .animation(model->motion(0.25f), shown.size())
+        .animation(model->motion(0.35f), open)
         .frame({.maxWidth = model->look().width, .alignment = Alignment::Center})
-        .frame({.height = Look::taskRoom, .alignment = Alignment::Top});
+        .frame({.height = Look::taskRoom, .alignment = Alignment::Top})
+        // An open one lies over the panel.
+        .zIndex(1);
 }
 
 void Panel::body() {

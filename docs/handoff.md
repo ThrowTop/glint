@@ -52,6 +52,8 @@ works. **At the end Glint runs again without `GLINT_DATA`.**
 
 ## Decided by the owner
 
+- All extensions are on in a new installation. Taken out: `ask` and the part of `selection` that used Claude (its answers had no place to
+  be read; perhaps later again, with Codex too), `news`, `random`, `record`, `tasks`; `coin` is part of `currency` (`cc`), `tube` of `youtube`.
 - The licence is PolyForm Noncommercial with use at work allowed, selling not, and any licence for extensions (`LICENSE.md`). So it is
   "source available", not "open source".
 - The name is Glint; the icon is design 6, "Pane" ("for now"), drawn by `python make.py` in `C:\custom\code\cpp\glint-icon`, which
@@ -67,8 +69,7 @@ works. **At the end Glint runs again without `GLINT_DATA`.**
 
 ## Queue
 
-1. Which extensions are on in a new installation: a list of 43 on and 32 off was proposed to the owner; nothing is changed before
-   they agree. Who has Glint already keeps all as it is.
+1. Not tried with real keys: Ctrl+G, Ctrl+R and Ctrl+Enter (tested without the keys).
 2. What the owner finds while using it: this goes first.
 3. More ideas of its own.
 4. Live glass, once it no longer hides the launcher from OBS and screenshots.

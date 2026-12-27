@@ -51,7 +51,7 @@ local function place(window, x, y, width, height)
 end
 
 local function item(title, symbol, words, action)
-    glint.item { title = title, subtitle = "The window in front", symbol = symbol, words = "window layout snap " .. words, action = function()
+    glint.item { title = title, subtitle = "Moves the window in front", symbol = symbol, words = "window layout snap " .. words, action = function()
         local window = front()
         if window then action(window) end
     end }
@@ -84,7 +84,6 @@ part("Middle Third", half, "center", 1 / 3, 0, 1 / 3, 1)
 part("Last Third", half, "right", 2 / 3, 0, 1 / 3, 1)
 part("First Two Thirds", half, "left", 0, 0, 2 / 3, 1)
 part("Last Two Thirds", half, "right", 1 / 3, 0, 2 / 3, 1)
-part("Almost Full Screen", box, "large", 0.04, 0.04, 0.92, 0.92)
 
 item("Center Window", box, "middle", function(window)
     local area, seen = work(user.MonitorFromWindow(window, 2)), ffi.new("layout_rect")

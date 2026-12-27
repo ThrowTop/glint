@@ -24,6 +24,8 @@ AppleUIKit, is not public yet, so for now only the owner can build it.
 | Ctrl+J, Ctrl+K | Down and up |
 | Ctrl+, | Settings |
 | Ctrl+T | What is going on, such as downloads |
+| Ctrl+G | Searches the web for what is typed, or for the text selected in the window before |
+| Ctrl+R, Ctrl+Enter | Asks again, such as for another random number |
 
 These are the usual ones. The page Shortcuts of the settings changes any of them and adds others, also some that work
 everywhere in Windows.
@@ -50,7 +52,7 @@ glint.hotkey("alt+v", "c ")                                      -- opens the cl
 glint.hotkey("ctrl+alt+left", { run = "Left Half" })             -- without opening the launcher
 glint.hotkey("ctrl+alt+a", { run = "Act on Selected Files" })    -- those selected in Explorer
 glint.extension("weather", { place = "Amsterdam" })
-glint.extension("ask", { keywords = { ask = "claude" } })         -- another word for a command
+glint.extension("currency", { keywords = { cc = "money" } })         -- another word for a command
 glint.item { title = "Start Work", action = function()
     glint.start("Visual Studio Code")
     glint.open("https://github.com")
