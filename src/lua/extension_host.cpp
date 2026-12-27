@@ -58,7 +58,7 @@ std::vector<ExtensionRow> Extension::readRows(lua_State* state, uint64_t query) 
     };
     const auto filePath = [&](const char* field) {
         const std::string file = stringField(state, field);
-        return file.empty() ? file : toUtf8Text(lua.folder() / std::u8string(file.begin(), file.end()));
+        return file.empty() || file.starts_with("https://") ? file : toUtf8Text(lua.folder() / std::u8string(file.begin(), file.end()));
     };
     // The action described by the table on top, which can be the row itself.
     const auto readAction = [&](std::string title, std::vector<ExtensionAction>& actions) {
@@ -76,6 +76,7 @@ std::vector<ExtensionRow> Extension::readRows(lua_State* state, uint64_t query) 
     };
 
     const size_t count = std::min<size_t>(lua_objlen(state, -1), 300);
+    const auto columns = static_cast<size_t>(std::clamp(numberField(state, "columns", 0), 0.0, 12.0));
     for (size_t i = 1; i <= count; ++i) {
         lua_rawgeti(state, -1, static_cast<int>(i));
         if (lua_istable(state, -1)) {
@@ -88,6 +89,7 @@ std::vector<ExtensionRow> Extension::readRows(lua_State* state, uint64_t query) 
                 .accessory = stringField(state, "accessory"),
                 .progress = numberField(state, "progress", -1),
                 .file = filePath("file"),
+                .columns = columns,
                 .extension = index,
                 .query = query};
             lua_pushstring(state, "preview");

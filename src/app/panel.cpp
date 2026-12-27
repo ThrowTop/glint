@@ -27,7 +27,7 @@ void picture(const NSImage& image, const std::string& symbol, float size) {
         Image(image).resizable().frame({.width = size, .height = size});
     } else if (!symbol.empty() && static_cast<unsigned char>(symbol[0]) >= 0x80) {
         // Any other character, such as an emoji.
-        Text(symbol).font(Font::system(size * 0.75f)).frame({.width = size, .height = size});
+        Text(symbol).font(Font::system(size * 0.75f)).lineLimit(1).frame({.width = size, .height = size});
     } else {
         Image({.systemName = symbol.empty() ? Str("puzzlepiece.extension") : Str(symbol)})
             .font(Font::system(size * 0.56f, Font::Weight::Medium))
@@ -103,6 +103,55 @@ struct RowView {
     }
 };
 
+struct TileView {
+    struct Props {
+        PanelModel* model;
+        size_t index, columns;
+        NSImage image;
+        std::string title, symbol, color;
+        bool operator==(const Props&) const = default;
+    } props;
+
+    void body() {
+        const float width = layout::tileWidth(props.columns), height = layout::tileHeight(props.columns);
+        const bool named = props.columns <= 6;
+        VStack({.spacing = 0},
+            [&] {
+                ZStack([&] {
+                    if (const auto color = colorOf(props.color))
+                        RoundedRectangle{layout::rowRadius - 4}.fill(*color);
+                    else if (props.image && named)
+                        Image(props.image)
+                            .resizable()
+                            .scaledToFill()
+                            .frame({.width = width - 8, .height = height - layout::tileCaption - 8})
+                            .clipShape(RoundedRectangle{layout::rowRadius - 4});
+                    else
+                        picture(props.image, props.symbol, std::min(width, height) * 0.62f);
+                }).frame({.width = width - 8, .height = height - 8 - (named ? layout::tileCaption : 0)});
+                if (named)
+                    Text(props.title)
+                        .font(face(props.model, 11))
+                        .foregroundStyle(ShapeStyle::Secondary)
+                        .lineLimit(1)
+                        .frame({.height = layout::tileCaption});
+            })
+            .padding(4)
+            .frame({.width = width, .height = height})
+            .contentShape(Rectangle{})
+            .onHover([this](bool inside) {
+                if (inside)
+                    props.model->point(props.index);
+            })
+            .onClick([this] { props.model->activate(props.index); });
+    }
+};
+
+struct TileLine {
+    size_t index;
+    std::vector<TileView::Props> tiles;
+};
+
 } // namespace
 
 bool Panel::cursorAtEnd() const {
@@ -150,6 +199,12 @@ void Panel::field() {
                 .onKeyPress(KeyPress::Phases::Down | KeyPress::Phases::Repeat, [this](const KeyPress& press) {
                     return key(press) ? KeyPress::Result::Handled : KeyPress::Result::Ignored;
                 });
+            // Small tiles have no names of their own.
+            if (model->columns() > 6)
+                Text(model->rows()[model->selected.get()].title)
+                    .font(face(props.model, 13))
+                    .foregroundStyle(ShapeStyle::Secondary)
+                    .lineLimit(1);
         })
         .padding(Edge::Set::Horizontal, 12)
         .frame({.height = layout::fieldHeight});
@@ -179,9 +234,9 @@ bool Panel::key(const KeyPress& press) {
     }
     const auto page = static_cast<int>(model->visibleRows());
     if (press.key == KeyEquivalent::UpArrow)
-        model->move(-1);
+        model->moveLines(-1);
     else if (press.key == KeyEquivalent::DownArrow)
-        model->move(1);
+        model->moveLines(1);
     else if (press.key == KeyEquivalent::PageUp)
         model->move(-page);
     else if (press.key == KeyEquivalent::PageDown)
@@ -193,9 +248,13 @@ bool Panel::key(const KeyPress& press) {
     else if (press.key == KeyEquivalent::Tab)
         return model->complete(), true;
     else if (press.key == KeyEquivalent::RightArrow)
-        return !held(EventModifiers::Shift) && cursorAtEnd() && model->showActions();
+        return !held(EventModifiers::Shift) && cursorAtEnd() &&
+               (model->columns() ? (model->move(1), true) : model->showActions());
     else if (press.key == KeyEquivalent::LeftArrow)
-        return !held(EventModifiers::Shift) && cursorAtStart() && model->back();
+        // Among tiles it moves the selection as long as there is one before.
+        return !held(EventModifiers::Shift) &&
+               (model->columns() && cursorAtEnd() && model->selected.get() ? (model->move(-1), true)
+                                                                           : cursorAtStart() && model->back());
     else if (press.key == KeyEquivalent::Delete)
         return model->query.get().empty() && model->back();
     else
@@ -250,6 +309,65 @@ void Panel::list(const Session::Page& page, bool top, float height) {
     });
 }
 
+void Panel::tiles(const Session::Page& page, bool top, float height) {
+    PanelModel* model = props.model;
+    const size_t columns = Session::columnsOf(page);
+    size_t selected = top ? model->selected.get() : model->pages()[size_t(&page - model->pages().data()) + 1].left;
+    selected = std::min(selected, page.rows.size() - 1);
+    std::vector<TileLine> lines;
+    for (size_t i = 0; i < page.rows.size(); ++i) {
+        const Row& row = page.rows[i];
+        if (i % columns == 0)
+            lines.push_back({.index = lines.size()});
+        lines.back().tiles.push_back({.model = model,
+            .index = i,
+            .columns = columns,
+            .image = model->tile(row),
+            .title = row.title,
+            .symbol = row.symbol,
+            .color = row.color});
+    }
+    const float width = layout::tileWidth(columns), tall = layout::tileHeight(columns);
+    const size_t line = selected / columns;
+    ScrollViewReader([&](ScrollViewProxy proxy) {
+        ScrollView([&] {
+            ZStack({.alignment = Alignment::TopLeading}, [&] {
+                RoundedRectangle{layout::rowRadius}
+                    .fill(Color::Primary.withOpacity(0.14))
+                    .frame({.width = width, .height = tall})
+                    .offset(static_cast<float>(selected % columns) * (width + layout::tileSpacing),
+                        static_cast<float>(line) * (tall + layout::tileSpacing))
+                    .animation(Animation::snappy(0.14f), selected);
+                VStack({.alignment = HorizontalAlignment::Leading, .spacing = layout::tileSpacing}, [&] {
+                    ForEach(lines, &TileLine::index, [](const TileLine& line) {
+                        HStack({.spacing = layout::tileSpacing}, [&] {
+                            ForEach(line.tiles, &TileView::Props::index,
+                                [](const TileView::Props& tile) { View<TileView>(TileView::Props(tile)); });
+                        });
+                    });
+                });
+            })
+                .frame({.maxWidth = infinity, .alignment = Alignment::Leading})
+                .padding(Edge::Set::Bottom, layout::padding);
+        })
+            .frame({.height = height})
+            .onChange(line, [proxy](size_t, size_t now) { proxy.scrollTo(now); })
+            .offset(top ? 0 : -(layout::width - 2 * layout::padding))
+            .opacity(top ? 1 : 0)
+            .transition(Transition::move(Edge::Set::Trailing).combined(Transition::opacity));
+    });
+}
+
+float Panel::heightOf(const Session::Page& page) const {
+    const float most = layout::listHeight(props.model->visibleRows());
+    if (const size_t columns = Session::columnsOf(page)) {
+        const auto lines = static_cast<float>((page.rows.size() + columns - 1) / columns);
+        return std::min(
+            most, lines * (layout::tileHeight(columns) + layout::tileSpacing) - layout::tileSpacing + layout::padding);
+    }
+    return std::min(most, layout::listHeight(page.rows.size()));
+}
+
 void Panel::lists(float height) {
     PanelModel* model = props.model;
     const std::vector<Session::Page>& pages = model->pages();
@@ -257,7 +375,10 @@ void Panel::lists(float height) {
         [&] {
             ForEach(pages, &Session::Page::id, [&](const Session::Page& page) {
                 const bool top = &page == &pages.back();
-                list(page, top, layout::listHeight(std::min(page.rows.size(), model->visibleRows())));
+                if (Session::columnsOf(page))
+                    tiles(page, top, heightOf(page));
+                else
+                    list(page, top, heightOf(page));
             });
         })
         .frame({.width = layout::width - 2 * layout::padding, .height = height, .alignment = Alignment::Top})
@@ -314,8 +435,7 @@ void Panel::body() {
     const std::string notice = model->notice();
     const Shown* shown = model->preview();
     const float width = layout::width + (shown ? layout::previewWidth : 0);
-    const float height =
-        layout::listHeight(shown ? model->visibleRows() : std::min(pages.back().rows.size(), model->visibleRows()));
+    const float height = shown ? layout::listHeight(model->visibleRows()) : heightOf(pages.back());
     const bool glass = model->glass() != GlassSetting::none;
     const std::optional<Color> tint = colorOf(model->config().tint);
     VStack({.spacing = 0},

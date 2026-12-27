@@ -144,6 +144,12 @@ public:
     // All pages, the search first.
     const std::vector<Page>& pages() const { return pages_; }
     // How many pages lie below the top one.
+    // How many tiles stand beside each other; 0 for a list.
+    size_t columns() const { return columnsOf(top()); }
+    static size_t columnsOf(const Page& page) {
+        // Only when nothing else is among them.
+        return page.own.empty() && !page.rows.empty() ? page.rows.front().extension.columns : 0;
+    }
     size_t depth() const { return pages_.size() - 1; }
     // What the top page is about; empty for the search.
     const std::string& title() const { return top().title; }

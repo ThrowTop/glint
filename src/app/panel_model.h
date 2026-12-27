@@ -2,6 +2,7 @@
 
 #include "aui.h"
 
+#include "app/pictures.h"
 #include "app/session.h"
 #include "platform/windows_preview.h"
 #include "platform/windows_shortcut.h"
@@ -26,6 +27,15 @@ inline constexpr float rowRadius = 14;
 inline constexpr float noticeHeight = 32;
 inline constexpr float previewWidth = 380;
 inline constexpr float margin = 48; // around the panel, for its shadow
+inline constexpr float tileSpacing = 6;
+inline constexpr float tileCaption = 18;
+// Tiles are square, with their names below when they are large enough for it.
+inline constexpr float tileWidth(size_t columns) {
+    return (width - 2 * padding - static_cast<float>(columns - 1) * tileSpacing) / static_cast<float>(columns);
+}
+inline constexpr float tileHeight(size_t columns) {
+    return columns > 6 ? tileWidth(columns) : tileWidth(columns) * 0.7f + tileCaption;
+}
 inline constexpr float listHeight(size_t rows) {
     return rows ? static_cast<float>(rows) * (rowHeight + rowSpacing) - rowSpacing + padding : 0;
 }
@@ -59,11 +69,14 @@ public:
     const std::vector<Row>& rows() const { return pages().back().rows; }
     std::string notice() const;
     aui::NSImage icon(const Row& row);
+    // The same for a tile, large.
+    aui::NSImage tile(const Row& row);
 
     // Of the selected row; null while the preview is not shown.
     const Shown* preview();
     void togglePreview();
 
+    size_t columns() const { return session_.columns(); }
     size_t visibleRows() const { return static_cast<size_t>(maximumRows_); }
     // Of the window, with the most rows and the shadow around the panel.
     aui::CGSize windowSize() const {
@@ -96,6 +109,8 @@ public:
 
     void setQuery(std::string text);
     void move(int by);
+    // By rows of tiles, or as move in a list.
+    void moveLines(int by);
     void point(size_t index);
     // Does an action of a row; the first is Enter's.
     void activate(size_t row, size_t action = 0);
@@ -153,7 +168,7 @@ private:
         aui::NSImage image;
     };
     std::unordered_map<std::string, CachedIcon> storeIcons_;
-    std::unordered_map<std::string, aui::NSImage> fileIcons_; // of image files, and of files by "of:" and the path
+    Pictures pictures_{[this] { redraw(); }};
 
     Session session_;
     int maximumRows_;

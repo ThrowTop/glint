@@ -1,0 +1,54 @@
+#pragma once
+
+#include "aui.h"
+
+#include <deque>
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <unordered_map>
+#include <vector>
+
+namespace launcher {
+
+// Reads pictures for the rows on a few threads, which end when there is nothing more to read. For the main thread.
+class Pictures {
+public:
+    enum class Source {
+        image, // a file, or an address on the web
+        icon   // of a file or program
+    };
+
+    // The function is called on the main thread when there are new ones.
+    explicit Pictures(std::function<void()> changed);
+    ~Pictures();
+    Pictures(const Pictures&) = delete;
+    Pictures& operator=(const Pictures&) = delete;
+
+    // Empty until it is read, and for what cannot be read. The size is that of the longer side in pixels; icons have
+    // their own.
+    aui::NSImage find(Source source, const std::string& of, int size);
+    // Not what is still to be read, nor the large ones.
+    void closed();
+
+private:
+    struct Wanted {
+        std::string key;
+        Source source;
+        std::string of;
+        int size;
+    };
+    struct Work;
+
+    static void read(const std::shared_ptr<Work>& work, std::stop_token stop);
+    void take();
+
+    std::function<void()> changed_;
+    std::unordered_map<std::string, aui::NSImage> images_;
+    std::shared_ptr<Work> work_;
+    std::vector<std::jthread> threads_;
+};
+
+} // namespace launcher

@@ -1,6 +1,5 @@
 #include "app/panel_model.h"
 
-#include "platform/windows_icons.h"
 #include "platform/windows_text.h"
 
 #include <windows.h>
@@ -178,6 +177,7 @@ void PanelModel::hide() {
         panel->orderOut();
     // Now, so the next opening finds it ready.
     settled = false;
+    pictures_.closed();
     session_.reset();
     follow(0);
 }
@@ -234,43 +234,10 @@ std::string PanelModel::notice() const {
 }
 
 NSImage PanelModel::icon(const Row& row) {
-    if (!row.iconFile.empty()) {
-        const auto [found, added] = fileIcons_.try_emplace(row.iconFile);
-        // Read once, on a thread of its own: the row has its symbol until then.
-        if (added) {
-            std::thread([this, alive = std::weak_ptr(alive_), file = row.iconFile] {
-                CGImageSource source{URL::fileURLWithPath(file)};
-                CGImage image = source.createThumbnailAtIndex(0, {.thumbnailMaxPixelSize = IconStore::size,
-                                                                     .createThumbnailFromImageAlways = true,
-                                                                     .createThumbnailWithTransform = true});
-                if (image) {
-                    DispatchQueue::main.async(guard(alive, [this, file, image = std::move(image)]() mutable {
-                        fileIcons_[file] = NSImage(std::move(image));
-                        redraw();
-                    }));
-                }
-            }).detach();
-        }
-        return found->second;
-    }
-    if (!row.iconOf.empty()) {
-        const auto [found, added] = fileIcons_.try_emplace("of:" + row.iconOf);
-        if (added) {
-            std::thread([this, alive = std::weak_ptr(alive_), file = row.iconOf] {
-                if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE)))
-                    return;
-                if (auto pixels = readIcon(file)) {
-                    DispatchQueue::main.async(
-                        guard(alive, [this, file, pixels = std::make_shared<const IconPixels>(std::move(*pixels))] {
-                            fileIcons_["of:" + file] = imageOf(pixels);
-                            redraw();
-                        }));
-                }
-                CoUninitialize();
-            }).detach();
-        }
-        return found->second;
-    }
+    if (!row.iconFile.empty())
+        return pictures_.find(Pictures::Source::image, row.iconFile, IconStore::size);
+    if (!row.iconOf.empty())
+        return pictures_.find(Pictures::Source::icon, row.iconOf, IconStore::size);
     const IconStore::Icon* stored = session_.icons().find(row.iconKey);
     if (!stored || !stored->pixels)
         return {};
@@ -280,6 +247,12 @@ NSImage PanelModel::icon(const Row& row) {
         cached.image = imageOf(cached.pixels);
     }
     return cached.image;
+}
+
+NSImage PanelModel::tile(const Row& row) {
+    if (row.iconFile.empty())
+        return icon(row);
+    return pictures_.find(Pictures::Source::image, row.iconFile, 360);
 }
 
 const Row* PanelModel::previewed() const {
@@ -293,7 +266,8 @@ const Shown* PanelModel::preview() {
     const Row* const row = previewed();
     if (!row)
         return nullptr;
-    const bool offered = std::ranges::any_of(
+    // Tiles need the width.
+    const bool offered = !session_.columns() && std::ranges::any_of(
         session_.pages().back().rows, [](const Row& each) { return each.extension.preview != ExtensionPreview(); });
     if (!previewing_.get().value_or(session_.config().preview || offered))
         return nullptr;
@@ -399,6 +373,19 @@ void PanelModel::move(int by) {
         selected = static_cast<size_t>(std::clamp<ptrdiff_t>(now + by, 0, last));
 }
 
+void PanelModel::moveLines(int by) {
+    const auto columns = static_cast<ptrdiff_t>(session_.columns());
+    if (!columns)
+        return move(by);
+    const auto last = static_cast<ptrdiff_t>(session_.rows().size()) - 1;
+    const auto now = static_cast<ptrdiff_t>(selected.get());
+    // Into the last line even where it has no tile below.
+    if (now + by * columns > last && now / columns < last / columns)
+        move(static_cast<int>(last - now));
+    else if (now + by * columns >= 0 && now + by * columns <= last)
+        move(by * static_cast<int>(columns));
+}
+
 void PanelModel::point(size_t index) {
     POINT pointer{};
     GetCursorPos(&pointer);
@@ -431,6 +418,7 @@ void PanelModel::activate(size_t row, size_t action) {
     if (!session_.act(row, action))
         MessageBeep(MB_ICONWARNING);
     settled = false;
+    pictures_.closed();
     session_.reset();
     follow(0);
 }
@@ -447,9 +435,9 @@ bool PanelModel::press(const std::string& shortcut) {
 bool PanelModel::command(std::string_view name) {
     const int page = maximumRows_;
     if (name == "down")
-        move(1);
+        moveLines(1);
     else if (name == "up")
-        move(-1);
+        moveLines(-1);
     else if (name == "page down")
         move(page);
     else if (name == "page up")

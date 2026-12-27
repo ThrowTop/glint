@@ -6,7 +6,7 @@
 ---@class launcher.Action One of `action`, `page` and `query`.
 ---@field title? string In `actions` only.
 ---@field action? fun()
----@field page? fun(query: string): launcher.Row[]? Opens a page of its own, which this function answers.
+---@field page? fun(query: string): launcher.Rows? Opens a page of its own, which this function answers.
 ---@field query? string Puts this into the field.
 ---@field keepOpen? boolean The panel stays, and asks again when the action has ended.
 ---@field symbol? string An SF Symbol of the launcher's symbols.txt.
@@ -22,7 +22,7 @@
 ---@field subtitle? string
 ---@field actionTitle? string What Enter does, in the list of actions; otherwise "Open".
 ---@field actions? launcher.Action[] More, on the right arrow. Without one in the row, Enter does the first.
----@field icon? string An image file, from the extension's folder or a whole path.
+---@field icon? string An image: a file in the extension's folder, a whole path or an https address.
 ---@field iconOf? string A file or program, shown with its own icon.
 ---@field symbol? string An SF Symbol of the launcher's symbols.txt, or an emoji.
 ---@field color? string "#rrggbb", shown in place of the icon.
@@ -31,6 +31,10 @@
 ---@field preview? string|launcher.Preview Beside the rows.
 ---@field file? string What the row is. It gives the row its icon, its preview, "Open", "Show in Folder", "Copy Path" and what
 ---the extensions can do with files.
+
+---@class launcher.Rows Also just a list of rows.
+---@field columns? integer 1 to 12: shows them as tiles, this many beside each other, with their icon, symbol or color large.
+---@field [integer] launcher.Row
 
 ---@class launcher.Item Found by the search like a program.
 ---@field title string
@@ -122,29 +126,29 @@ launcher.settings = {}
 ---Answers "keyword ..." with rows. Nothing else is asked then.
 ---@param keyword string One word.
 ---@param about launcher.About How the search shows it.
----@param handler fun(query: string): launcher.Row[]?
----@overload fun(keyword: string, handler: fun(query: string): launcher.Row[]?)
+---@param handler fun(query: string): launcher.Rows?
+---@overload fun(keyword: string, handler: fun(query: string): launcher.Rows?)
 function launcher.command(keyword, about, handler) end
 
 ---@param item launcher.Item
 function launcher.item(item) end
 
 ---Sees everything that is typed and is not another extension's command.
----@param handler fun(query: string): launcher.Row[]?
+---@param handler fun(query: string): launcher.Rows?
 function launcher.query(handler) end
 
 ---Shows rows when nothing is typed, below the owner's own. Asked each time the launcher opens; it has to be quick, or
 ---the rows come late.
----@param handler fun(): launcher.Row[]?
+---@param handler fun(): launcher.Rows?
 function launcher.home(handler) end
 
 ---Adds to the actions of every row that is a file or program: gets its path and whether it is a folder, and gives a row for
 ---each action.
----@param handler fun(path: string, folder: boolean): launcher.Row[]?
+---@param handler fun(path: string, folder: boolean): launcher.Rows?
 function launcher.fileActions(handler) end
 
 ---Shows rows before the query has ended, in place of those shown before.
----@param rows launcher.Row[]
+---@param rows launcher.Rows
 function launcher.show(rows) end
 
 ---Tells how far an action is. It goes on while the launcher is closed, and the owner can stop it.

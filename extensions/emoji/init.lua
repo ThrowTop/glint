@@ -51,7 +51,7 @@ launcher.command("e", { title = "Emoji", subtitle = "Find one and paste it", sym
         if a.score ~= b.score then return a.score > b.score end
         return a.place < b.place
     end)
-    local rows = {}
+    local rows = { columns = 9 }
     for i = 1, math.min(#found, 100) do
         local one = found[i].one
         rows[i] = { title = one.name:gsub("^%l", string.upper), symbol = one.emoji, actions = {
