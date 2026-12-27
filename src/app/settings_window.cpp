@@ -1,0 +1,221 @@
+#include "app/settings_window.h"
+
+#include "app/keys.h"
+#include "platform/windows_actions.h"
+#include "platform/windows_startup.h"
+#include "platform/windows_text.h"
+
+#include <algorithm>
+#include <filesystem>
+#include <string>
+#include <utility>
+#include <vector>
+
+using namespace aui;
+
+namespace launcher {
+namespace {
+
+// A setting by its name in config.lua, as text.
+Binding<std::string> choice(PanelModel* model, const char* name, std::string (*read)(const Config&)) {
+    return Binding<std::string>([model, read] { return read(model->config()); },
+        [model, name](std::string value) { model->choose(name, std::move(value)); });
+}
+
+const std::vector<std::string>& fontFamilies() {
+    static const std::vector<std::string> families = NSFontManager::shared().availableFontFamilies();
+    return families;
+}
+
+} // namespace
+
+bool SettingsWindow::record(const KeyPress& press) {
+    if (!recording.get())
+        return false;
+    const std::string shortcut = shortcutOf(press);
+    if (press.key == KeyEquivalent::Escape || parseHotkey(shortcut)) {
+        if (press.key != KeyEquivalent::Escape)
+            props.model->choose("hotkey", shortcut);
+        stopRecording();
+    }
+    return true;
+}
+
+void SettingsWindow::stopRecording() {
+    if (!recording.get())
+        return;
+    recording = false;
+    props.model->listen(true);
+}
+
+void SettingsWindow::general() {
+    PanelModel* model = props.model;
+    const Config& config = model->config();
+    Section("Opening", [&] {
+        LabeledContent(
+            [&] {
+                Button(recording.get() ? std::string("Press the keys…") : shownShortcut(config.hotkey),
+                    [this, model] {
+                        recording = !recording.get();
+                        recorder = recording.get();
+                        // The shortcut itself would open the panel.
+                        model->listen(!recording.get());
+                    })
+                    .focusable()
+                    .focused(recorder)
+                    .onKeyPress(KeyPress::Phases::Down, [this](const KeyPress& press) {
+                        return record(press) ? KeyPress::Result::Handled : KeyPress::Result::Ignored;
+                    });
+            },
+            [&] {
+                Text("Shortcut");
+                if (!model->shortcutProblem().empty())
+                    Text(model->shortcutProblem());
+            })
+            .disabled(config.written.contains("hotkey"));
+        Picker("Open on", choice(model, "display", [](const Config& now) -> std::string { return nameOf(now.display); }), [] {
+            Text("Main display").tag(std::string("main"));
+            Text("Display with the pointer").tag(std::string("pointer"));
+            Text("Display with the active window").tag(std::string("active"));
+        }).disabled(config.written.contains("display"));
+        Toggle("Open at login", Binding<bool>([] { return startsWithWindows(); }, [model](bool starts) {
+            setStartsWithWindows(starts);
+            model->redraw();
+        }));
+    });
+    Section("Data", [&] {
+        LabeledContent([&] { Button("Choose…", [this] { choosingFolder = true; }); },
+            [&] {
+                Text("Folder");
+                Text(toUtf8(std::filesystem::path(model->folders().data).make_preferred().wstring()));
+                if (!folderProblem.get().empty())
+                    Text(folderProblem.get());
+            });
+        LabeledContent(
+            [&] {
+                Button("Open", [model] {
+                    openItem(toUtf8((model->folders().data / L"config.lua").wstring()), OpenMode::normal);
+                });
+            },
+            [] {
+                Text("config.lua");
+                Text("Aliases and everything here, as Lua. What it says cannot be changed here.");
+            });
+    });
+}
+
+void SettingsWindow::look() {
+    PanelModel* model = props.model;
+    const Config& config = model->config();
+    Section("Look", [&] {
+        Picker("Appearance", choice(model, "appearance", [](const Config& now) -> std::string { return nameOf(now.appearance); }), [] {
+            Text("Automatic").tag(std::string("auto"));
+            Text("Light").tag(std::string("light"));
+            Text("Dark").tag(std::string("dark"));
+        })
+            .pickerStyle(PickerStyle::Segmented)
+            .disabled(config.written.contains("appearance"));
+        Toggle(Binding<bool>([on = config.glass != GlassSetting::none] { return on; },
+                   [model](bool on) { model->choose("glass", on ? "static" : "none"); }),
+            [] {
+                Text("Glass");
+                Text("Shows the screen behind the panel, as it was on opening.");
+            })
+            .disabled(config.written.contains("glass"));
+        Picker("Font", choice(model, "font", [](const Config& now) { return now.font; }), [&] {
+            Text("System").tag(std::string());
+            for (const std::string& family : fontFamilies())
+                Text(family).tag(family);
+            // Fonts are found by some other names too.
+            if (!config.font.empty() && !std::ranges::contains(fontFamilies(), config.font))
+                Text(config.font).tag(config.font);
+        })
+            .pickerStyle(PickerStyle::Menu)
+            .disabled(config.written.contains("font"));
+    });
+    Section("Results", [&] {
+        Picker("Rows at most, from the next start", choice(model, "results", [](const Config& now) { return std::to_string(now.results); }), [] {
+            for (int rows = 4; rows <= 14; ++rows)
+                Text(std::to_string(rows)).tag(std::to_string(rows));
+        })
+            .pickerStyle(PickerStyle::Menu)
+            .disabled(config.written.contains("results"));
+        Toggle(Binding<bool>([on = config.preview] { return on; },
+                   [model](bool on) { model->choose("preview", on ? "true" : "false"); }),
+            [] {
+                Text("Preview");
+                Text("Beside the results from the start. F1 shows and hides it.");
+            })
+            .disabled(config.written.contains("preview"));
+    });
+}
+
+void SettingsWindow::extensions() {
+    PanelModel* model = props.model;
+    Section("Extensions", [&] {
+        const std::vector<Session::ExtensionInfo>& all = model->extensions();
+        for (const Session::ExtensionInfo& extension : all) {
+            const size_t index = &extension - all.data();
+            Toggle(Binding<bool>([model, index] { return model->extensionOn(index); },
+                       [model, index](bool on) { model->turnExtension(index, on); }),
+                [&] {
+                    Text(extension.name);
+                    if (!extension.about.empty())
+                        Text(extension.about);
+                })
+                .disabled(model->config().written.contains("extension:" + extension.name));
+        }
+    });
+    Section("Your own", [&] {
+        LabeledContent(
+            [&] {
+                Button("Open Folder", [model] {
+                    const std::filesystem::path folder = model->folders().data / L"extensions";
+                    std::error_code error;
+                    std::filesystem::create_directories(folder, error);
+                    openItem(toUtf8(folder.wstring()), OpenMode::normal);
+                });
+            },
+            [] {
+                Text("A folder with an init.lua");
+                Text("One with the name of an extension above replaces it.");
+            });
+    });
+}
+
+void SettingsWindow::body() {
+    PanelModel* model = props.model;
+    NavigationSplitView(
+        [&] {
+            List(page, [] {
+                Label("General", {.systemImage = "gearshape"}).tag(Page::general);
+                Label("Appearance", {.systemImage = "paintbrush"}).tag(Page::look);
+                Label("Extensions", {.systemImage = "puzzlepiece.extension"}).tag(Page::extensions);
+            }).navigationSplitViewColumnWidth(200);
+        },
+        [&] {
+            Form([&] {
+                switch (page.get()) {
+                case Page::general: general(); break;
+                case Page::look: look(); break;
+                case Page::extensions: extensions(); break;
+                }
+            })
+                .formStyle(FormStyle::Grouped);
+        })
+        .navigationTitle(page.get() == Page::general ? "General"
+                         : page.get() == Page::look  ? "Appearance"
+                                                     : "Extensions")
+        .preferredColorScheme(model->appearance())
+        .onChange(page.get(), [this](Page, Page) { stopRecording(); })
+        .onChange(appearsActive.get(), [this](bool, bool) { stopRecording(); })
+        .fileImporter(choosingFolder, {UTType::Folder}, [this, model](const aui::Result<URL>& result) {
+            const URL* const folder = result.success();
+            if (!folder)
+                return;
+            const auto problem = setDataFolder(model->folders(), toWide(folder->path()));
+            folderProblem = problem ? *problem : "The new folder is used from the next start.";
+        });
+}
+
+} // namespace launcher

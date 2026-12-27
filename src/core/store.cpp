@@ -15,6 +15,7 @@ namespace {
 
 constexpr std::string_view indexHeader = "launcher index 2";
 constexpr std::string_view historyHeader = "launcher history 1";
+constexpr std::string_view choicesHeader = "launcher settings 1";
 constexpr std::string_view pinsHeader = "launcher pins 1";
 
 std::string field(std::string_view text) {
@@ -170,6 +171,22 @@ bool savePins(const std::filesystem::path& file, const Pins& pins) {
     std::string content = std::format("{}\n", pinsHeader);
     for (const Pins::Record& record : pins.records)
         std::format_to(std::back_inserter(content), "{}\t{}\n", writeLetters(record.query), field(record.item));
+    return replaceFile(file, content);
+}
+
+std::optional<Choices> loadChoices(const std::filesystem::path& file) {
+    Choices choices;
+    const bool loaded = load<2>(file, choicesHeader, [&choices](const std::array<std::string_view, 2>& fields) {
+        choices.emplace(fields[0], fields[1]);
+        return true;
+    });
+    return loaded ? std::optional(std::move(choices)) : std::nullopt;
+}
+
+bool saveChoices(const std::filesystem::path& file, const Choices& choices) {
+    std::string content = std::format("{}\n", choicesHeader);
+    for (const auto& [name, value] : choices)
+        std::format_to(std::back_inserter(content), "{}\t{}\n", field(name), field(value));
     return replaceFile(file, content);
 }
 

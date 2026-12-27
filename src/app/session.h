@@ -81,6 +81,8 @@ public:
         std::function<void(std::function<void()>)> post;
         // The rows, the icons, the settings or the problems are different.
         std::function<void()> changed;
+        // An extension asks for the settings window.
+        std::function<void()> settings;
     };
 
     struct Page {
@@ -107,6 +109,16 @@ public:
     ~Session();
 
     const Config& config() const { return config_; }
+    // What the settings window changes, by its name in config.lua; nothing takes back an earlier choice.
+    void choose(const std::string& name, std::optional<std::string> value);
+
+    struct ExtensionInfo {
+        std::string name;
+        std::string about; // the comment its init.lua begins with
+        bool on = true;
+    };
+    std::vector<ExtensionInfo> extensions() const;
+
     const Folders& folders() const { return folders_; }
     const IconStore& icons() const { return icons_; }
     size_t itemCount() const { return search_.items().size(); }
@@ -155,6 +167,7 @@ private:
     void ask(Page& page);
     void push(Page page);
     // The index is the row's on the top page.
+    void remember(const std::string& id);
     bool perform(const Row& row, const RowAction& action, size_t index);
 
     void loadConfiguration();
@@ -171,12 +184,14 @@ private:
     // Runs the function on the window's thread, unless the session is gone by then.
     void post(std::function<void()> function);
     std::string dataStamp() const;
+    std::vector<std::filesystem::path> extensionFolders() const;
 
     Folders folders_;
     Callbacks callbacks_;
     bool dataAvailable_ = true;
 
     Config config_;
+    Choices choices_;
     std::string stamp_;         // of the configuration and extensions in use
     std::vector<Item> indexed_; // without aliases
     std::vector<ExtensionCommand> commands_;

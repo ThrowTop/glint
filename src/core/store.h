@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/config.h"
 #include "core/history.h"
 #include "core/item.h"
 #include "core/pins.h"
@@ -23,6 +24,9 @@ bool saveHistory(const std::filesystem::path& file, const History& history);
 
 std::optional<Pins> loadPins(const std::filesystem::path& file);
 bool savePins(const std::filesystem::path& file, const Pins& pins);
+
+std::optional<Choices> loadChoices(const std::filesystem::path& file);
+bool saveChoices(const std::filesystem::path& file, const Choices& choices);
 
 // The other files of the launcher are replaced the same way.
 bool replaceFile(const std::filesystem::path& file, std::string_view content);

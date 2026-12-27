@@ -47,7 +47,8 @@ set(LAUNCHER_AUI_DIR "${CMAKE_CURRENT_SOURCE_DIR}/build/aui-head")
 set(AUI_APP_SYMBOL_LISTS "${CMAKE_CURRENT_SOURCE_DIR}/symbols.txt" CACHE STRING "" FORCE)
 add_subdirectory("${LAUNCHER_AUI_DIR}" AppleUIKit EXCLUDE_FROM_ALL)
 
-add_executable(launcher src/app/main.cpp src/app/panel.cpp src/app/panel_model.cpp)
+add_executable(launcher src/app/main.cpp src/app/panel.cpp src/app/panel_model.cpp src/app/keys.cpp
+    src/app/settings_window.cpp)
 target_link_libraries(launcher PRIVATE launcher_app AppleUIKit::AppleUIKit)
 target_link_options(launcher PRIVATE -Wl,/SUBSYSTEM:WINDOWS -Wl,/ENTRY:mainCRTStartup)
 launcher_target(launcher)

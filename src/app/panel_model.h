@@ -64,9 +64,26 @@ public:
     void togglePreview();
 
     size_t visibleRows() const { return static_cast<size_t>(maximumRows_); }
-    GlassSetting glass() const { return glass_; }
-    const std::string& font() const { return font_; }
+    // Read in a body, it runs again when a setting changes.
+    const Config& config() const {
+        (void)revision_.get();
+        return session_.config();
+    }
+    GlassSetting glass() const { return session_.config().glass; }
+    const std::string& font() const { return session_.config().font; }
     std::optional<aui::ColorScheme> appearance() const;
+
+    // For the settings window.
+    void openSettings();
+    void choose(const std::string& name, std::optional<std::string> value);
+    const std::vector<Session::ExtensionInfo>& extensions() const { return extensions_; }
+    bool extensionOn(size_t index) const { return index < extensions_.size() && extensions_[index].on; }
+    void turnExtension(size_t index, bool on);
+    const std::string& shortcutProblem() const { return shortcutProblem_; }
+    // Without the shortcut while another one is typed.
+    void listen(bool on);
+    void redraw() { revision_ = revision_.get() + 1; }
+
     const Folders& folders() const { return session_.folders(); }
 
     void setQuery(std::string text);
@@ -94,7 +111,6 @@ public:
 
 private:
     void changed();
-    void redraw() { revision_ = revision_.get() + 1; }
     void useShortcut();
     // Shows what the session has, after its page or query changed.
     void follow(size_t select);
@@ -121,8 +137,8 @@ private:
 
     Session session_;
     int maximumRows_;
-    GlassSetting glass_;
-    std::string font_;
+    bool listening_ = true;
+    std::vector<Session::ExtensionInfo> extensions_;
     Shortcut shortcut_;
 };
 

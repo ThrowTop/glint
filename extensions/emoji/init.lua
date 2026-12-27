@@ -1,4 +1,5 @@
 -- "e smile" finds emoji. Enter copies one; those used most lately come first.
+--
 -- emoji.txt is made from Unicode's emoji-test.txt and the English annotations of CLDR (Unicode License v3).
 
 local all

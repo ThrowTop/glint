@@ -3,6 +3,7 @@
 #include "core/item.h"
 
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -11,6 +12,14 @@ namespace launcher {
 enum class GlassSetting { fixed, none };
 enum class AppearanceSetting { automatic, light, dark };
 enum class DisplaySetting { main, pointer, activeWindow };
+
+// As config.lua writes them.
+constexpr const char* nameOf(AppearanceSetting value) {
+    return value == AppearanceSetting::light ? "light" : value == AppearanceSetting::dark ? "dark" : "auto";
+}
+constexpr const char* nameOf(DisplaySetting value) {
+    return value == DisplaySetting::pointer ? "pointer" : value == DisplaySetting::activeWindow ? "active" : "main";
+}
 
 struct Alias {
     std::string text;
@@ -21,6 +30,9 @@ struct Alias {
     bool operator==(const Alias&) const = default;
 };
 
+// What the settings window has changed: names and values as in config.lua, and "extension:emoji" with "false".
+using Choices = std::map<std::string, std::string>;
+
 struct Config {
     std::string hotkey = "alt+space";
     int results = 8;
@@ -30,6 +42,7 @@ struct Config {
     bool preview = false; // shown from the start
     DisplaySetting display = DisplaySetting::main;
     std::vector<Alias> aliases;
+    std::set<std::string> written; // the settings that config.lua gives, by name; "extension:emoji" for one of those
     std::map<std::string, std::string> extensions; // what each is given, as JSON; "false" for one that is off
 
     // What is wrong in the file, for the owner to read. The settings it concerns keep their defaults.

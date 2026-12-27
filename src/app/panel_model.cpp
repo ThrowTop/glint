@@ -43,10 +43,9 @@ const Animation pageTurn = Animation::snappy(0.28f);
 PanelModel::PanelModel()
     : session_(launcherFolders(),
           {.post = [](std::function<void()> function) { DispatchQueue::main.async(std::move(function)); },
-              .changed = [this] { changed(); }}),
+              .changed = [this] { changed(); },
+              .settings = [this] { openSettings(); }}),
       maximumRows_(session_.config().results),
-      glass_(session_.config().glass),
-      font_(session_.config().font),
       shortcut_([this](Shortcut::Request what) { DispatchQueue::main.async([this, what] { request(what); }); }) {
     session_.setQuery("");
 }
@@ -63,9 +62,40 @@ void PanelModel::start() {
 }
 
 void PanelModel::useShortcut() {
+    if (!listening_)
+        return;
     const std::string& text = session_.config().hotkey;
     const bool set = shortcut_.set(parseHotkey(text));
     shortcutProblem_ = set ? "" : std::format("The shortcut {} is taken by another program.", text);
+}
+
+void PanelModel::listen(bool on) {
+    listening_ = on;
+    if (on)
+        useShortcut();
+    else
+        shortcut_.set(std::nullopt);
+    redraw();
+}
+
+void PanelModel::openSettings() {
+    hide();
+    extensions_ = session_.extensions();
+    redraw();
+    if (const auto settings = NSApplication::window("settings"))
+        settings->makeKeyAndOrderFront();
+}
+
+void PanelModel::choose(const std::string& name, std::optional<std::string> value) {
+    session_.choose(name, std::move(value));
+    extensions_ = session_.extensions();
+    useShortcut();
+    redraw();
+}
+
+void PanelModel::turnExtension(size_t index, bool on) {
+    if (index < extensions_.size())
+        choose("extension:" + extensions_[index].name, on ? std::nullopt : std::optional<std::string>("false"));
 }
 
 void PanelModel::request(Shortcut::Request what) {
@@ -122,7 +152,6 @@ void PanelModel::changed() {
     wasRefreshing_ = session_.refreshing();
     if (finished) {
         useShortcut();
-        font_ = session_.config().font;
         // Rows on the screen stay as they are, unless there were none to begin with.
         if (!shown_ || (session_.rows().empty() && !session_.depth()))
             session_.setQuery(query.get());

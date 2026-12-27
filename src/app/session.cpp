@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <chrono>
 #include <format>
+#include <fstream>
 #include <system_error>
 #include <utility>
 
@@ -65,6 +66,7 @@ Session::Session(Folders folders, Callbacks callbacks)
     };
     read(L"history.tsv", loadHistory, history_);
     read(L"pins.tsv", loadPins, pins_);
+    read(L"settings.tsv", loadChoices, choices_);
     if (dataAvailable_ && !std::filesystem::exists(folders_.data / L"config.lua", error))
         replaceFile(folders_.data / L"config.lua", newConfigFile());
 
@@ -101,10 +103,44 @@ std::vector<std::string> Session::problems() const {
 }
 
 void Session::loadConfiguration() {
-    std::error_code error;
-    const std::filesystem::path file = folders_.data / L"config.lua";
-    config_ = std::filesystem::exists(file, error) ? loadConfig(file) : Config();
+    config_ = loadConfig(folders_.data / L"config.lua", choices_);
     stamp_ = dataStamp();
+}
+
+void Session::choose(const std::string& name, std::optional<std::string> value) {
+    if (value)
+        choices_[name] = std::move(*value);
+    else
+        choices_.erase(name);
+    if (dataAvailable_)
+        saveChoices(folders_.data / L"settings.tsv", choices_);
+    const auto before = config_.extensions;
+    loadConfiguration();
+    if (config_.extensions != before)
+        startExtensions();
+    callbacks_.changed();
+}
+
+std::vector<Session::ExtensionInfo> Session::extensions() const {
+    std::vector<ExtensionInfo> all;
+    for (const auto& [name, folder] : findExtensions(extensionFolders())) {
+        const auto setting = config_.extensions.find(name);
+        ExtensionInfo info{.name = name, .on = setting == config_.extensions.end() || setting->second != "false"};
+        std::ifstream file(folder / L"init.lua");
+        std::string line;
+        while (std::getline(file, line) && line.starts_with("--")) {
+            const size_t start = line.find_first_not_of("- ");
+            if (start == std::string::npos)
+                break;
+            info.about += (info.about.empty() ? "" : " ") + line.substr(start);
+        }
+        all.push_back(std::move(info));
+    }
+    return all;
+}
+
+std::vector<std::filesystem::path> Session::extensionFolders() const {
+    return {folders_.extensions, folders_.data / L"extensions"};
 }
 
 void Session::startExtensions() {
@@ -115,7 +151,7 @@ void Session::startExtensions() {
     top().given.clear();
     arrange(top());
     activities_.clear();
-    extensions_ = std::make_unique<ExtensionHost>(std::vector{folders_.extensions, folders_.data / L"extensions"},
+    extensions_ = std::make_unique<ExtensionHost>(extensionFolders(),
         folders_.data / L"storage", config_.extensions,
         ExtensionHost::Callbacks{
             .commands =
@@ -143,6 +179,13 @@ void Session::startExtensions() {
             .activity =
                 [this](Activity activity) {
                     post([this, activity = std::move(activity)]() mutable { takeActivity(std::move(activity)); });
+                },
+            .settings =
+                [this] {
+                    post([this] {
+                        if (callbacks_.settings)
+                            callbacks_.settings();
+                    });
                 },
             .report =
                 [this](std::string text) {
@@ -503,6 +546,13 @@ bool Session::act(size_t rowIndex, size_t actionIndex) {
     return perform(origin, action, rowIndex);
 }
 
+void Session::remember(const std::string& id) {
+    history_.choose(folded_, id, now());
+    history_.prune(now());
+    if (dataAvailable_)
+        saveHistory(folders_.data / L"history.tsv", history_);
+}
+
 bool Session::perform(const Row& row, const RowAction& action, size_t index) {
     switch (action.kind) {
     case ActionKind::switchTo:
@@ -514,10 +564,7 @@ bool Session::perform(const Row& row, const RowAction& action, size_t index) {
             action.kind == ActionKind::openAsAdministrator ? OpenMode::administrator : OpenMode::normal;
         if (!shown && !openItem(row.item.id, mode))
             return false;
-        history_.choose(folded_, row.item.id, now());
-        history_.prune(now());
-        if (dataAvailable_)
-            saveHistory(folders_.data / L"history.tsv", history_);
+        remember(row.item.id);
         return true;
     }
     case ActionKind::openFile: return openItem(row.item.id, OpenMode::normal);
@@ -539,9 +586,7 @@ bool Session::perform(const Row& row, const RowAction& action, size_t index) {
         return true;
     case ActionKind::command:
     case ActionKind::item: {
-        history_.choose(folded_, row.item.id, now());
-        if (dataAvailable_)
-            saveHistory(folders_.data / L"history.tsv", history_);
+        remember(row.item.id);
         const auto command = std::ranges::find(commands_, row.item.id, idOf);
         if (command == commands_.end())
             return false;

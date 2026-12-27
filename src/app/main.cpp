@@ -1,8 +1,7 @@
 #include "app/panel.h"
-#include "platform/windows_actions.h"
+#include "app/settings_window.h"
 #include "platform/windows_shortcut.h"
 #include "platform/windows_startup.h"
-#include "platform/windows_text.h"
 
 using namespace aui;
 
@@ -21,12 +20,13 @@ struct LauncherApp : App<LauncherApp> {
             .defaultSize(layout::width + layout::previewWidth + 2 * layout::margin,
                 layout::fieldHeight + layout::listHeight(model->visibleRows()) + layout::noticeHeight +
                     2 * layout::margin);
+        Window("Launcher Settings", "settings", [] { View<launcher::SettingsWindow>({.model = model}); })
+            .defaultLaunchBehavior(SceneLaunchBehavior::Suppressed)
+            .defaultSize(760, 560);
         TrayIcon("Launcher", "magnifyingglass", [] {
             Button("Open Launcher", [] { model->show(); });
             Divider();
-            Button("Open Settings Folder", [] {
-                launcher::openItem(launcher::toUtf8(model->folders().data.wstring()), launcher::OpenMode::normal);
-            });
+            Button("Settings…", [] { model->openSettings(); });
             Toggle("Open at Login", Binding<bool>([] { return launcher::startsWithWindows(); },
                                         [](bool starts) { launcher::setStartsWithWindows(starts); }));
             Divider();

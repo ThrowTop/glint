@@ -16,7 +16,8 @@ namespace launcher {
 namespace {
 
 constexpr const wchar_t* locationFile = L"data-folder.txt";
-constexpr std::array dataNames = {L"config.lua", L"history.tsv", L"pins.tsv", L"extensions", L"storage"};
+constexpr std::array dataNames = {
+    L"config.lua", L"history.tsv", L"pins.tsv", L"settings.tsv", L"extensions", L"storage"};
 
 std::filesystem::path knownFolder(const KNOWNFOLDERID& id) {
     PWSTR text = nullptr;

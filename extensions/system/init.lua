@@ -26,6 +26,7 @@ local function item(title, symbol, words, action, subtitle)
     launcher.item { title = title, symbol = symbol, words = words, action = action, subtitle = subtitle or "System" }
 end
 
+item("Launcher Settings", "gearshape", "preferences options config", launcher.openSettings, "Launcher")
 item("Lock", "lock", "lock screen", function() user.LockWorkStation() end)
 item("Sleep", "moon", "standby suspend", function() ffi.load("powrprof").SetSuspendState(0, 0, 0) end)
 item("Restart", "restart", "reboot", run("shutdown", "/r /t 0"))

@@ -254,17 +254,21 @@ void ExtensionHost::work() {
         CoUninitialize();
 }
 
-void ExtensionHost::load() {
+std::map<std::string, std::filesystem::path> findExtensions(const std::vector<std::filesystem::path>& folders) {
     std::map<std::string, std::filesystem::path> found;
-    for (const std::filesystem::path& folder : folders_) {
+    for (const std::filesystem::path& folder : folders) {
         std::error_code error;
         for (const auto& entry : std::filesystem::directory_iterator(folder, error)) {
             if (std::filesystem::exists(entry.path() / "init.lua", error))
                 found[toUtf8Text(entry.path().filename())] = entry.path();
         }
     }
+    return found;
+}
+
+void ExtensionHost::load() {
     std::vector<ExtensionCommand> commands;
-    for (const auto& [name, folder] : found) {
+    for (const auto& [name, folder] : findExtensions(folders_)) {
         if (stop_)
             return;
         if (const auto setting = settings_.find(name); setting != settings_.end() && setting->second == "false")

@@ -87,6 +87,9 @@ struct Activity {
     double progress = -1;
 };
 
+// The folders that are extensions, by name. A later folder's replaces an earlier one of the same name.
+std::map<std::string, std::filesystem::path> findExtensions(const std::vector<std::filesystem::path>& folders);
+
 // Runs the extensions on a thread of its own, which sleeps while there is nothing to do. What waits for something, such
 // as a web request, is a coroutine, so the others go on.
 class ExtensionHost {
@@ -102,6 +105,8 @@ public:
         // An action that keeps the panel open has ended, so rows can be different now.
         std::function<void()> acted;
         std::function<void(Activity)> activity;
+        // One asks for the settings window.
+        std::function<void()> settings;
         // An error or printed text of an extension.
         std::function<void(std::string text)> report;
     };
@@ -134,6 +139,12 @@ public:
 
     // Does an action of a row that is still in use.
     void run(const ExtensionRow& row, size_t action);
+
+    // For an extension that asks for the settings window.
+    void openSettings() const {
+        if (callbacks_.settings)
+            callbacks_.settings();
+    }
 
     // Ends the work of an activity.
     void stop(uint64_t activity);

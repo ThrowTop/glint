@@ -1,5 +1,7 @@
 #include "app/panel.h"
 
+#include "app/keys.h"
+
 #include <algorithm>
 #include <charconv>
 #include <format>
@@ -40,42 +42,6 @@ std::optional<Color> colorOf(const std::string& text) {
         return std::nullopt;
     return Color(static_cast<float>(value >> 16) / 255, static_cast<float>(value >> 8 & 255) / 255,
         static_cast<float>(value & 255) / 255);
-}
-
-// "ctrl+shift+c" as the owner reads it.
-std::string shown(const std::string& shortcut) {
-    std::string text = shortcut;
-    bool first = true;
-    for (char& c : text) {
-        if (first && c >= 'a' && c <= 'z')
-            c = static_cast<char>(c - 'a' + 'A');
-        first = c == '+';
-    }
-    return text;
-}
-
-// The same words for a key that has been pressed; empty for one that no action can have.
-std::string pressed(const KeyPress& press) {
-    std::string text;
-    if (press.modifiers.contains(EventModifiers::Control))
-        text += "ctrl+";
-    if (press.modifiers.contains(EventModifiers::Option))
-        text += "alt+";
-    const char32_t key = press.key.character;
-    const bool function = key >= NSF1FunctionKey && key < NSF1FunctionKey + 24;
-    if (text.empty() && !function)
-        return "";
-    if (press.modifiers.contains(EventModifiers::Shift))
-        text += "shift+";
-    if (function)
-        return std::format("{}f{}", text, static_cast<int>(key - NSF1FunctionKey) + 1);
-    if (press.key == KeyEquivalent::Return)
-        return text + "enter";
-    if (press.key == KeyEquivalent::DeleteForward)
-        return text + "delete";
-    if (key >= 'A' && key <= 'Z')
-        return text + static_cast<char>(key - 'A' + 'a');
-    return key > ' ' && key < 0x7F ? text + static_cast<char>(key) : "";
 }
 
 struct RowView {
@@ -192,12 +158,16 @@ void Panel::field() {
 bool Panel::key(const KeyPress& press) {
     PanelModel* model = props.model;
     const auto held = [&](EventModifiers modifiers) { return press.modifiers.contains(modifiers); };
-    if (const std::string shortcut = pressed(press); !shortcut.empty()) {
+    if (const std::string shortcut = shortcutOf(press); !shortcut.empty()) {
         if (model->press(shortcut))
             return true;
         const char32_t digit = press.key.character;
         if (press.modifiers == EventModifiers::Control && digit >= '1' && digit <= '9') {
             model->activate(digit - '1');
+            return true;
+        }
+        if (press.modifiers == EventModifiers::Control && digit == ',') {
+            model->openSettings();
             return true;
         }
         if (press.modifiers == EventModifiers::Control && digit == 'y') {
@@ -260,7 +230,7 @@ void Panel::list(const Session::Page& page, bool top, float height) {
             .subtitle = row.subtitle,
             .symbol = row.symbol,
             .color = row.color,
-            .accessory = actions ? shown(row.actions.front().shortcut) : row.accessory,
+            .accessory = actions ? shownShortcut(row.actions.front().shortcut) : row.accessory,
             .progress = row.progress,
             .pinned = row.pinned,
             .running = row.running,

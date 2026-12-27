@@ -74,6 +74,19 @@ void testConfig() {
     replaceFile(file, newConfigFile());
     config = loadConfig(file);
     expect(config.problems.empty() && config.hotkey == "alt+space", "The new file is right");
+
+    const Choices choices{{"font", "Arial"}, {"results", "5"}, {"extension:emoji", "false"}, {"extension:web", "false"},
+        {"gone", "1"}};
+    replaceFile(file, "launcher.settings { results = 6 } launcher.extension('web', true)");
+    config = loadConfig(file, choices);
+    expect(config.problems.empty() && config.font == "Arial" && config.results == 6, "The file counts before the window");
+    expect(config.written == std::set<std::string>{"results", "extension:web"} &&
+               config.extensions["emoji"] == "false" && config.extensions["web"] == "true",
+        "also for extensions");
+    expect(loadConfig(root / "config" / "none.lua", choices).results == 5, "There can be only choices");
+    expect(saveChoices(root / "config" / "settings.tsv", choices) &&
+               loadChoices(root / "config" / "settings.tsv") == choices,
+        "Choices are kept");
 }
 
 void testTimeLimit() {

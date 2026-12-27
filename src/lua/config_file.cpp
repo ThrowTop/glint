@@ -64,6 +64,7 @@ int settings(lua_State* state) {
         const char* const value =
             lua_isboolean(state, -2) ? (lua_toboolean(state, -2) ? "true" : "false") : lua_tostring(state, -2);
         readSetting(configOf(state), name ? name : "?", value ? value : luaL_typename(state, -2));
+        configOf(state).written.insert(name ? name : "?");
         lua_pop(state, 2);
     }
     return 0;
@@ -83,13 +84,16 @@ int extension(lua_State* state) {
     const char* const name = luaL_checkstring(state, 1);
     luaL_argcheck(state, lua_istable(state, 2) || lua_isboolean(state, 2), 2, "has to be a table or false");
     configOf(state).extensions[name] = toJson(state, 2);
+    // A table says how, and leaves whether to the settings window.
+    if (lua_isboolean(state, 2))
+        configOf(state).written.insert(std::string("extension:") + name);
     return 0;
 }
 
-} // namespace
-
-Config loadConfig(const std::filesystem::path& file) {
-    Config config;
+void runConfig(Config& config, const std::filesystem::path& file) {
+    std::error_code error;
+    if (!std::filesystem::exists(file, error))
+        return;
     LuaState lua(file.parent_path(), [&config](std::string text) { config.problems.push_back(std::move(text)); });
     lua_newtable(lua.get());
     for (const auto& [name, function] :
@@ -101,11 +105,30 @@ Config loadConfig(const std::filesystem::path& file) {
     lua_setglobal(lua.get(), "launcher");
     if (const LuaState::Call result = lua.run(file, 1s); result.outcome != LuaState::Outcome::done)
         config.problems.push_back(result.error);
+}
+
+} // namespace
+
+Config loadConfig(const std::filesystem::path& file, const Choices& choices) {
+    Config config;
+    constexpr std::string_view ofExtension = "extension:";
+    for (const auto& [name, value] : choices) {
+        if (!name.starts_with(ofExtension))
+            readSetting(config, name, value);
+    }
+    // What another version of the launcher knew is no mistake of the owner's.
+    config.problems.clear();
+    runConfig(config, file);
+    for (const auto& [name, value] : choices) {
+        if (name.starts_with(ofExtension) && value == "false" && !config.written.contains(name))
+            config.extensions[name.substr(ofExtension.size())] = value;
+    }
     return config;
 }
 
 std::string_view newConfigFile() {
-    return R"(-- The launcher's settings. It reads them again when it opens after a change.
+    return R"(-- The launcher's settings. What is written here counts before what the settings window says. It is read again when the
+-- launcher opens after a change.
 
 launcher.settings {
     -- hotkey = "alt+space",
