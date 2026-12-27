@@ -1,5 +1,6 @@
 #include "core/calculator.h"
 #include "core/clips.h"
+#include "core/shown_text.h"
 #include "core/config.h"
 #include "core/hotkey.h"
 #include "core/icon_store.h"
@@ -373,7 +374,18 @@ void testSpeed() {
 
 } // namespace
 
+void testShownText() {
+    expect(shownText("one", 3) == "one", "A line stays as it is");
+    expect(shownText("\r\n \r\n    if x {\r\n\ty();\r\n    }\r\n\r\n", 3) == "if x {\ny();\n}", "Blank lines around it and its indentation go");
+    expect(shownText("  a\n\n    b", 3) == "a\n\n  b", "What lies within stays");
+    expect(shownText("1\n2\n3\n4\n5", 3) == "1\n2\n3\n4", "One line more shows that there are more");
+    expect(shownText(" \n\t ", 3).empty(), "Only blanks are nothing");
+    expect(shownText("a" + std::string(799, 'b').append("\xC3\xA4"), 1).size() == 800, "A long line is cut");
+    expect(shownText("a" + std::string(798, 'b').append("\xC3\xA4 c"), 1).size() == 799, "but not within a letter");
+}
+
 int main() {
+    testShownText();
     testMatching();
     testWeak();
     testTypos();

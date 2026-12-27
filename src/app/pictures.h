@@ -18,7 +18,8 @@ class Pictures {
 public:
     enum class Source {
         image, // a file, or an address on the web
-        icon   // of a file or program
+        icon,  // of a file or program
+        seen   // an image for a row in sight: read before the others, and forgotten when many newer ones were asked for
     };
 
     // The function is called on the main thread when there are new ones.
@@ -45,8 +46,11 @@ private:
     static void read(const std::shared_ptr<Work>& work);
     void take();
 
+    void use(const std::string& key);
+
     std::function<void()> changed_;
     std::unordered_map<std::string, aui::NSImage> images_;
+    std::vector<std::string> seen_; // keys, the one asked for last at the end
     std::shared_ptr<Work> work_;
 };
 

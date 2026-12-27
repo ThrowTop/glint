@@ -14,7 +14,7 @@ endfunction()
 # What to find and in which order, without anything of Windows or AppleUIKit.
 add_library(launcher_core STATIC
     src/core/match.cpp src/core/history.cpp src/core/search.cpp src/core/store.cpp src/core/config.cpp
-    src/core/hotkey.cpp src/core/calculator.cpp src/core/icon_store.cpp src/core/clips.cpp)
+    src/core/hotkey.cpp src/core/calculator.cpp src/core/icon_store.cpp src/core/clips.cpp src/core/shown_text.cpp)
 target_include_directories(launcher_core PUBLIC src)
 launcher_target(launcher_core)
 

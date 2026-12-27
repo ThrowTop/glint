@@ -5,6 +5,7 @@
 #include "aui_syntax.h"
 
 #include <algorithm>
+#include <cmath>
 #include <format>
 #include <optional>
 #include <ranges>
@@ -60,17 +61,50 @@ Color highlight(const Look& look) { return colorOf(look.highlight).value_or(Colo
 ShapeStyle text(const Look& look) { return colorOf(look.text).value_or(Color::Primary); }
 ShapeStyle secondary(const Look& look) { return colorOf(look.secondaryText).value_or(Color::Secondary); }
 
+// A picture as part of a row: whole, and never larger than it is.
+struct PictureInRow {
+    struct Props {
+        PanelModel* model;
+        std::string file;
+        int width, height; // in pixels
+        float mostWidth;
+        bool operator==(const Props&) const = default;
+    } props;
+    Environment<&EnvironmentValues::displayScale> displayScale;
+
+    void body() {
+        const float scale = std::max(static_cast<float>(displayScale.get()), 1.0f);
+        const auto width = static_cast<float>(props.width), height = static_cast<float>(props.height);
+        const float part = std::min({1.0f, props.mostWidth * scale / width, Look::pictureHeight * scale / height});
+        // Whole pixels, so that one in its own size is as sharp as it is.
+        const float shownWidth = std::max(std::round(width * part), 1.0f), shownHeight = std::max(std::round(height * part), 1.0f);
+        const CGSize size{shownWidth / scale, shownHeight / scale};
+        const RoundedRectangle shape{std::min(6.0f, static_cast<float>(std::min(size.width, size.height)) / 4)};
+        const NSImage image = props.model->pictureInRow(props.file, static_cast<int>(std::max(shownWidth, shownHeight)));
+        ZStack([&] {
+            shape.fill(Color::Primary.withOpacity(image ? 0.0f : 0.06f));
+            if (image)
+                Image(image).resizable().clipShape(shape);
+            shape.strokeBorder(Color::Primary.withOpacity(0.12f), 1);
+        }).frame({.width = size.width, .height = size.height});
+    }
+};
+
+constexpr const char* rowSpace = "rows";
+
 struct RowView {
     struct Props {
         PanelModel* model;
         Look look;
         size_t index;
+        std::optional<uint64_t> page; // only in a list with content
+        ExtensionContent content;
         NSImage image;
         std::string title, subtitle, symbol, color, accessory;
         double progress = -1;
         bool marked = false, pinned = false, running = false, more = false;
         bool chevron = false; // the room for it, so that nothing moves when another row is selected
-        bool selected = false; // only told where it changes a color
+        bool selected = false; // only told where it changes something
         bool operator==(const Props&) const = default;
     } props;
 
@@ -81,8 +115,74 @@ struct RowView {
     }
 
     void body() {
+        if (props.content.empty())
+            usual();
+        else
+            content();
+    }
+
+    void interactive(ViewRef&& row) {
+        auto&& ready = std::move(row)
+            .contentShape(Rectangle{})
+            .onHover([this](bool inside) {
+                if (inside)
+                    props.model->point(props.index);
+            })
+            .onClick([this](const ClickEvent& click) { props.model->click(props.index, click.modifiers); });
+        if (props.page)
+            std::move(ready).onGeometryChange(
+                [selected = props.selected](const GeometryProxy& proxy) {
+                    return std::pair(proxy.frame(CoordinateSpace::named(rowSpace)), selected);
+                },
+                [this](const std::pair<CGRect, bool>& now) {
+                    props.model->measuredRow(*props.page,
+                        {props.index, static_cast<float>(now.first.origin.y), static_cast<float>(now.first.size.height)}, now.second);
+                });
+    }
+
+    // What the row is about, large, and the rest small beside it.
+    void content() {
         const Look& look = props.look;
-        HStack({.alignment = VerticalAlignment::Center, .spacing = 12},
+        const bool picture = !props.content.image.empty();
+        interactive(HStack({.alignment = picture ? VerticalAlignment::Top : VerticalAlignment::FirstTextBaseline, .spacing = 12},
+            [&] {
+                if (picture)
+                    View<PictureInRow>(PictureInRow::Props{props.model, props.content.image, props.content.width,
+                        props.content.height, look.pictureWidth()});
+                else
+                    Text(props.content.text).font(face(props.model, look.titleSize)).lineLimit(props.content.lines);
+                Spacer(0);
+                VStack({.alignment = HorizontalAlignment::Trailing, .spacing = 3}, [&] {
+                    HStack({.alignment = VerticalAlignment::Center, .spacing = 5}, [&] {
+                        if (props.pinned)
+                            Image({.systemName = "pin.fill"}).font(Font::system(10));
+                        if (!props.accessory.empty())
+                            Text(props.accessory).font(face(props.model, 12)).monospacedDigit().lineLimit(1);
+                    });
+                    if (!props.subtitle.empty())
+                        Text(props.subtitle).font(face(props.model, 11)).monospacedDigit().lineLimit(1);
+                })
+                    .foregroundStyle(secondary())
+                    .fixedSize();
+                if (props.chevron)
+                    chevron();
+            })
+            .foregroundStyle(own() ? ShapeStyle(*own()) : text(look))
+            .padding(Edge::Set::Horizontal, 12)
+            .padding(Edge::Set::Vertical, look.contentPadding())
+            .frame({.maxWidth = infinity}));
+    }
+
+    void chevron() const {
+        Image({.systemName = "chevron.right"})
+            .font(Font::system(11, Font::Weight::Semibold))
+            .foregroundStyle(secondary())
+            .opacity(props.more ? 1 : 0);
+    }
+
+    void usual() {
+        const Look& look = props.look;
+        interactive(HStack({.alignment = VerticalAlignment::Center, .spacing = 12},
             [&] {
                 if (const auto color = colorOf(props.color))
                     RoundedRectangle{look.iconSize / 4}
@@ -116,21 +216,12 @@ struct RowView {
                 if (props.pinned)
                     Image({.systemName = "pin.fill"}).font(Font::system(11)).foregroundStyle(secondary());
                 if (props.chevron)
-                    Image({.systemName = "chevron.right"})
-                        .font(Font::system(11, Font::Weight::Semibold))
-                        .foregroundStyle(secondary())
-                        .opacity(props.more ? 1 : 0);
+                    chevron();
             })
             .foregroundStyle(own() ? ShapeStyle(*own()) : text(look))
             .padding(Edge::Set::Horizontal, 10)
             .frame({.maxWidth = infinity})
-            .frame({.height = look.rowHeight})
-            .contentShape(Rectangle{})
-            .onHover([this](bool inside) {
-                if (inside)
-                    props.model->point(props.index);
-            })
-            .onClick([this](const ClickEvent& click) { props.model->click(props.index, click.modifiers); });
+            .frame({.height = look.rowHeight}));
     }
 
     void subtitle() const {
@@ -460,11 +551,15 @@ void Panel::list(const Session::Page& page, bool top, float height) {
     const bool actions = page.kind == Session::Page::Kind::actions;
     const auto more = [](const Row& row) { return row.actions.size() > 1 || row.asks; };
     const bool chevron = std::ranges::any_of(page.rows, more);
+    // Then rows have different heights, and tell them.
+    const bool content = PanelModel::showsContent(page);
     for (const Row& row : page.rows) {
         rows.push_back({.model = model,
             .look = look,
             .index = rows.size(),
-            .image = model->icon(row),
+            .page = content ? std::optional(page.id) : std::nullopt,
+            .content = row.extension.content,
+            .image = row.extension.content.empty() ? model->icon(row) : NSImage(),
             .title = row.title,
             .subtitle = row.subtitle,
             .symbol = row.symbol,
@@ -476,7 +571,12 @@ void Panel::list(const Session::Page& page, bool top, float height) {
             .running = row.running,
             .more = rows.size() == selected && more(row),
             .chevron = chevron,
-            .selected = !look.highlightText.empty() && rows.size() == selected});
+            .selected = (content || !look.highlightText.empty()) && rows.size() == selected});
+    }
+    PanelModel::Band band{selected, static_cast<float>(selected) * (look.rowHeight + Look::rowSpacing), look.rowHeight};
+    if (content) {
+        if (const PanelModel::Band known = model->band(page.id); known.height > 0)
+            band = known;
     }
     ScrollViewReader([&](ScrollViewProxy proxy) {
         ScrollView([&] {
@@ -485,14 +585,22 @@ void Panel::list(const Session::Page& page, bool top, float height) {
                 if (!rows.empty())
                     RoundedRectangle{look.rowRadius}
                         .fill(highlight(look))
-                        .frame({.height = look.rowHeight})
-                        .offset(0, static_cast<float>(selected) * (look.rowHeight + Look::rowSpacing))
-                        .animation(props.model->motion(0.14f), selected);
+                        .frame({.height = band.height})
+                        .offset(0, band.top)
+                        .animation(props.model->motion(0.14f), band.row);
                 LazyVStack({.spacing = Look::rowSpacing}, [&] {
                     ForEach(rows, &RowView::Props::index,
                         [](const RowView::Props& row) { View<RowView>(RowView::Props(row)); });
-                });
-            });
+                })
+                    .onGeometryChange(
+                        [id = content ? std::optional(page.id) : std::nullopt](const GeometryProxy& proxy) {
+                            return std::pair(id, static_cast<float>(proxy.size.height));
+                        },
+                        [model](const std::pair<std::optional<uint64_t>, float>& now) {
+                            if (now.first)
+                                model->measuredList(*now.first, now.second);
+                        });
+            }).coordinateSpace(CoordinateSpace::named(rowSpace));
         })
             .safeAreaInset(VerticalEdge::Bottom, {.spacing = 0}, edgeRoom)
             .frame({.height = height})
@@ -570,6 +678,10 @@ float Panel::heightOf(const Session::Page& page) const {
         const auto lines = static_cast<float>((page.rows.size() + columns - 1) / columns);
         return std::min(
             most, lines * (look.tileHeight(columns) + Look::tileSpacing) - Look::tileSpacing + Look::padding);
+    }
+    if (PanelModel::showsContent(page)) {
+        if (const std::optional<float> known = props.model->contentHeight(page.id))
+            return std::min(most, *known + Look::padding);
     }
     return std::min(most, look.listHeight(page.rows.size()));
 }

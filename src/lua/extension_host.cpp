@@ -1,6 +1,7 @@
 #include "lua/extension.h"
 
 #include "core/hotkey.h"
+#include "core/shown_text.h"
 #include "core/store.h"
 #include "lua/config_file.h"
 #include "platform/windows_clipboard.h"
@@ -122,12 +123,27 @@ std::vector<ExtensionRow> Extension::readRows(lua_State* state, uint64_t query) 
                 .accessory = stringField(state, "accessory"),
                 .info = stringField(state, "info"),
                 .progress = numberField(state, "progress", -1),
+                .pinned = booleanField(state, "pinned"),
                 .file = filePath("file"),
                 .selected = booleanField(state, "selected"),
                 .learn = booleanField(state, "learn"),
                 .columns = columns,
                 .extension = index,
                 .query = query};
+            lua_pushstring(state, "content");
+            lua_rawget(state, -2);
+            if (lua_istable(state, -1)) {
+                row.content = {.lines = static_cast<int>(std::clamp(numberField(state, "lines", 3), 1.0, 10.0)),
+                    .image = filePath("image"),
+                    .width = static_cast<int>(std::clamp(numberField(state, "width", 0), 0.0, 100000.0)),
+                    .height = static_cast<int>(std::clamp(numberField(state, "height", 0), 0.0, 100000.0))};
+                row.content.text = shownText(stringField(state, "text"), static_cast<size_t>(row.content.lines));
+                if (!row.content.image.empty() && (!row.content.width || !row.content.height)) {
+                    report("a picture in a row without its width and height");
+                    row.content.image.clear();
+                }
+            }
+            lua_pop(state, 1);
             lua_pushstring(state, "preview");
             lua_rawget(state, -2);
             if (lua_istable(state, -1)) {

@@ -575,6 +575,67 @@ NSImage PanelModel::tile(const Row& row) {
     return pictures_.find(Pictures::Source::image, row.iconFile, 360);
 }
 
+NSImage PanelModel::pictureInRow(const std::string& file, int size) {
+    (void)revision_.get();
+    return pictures_.find(Pictures::Source::seen, file, size);
+}
+
+bool PanelModel::showsContent(const Session::Page& page) {
+    return std::ranges::any_of(page.rows, [](const Row& row) { return !row.extension.content.empty(); });
+}
+
+void PanelModel::measuredRow(uint64_t page, const Band& row, bool selected) {
+    // What is known stays when the panel closes: the layout tells only what is different. Pages that are gone do not come back.
+    if (!measured_.contains(page))
+        std::erase_if(measured_, [&](const auto& each) { return !std::ranges::contains(session_.pages(), each.first, &Session::Page::id); });
+    Measured& known = measured_[page];
+    if (known.rows.size() <= row.row)
+        known.rows.resize(row.row + 1);
+    known.rows[row.row] = row.height;
+    if (selected && known.band != row) {
+        known.band = row;
+        measures_ = measures_.get() + 1;
+    }
+}
+
+void PanelModel::measuredList(uint64_t page, float height) {
+    if (std::exchange(measured_[page].height, height) != height)
+        measures_ = measures_.get() + 1;
+}
+
+PanelModel::Band PanelModel::band(uint64_t page) const {
+    (void)measures_.get();
+    const auto known = measured_.find(page);
+    return known == measured_.end() ? Band() : known->second.band;
+}
+
+std::optional<float> PanelModel::contentHeight(uint64_t page) const {
+    (void)measures_.get();
+    const auto known = measured_.find(page);
+    return known == measured_.end() ? std::nullopt : known->second.height;
+}
+
+int PanelModel::pageStep(bool down) const {
+    const Session::Page& page = session_.pages().back();
+    const int usual = static_cast<int>(visibleRows());
+    const auto known = measured_.find(page.id);
+    if (!showsContent(page) || known == measured_.end())
+        return usual;
+    const Look look = this->look();
+    const float room = look.listHeight(visibleRows()) - Look::padding;
+    float used = 0;
+    int step = 0;
+    // As many as fit from the selected one on, so that one of them stays in sight.
+    for (size_t row = selected.get(); row < page.rows.size(); down ? ++row : --row) {
+        const float height = row < known->second.rows.size() && known->second.rows[row] > 0 ? known->second.rows[row] : look.rowHeight;
+        used += height + Look::rowSpacing;
+        if (used > room)
+            break;
+        ++step;
+    }
+    return std::max(step - 1, 1);
+}
+
 NSImage PanelModel::wallpaper() {
     if (!wallpaper_ && !wallpaperFile_.empty())
         wallpaper_ = pictures_.find(Pictures::Source::image, wallpaperFile_, 1280);
@@ -837,7 +898,6 @@ bool PanelModel::press(const std::string& shortcut) {
 }
 
 bool PanelModel::command(const std::string& name) {
-    const int page = session_.config().results;
     if (name == "choose")
         activate(selected.get());
     else if (name == "down")
@@ -846,9 +906,9 @@ bool PanelModel::command(const std::string& name) {
         if (selected.get() || !recall())
             moveLines(-1);
     } else if (name == "page down")
-        move(page);
+        move(pageStep(true));
     else if (name == "page up")
-        move(-page);
+        move(-pageStep(false));
     else if (name == "actions")
         return showActions();
     else if (name == "back")

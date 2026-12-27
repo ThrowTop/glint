@@ -474,7 +474,9 @@ void testWaiting() {
         end)
         glint.command("row", function()
             return { { title = "a row", accessory = "7", progress = 0.5, color = "#ff0000", iconOf = "C:/x.exe",
-                preview = { text = "code", code = true }, query = "other " } }
+                preview = { text = "code", code = true }, query = "other ", pinned = true,
+                content = { text = "\n  many\n  lines", lines = 2 } },
+                { title = "a picture", content = { image = "C:/x.png", width = 533, height = 113 } } }
         end)
         glint.command("run", function()
             local lines = {}
@@ -554,7 +556,10 @@ void testWaiting() {
     expect(rows.size() == 1 && rows[0].title == "in two", "A page answers its own queries");
 
     rows = host.ask("row ");
-    expect(rows.size() == 1 && rows[0].accessory == "7" && rows[0].progress == 0.5 && rows[0].color == "#ff0000" &&
+    expect(rows.size() == 2 && rows[0].pinned && rows[0].content == ExtensionContent{"many\nlines", 2} && rows[1].content.width == 533 &&
+               rows[1].content.height == 113 && rows[1].content.image == "C:\\x.png" && !rows[1].pinned,
+        "A row can show its content");
+    expect(rows.size() == 2 && rows[0].accessory == "7" && rows[0].progress == 0.5 && rows[0].color == "#ff0000" &&
                rows[0].iconOf == "C:/x.exe" && rows[0].preview == ExtensionPreview{"", "code", true} &&
                rows[0].actions.at(0).query == "other ",
         "A row has all its parts");
@@ -1622,7 +1627,7 @@ void testClipboard() {
             "The extension shows it");
         const auto pin = session.actionNamed(1, "Pin");
         expect(pin && session.staysOpen(1, *pin) && session.act(1, *pin), "and pins it");
-        loop.runWhile([&] { return session.rows().size() != 2 || !session.rows()[1].accessory.starts_with("Pinned"); });
+        loop.runWhile([&] { return session.rows().size() != 2 || !session.rows()[1].pinned; });
         session.setQuery("c hea");
         settle();
         expect(session.rows().size() == 1, "and searches");

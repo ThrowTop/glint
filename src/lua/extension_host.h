@@ -46,6 +46,16 @@ struct ExtensionPreview {
     bool operator==(const ExtensionPreview&) const = default;
 };
 
+// What a row shows in place of its icon, title and subtitle: some lines of a text, or a picture.
+struct ExtensionContent {
+    std::string text;
+    int lines = 3; // at most
+    std::string image;
+    int width = 0, height = 0; // of the picture, in pixels: its room is kept until it is read
+    bool empty() const { return text.empty() && image.empty(); }
+    bool operator==(const ExtensionContent&) const = default;
+};
+
 struct ExtensionRow {
     std::string title;
     std::string subtitle;
@@ -56,6 +66,8 @@ struct ExtensionRow {
     std::string accessory;
     std::string info; // a line below its actions
     double progress = -1; // 0 to 1
+    ExtensionContent content;
+    bool pinned = false; // a small pin beside the accessory
     ExtensionPreview preview;
     // Whether the preview opens by itself for it, when the row or the owner's settings of the extension say so.
     std::optional<bool> opensPreview;

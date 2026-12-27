@@ -18,6 +18,13 @@
 ---@field text? string
 ---@field code? boolean|"lua" The text in a font with equal widths; "lua" also gives it colors.
 
+---@class glint.Content A text or a picture.
+---@field text? string Wrapped; blank lines around it and the indentation that all lines have are left out.
+---@field lines? integer At most, 1 to 10; otherwise 3. What is longer ends in dots.
+---@field image? string As in `icon`. Whole and never larger than it is.
+---@field width? integer Of the image, in pixels. Needed, so that nothing moves when it is there.
+---@field height? integer
+
 ---@class glint.Row: glint.Action What the row itself says of an action is what Enter does.
 ---@field title string
 ---@field subtitle? string
@@ -27,6 +34,9 @@
 ---@field iconOf? string A file or program, shown with its own icon.
 ---@field symbol? string An SF Symbol of the launcher's symbols.txt, or an emoji, a number or a few capitals.
 ---@field color? string "#rrggbb", shown in place of the icon.
+---@field content? glint.Content Shown large in place of the icon and title, and the row is as high as that needs. The subtitle then
+---stands small below the accessory. The title is still used where the row has only a line, such as over its actions.
+---@field pinned? boolean A small pin beside the accessory.
 ---@field accessory? string At the right end; on a tile a small label over the picture.
 ---@field info? string A line below its actions, for what there is to know about it.
 ---@field progress? number 0 to 1
@@ -95,7 +105,9 @@
 ---@class glint.ClipboardEntry A text or a picture.
 ---@field id string
 ---@field text string Of a picture its size, "1920 × 1080".
----@field image? string Of a picture: only for `icon` and `preview`, because the file is encrypted.
+---@field image? string Of a picture: only for `icon`, `content` and `preview`, because the file is encrypted.
+---@field width? integer Of a picture, in pixels.
+---@field height? integer
 ---@field pinned boolean
 ---@field time number As os.time.
 

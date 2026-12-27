@@ -44,9 +44,13 @@ local function row(entry)
         action = function() glint.clearClipboard() end }
     return {
         title = line:sub(1, 200),
+        subtitle = picture and text,
         symbol = address and "link" or "doc.text",
         icon = picture,
-        accessory = (entry.pinned and "Pinned · " or "") .. glint.age(entry.time),
+        accessory = glint.age(entry.time),
+        pinned = entry.pinned,
+        content = picture and entry.width and { image = picture, width = entry.width, height = entry.height }
+            or not picture and { text = line == "Only spaces" and line or text:sub(1, 20000) } or nil,
         preview = picture and { file = picture } or { text = text:sub(1, 20000), code = true },
         actions = actions,
     }

@@ -110,6 +110,7 @@ Row Session::rowFor(ExtensionRow given) const {
     row.color = given.color;
     row.symbol = given.symbol.empty() ? "puzzlepiece.extension" : given.symbol;
     row.accessory = given.accessory;
+    row.pinned = given.pinned;
     row.progress = given.progress;
     for (size_t i = 0; i < given.actions.size(); ++i) {
         const ExtensionAction& action = given.actions[i];

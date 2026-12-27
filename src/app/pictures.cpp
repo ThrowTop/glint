@@ -21,6 +21,7 @@ namespace launcher {
 namespace {
 
 constexpr size_t threadCount = 6;
+constexpr size_t seenCount = 64; // more than the rows that a list keeps ready
 
 NSImage iconImage(IconPixels pixels) {
     auto* const kept = new IconPixels(std::move(pixels));
@@ -68,16 +69,34 @@ Pictures::~Pictures() {
 
 NSImage Pictures::find(Source source, const std::string& of, int size) {
     std::string key = std::format("{}:{}:{}", static_cast<int>(source), size, of);
+    if (source == Source::seen)
+        use(key);
     const auto [found, added] = images_.try_emplace(key);
     if (!added)
         return found->second;
     const std::lock_guard lock(work_->mutex);
-    work_->wanted.push_back({std::move(key), source, of, size});
+    Wanted wanted{std::move(key), source, of, size};
+    if (source == Source::seen)
+        work_->wanted.push_front(std::move(wanted));
+    else
+        work_->wanted.push_back(std::move(wanted));
     if (work_->running < threadCount) {
         ++work_->running;
         std::thread([work = work_] { read(work); }).detach();
     }
     return {};
+}
+
+void Pictures::use(const std::string& key) {
+    std::erase(seen_, key);
+    seen_.push_back(key);
+    if (seen_.size() <= seenCount)
+        return;
+    const std::string old = std::move(seen_.front());
+    seen_.erase(seen_.begin());
+    images_.erase(old);
+    const std::lock_guard lock(work_->mutex);
+    std::erase_if(work_->wanted, [&](const Wanted& wanted) { return wanted.key == old; });
 }
 
 void Pictures::read(const std::shared_ptr<Work>& work) {
@@ -126,8 +145,11 @@ void Pictures::take() {
         done.swap(work_->done);
         work_->told = false;
     }
-    for (Work::Read& each : done)
-        images_[each.key] = each.icon ? iconImage(std::move(*each.icon)) : NSImage(std::move(each.image));
+    for (Work::Read& each : done) {
+        // Not one that was forgotten meanwhile.
+        if (const auto found = images_.find(each.key); found != images_.end())
+            found->second = each.icon ? iconImage(std::move(*each.icon)) : NSImage(std::move(each.image));
+    }
     changed_();
 }
 
@@ -136,6 +158,8 @@ void Pictures::closed() {
     work_->owner = nullptr;
     work_ = std::make_shared<Work>();
     work_->owner = this;
+    for (const std::string& key : std::exchange(seen_, {}))
+        images_.erase(key);
     std::erase_if(images_, [](const auto& each) {
         // Also those that could not be read, which can be different the next time. The size is between the colons of the
         // key.

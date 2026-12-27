@@ -41,6 +41,7 @@ struct Look {
     static constexpr float openTaskWidth = 360;
     static constexpr float tileSpacing = 6;
     static constexpr float tileCaption = 18;
+    static constexpr float pictureHeight = 140; // at most, of one shown in a row
 
     explicit Look(const Config& config)
         : width(static_cast<float>(config.width)), rowRadius(static_cast<float>(config.radius)),
@@ -69,6 +70,10 @@ struct Look {
     // Concentric corners: the panel's radius is the highlighted row's plus the padding between them.
     float panelRadius() const { return rowRadius + padding; }
     float inside() const { return width - 2 * padding; }
+    // Around the text or picture that a row shows.
+    float contentPadding() const { return rowHeight < 40 ? 7.0f : rowHeight > 50 ? 13.0f : 10.0f; }
+    // What is left beside it is for the time and such.
+    float pictureWidth() const { return std::max(inside() - 140, 100.0f); }
     // Large tiles have their names below.
     float tileWidth(size_t columns) const {
         return (inside() - static_cast<float>(columns - 1) * tileSpacing) / static_cast<float>(columns);
@@ -113,6 +118,23 @@ public:
     aui::NSImage icon(const Row& row);
     // The same for a tile, large.
     aui::NSImage tile(const Row& row);
+    // One shown in a row, this many pixels at its longer side. Only for rows in sight; the body runs again when it is there.
+    aui::NSImage pictureInRow(const std::string& file, int size);
+
+    // Rows that show their content are as high as it needs, which only their layout knows. It tells that here, before
+    // anything of it is on the screen.
+    struct Band {
+        size_t row = 0;
+        float top = 0, height = 0;
+        bool operator==(const Band&) const = default;
+    };
+    static bool showsContent(const Session::Page& page);
+    void measuredRow(uint64_t page, const Band& row, bool selected);
+    void measuredList(uint64_t page, float height);
+    // The selected row's place. Its height is 0 until it is known.
+    Band band(uint64_t page) const;
+    // Of all rows; nothing until it is known.
+    std::optional<float> contentHeight(uint64_t page) const;
 
     // Of the selected row; null while the preview is not shown.
     const Shown* preview();
@@ -259,6 +281,17 @@ private:
         };
     }
 
+    // By how many rows the selection goes for a page, up or down.
+    int pageStep(bool down) const;
+
+    struct Measured {
+        Band band;
+        std::optional<float> height;
+        std::vector<float> rows; // 0 for those not known
+        bool operator==(const Measured&) const = default;
+    };
+    std::map<uint64_t, Measured> measured_; // by page
+    aui::ObservationTracked<int> measures_ = 0;
     aui::ObservationTracked<int> revision_ = 0;
     int waits_ = 0;
     uint64_t held_ = 0; // the last query that watchHeld saw

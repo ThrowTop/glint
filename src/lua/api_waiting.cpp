@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <chrono>
 #include <condition_variable>
+#include <cstdio>
 #include <format>
 #include <mutex>
 
@@ -244,6 +245,12 @@ int clipboardHistoryOf(lua_State* state) {
                     setField(state, "text", entry.text);
                     if (!entry.picture.empty())
                         setField(state, "image", entry.picture);
+                    if (int width = 0, height = 0; !entry.picture.empty() && sscanf_s(entry.text.c_str(), "%d × %d", &width, &height) == 2) {
+                        lua_pushnumber(state, width);
+                        lua_setfield(state, -2, "width");
+                        lua_pushnumber(state, height);
+                        lua_setfield(state, -2, "height");
+                    }
                     lua_pushboolean(state, entry.pinned);
                     lua_setfield(state, -2, "pinned");
                     lua_pushnumber(state, static_cast<double>(entry.time));
