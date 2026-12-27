@@ -1,6 +1,7 @@
 // Lua, the extensions, the folders and the session. Opens nothing. Each part is run by its name in a process and folder
 // of its own, so the parts can run at the same time and one that hangs is known.
 
+#include "app/pick.h"
 #include "app/session.h"
 #include "core/store.h"
 #include "lua/config_file.h"
@@ -1405,6 +1406,12 @@ void testStart() {
     is(L"glint.exe --query \"c \" --toggle", Task::toggle, "c ");
     is(L"glint.exe --run \"Left Half\"", Task::run, "Left Half");
     is(L"glint.exe --help", Task::help);
+    is(L"glint.exe --pick", Task::pick);
+    is(L"glint.exe --pick --prompt Branch --json --index", Task::pick, "Branch");
+    const CommandLine picks = read(L"glint.exe --index --pick");
+    expect(picks.index && !picks.json, "What a list gives back");
+    for (const wchar_t* const line : {L"glint.exe --json", L"glint.exe --prompt a", L"glint.exe --pick --toggle", L"glint.exe --pick --run a", L"glint.exe --pick --query a", L"glint.exe --pick --prompt"})
+        is(line, Task::wrong);
     for (const wchar_t* const line : {L"glint.exe c", L"glint.exe --query", L"glint.exe --run", L"glint.exe --run \"\"", L"glint.exe --Toggle",
              L"glint.exe --run a --toggle", L"glint.exe --run a --query b", L"glint.exe --query a --query b"})
         is(line, Task::wrong);
@@ -1415,6 +1422,73 @@ void testStart() {
     expect(toggleCloses(true, "c ", "c ", 0), "or with the same query");
     expect(!toggleCloses(true, "c ", "c x", 0) && !toggleCloses(true, "c ", "", 0) && !toggleCloses(true, "c ", "c ", 1),
         "and gets the query when something else is there");
+}
+
+void testPick() {
+    const auto lines = readPickLines("one\r\n\n  two \nthree\x01 four");
+    expect(lines && lines->values == std::vector<std::string>{"one", "  two ", "three\x01 four"} && lines->places == std::vector<size_t>{0, 2, 3} &&
+               lines->list.items[2].title == "three  four",
+        "Each line is an item and comes back as it was");
+    expect(readPickLines("")->values.empty() && readPickLines("\n \n")->values.empty(), "Nothing to choose from");
+    const auto long_ = readPickLines(std::string(5000, 'x'));
+    expect(long_->list.items[0].title.size() == PickLimits::text && long_->values[0].size() == 5000, "A long one is only shown shorter");
+    std::string many;
+    for (size_t i = 0; i <= PickLimits::items; ++i)
+        many += "x\n";
+    expect(!readPickLines(many) && readPickLines(std::string_view(many).substr(2)), "Not too many");
+
+    const auto json = readPickJson(R"([ "plain", { "title": "Main", "subtitle": "of 2", "icon": "C:/a.png", "iconOf": "C:\\b.exe", "symbol": "folder",
+        "color": "#ff0000", "accessory": "3 d", "value": "refs/main" }, { "title": 7, "value": 0.5, "selected": true, "icon": null } ])");
+    expect(json && json->values == std::vector<std::string>{"plain", "refs/main", "0.5"} && json->list.selected == 2 &&
+               json->list.items[1] == PickItem{"Main", "of 2", "C:\\a.png", "C:\\b.exe", "folder", "#ff0000", "3 d"} && json->list.items[2].title == "7",
+        "Items of JSON have the names of rows");
+    expect(readPickJson("[]")->values.empty() && readPickJson("{}")->values.empty(), "An empty list is read");
+    for (const char* const wrong : {"", "{", "7", R"({"title":"a"})", R"([{"subtitle":"a"}])", "[null]", "[true]", R"([""])", R"(["a"] x)", R"([{"title":"a","value":{}}])",
+             "return {}", "[[1]]"})
+        expect(!readPickJson(wrong), std::string("Wrong: ") + wrong);
+
+    PickList list = json->list;
+    list.prompt = "Branch";
+    const std::string data = packed(list);
+    expect(unpacked(data) == list, "It comes over as it was");
+    for (size_t size = 0; size < data.size(); ++size)
+        expect(!unpacked(std::string_view(data).substr(0, size)), "Not a part of it");
+    expect(!unpacked(data + "x") && !unpacked(packed({})) && !unpacked(std::string(64, '\xff')), "nor anything else");
+
+    PickList numbers;
+    for (int i = 0; i < 5000; ++i)
+        numbers.items.push_back({.title = std::format("Item {}", 4999 - i), .subtitle = i == 4000 ? "special" : ""});
+    numbers.selected = 4999;
+    const Pick pick(numbers);
+    expect(pick.plain && pick.find("").size() == PickLimits::rows && pick.find("").back() == 4999, "Many are cut around the selected one");
+    expect(pick.find("4999").front() == 0 && pick.find("special") == std::vector<size_t>{4000}, "All of them are found, also by the second line");
+    expect(Pick({.items = {{.title = "Fig b"}, {.title = "Fig a"}}}).find("fig") == std::vector<size_t>{0, 1}, "Those that match equally stay in order");
+
+    const Folders folders = {root / "cache", root / "data", root / "bundled"};
+    replaceFile(folders.extensions / "echo" / "init.lua", "glint.query(function(q) return { { title = 'echo ' .. q } } end)");
+    Loop loop;
+    Session session(folders, {.post = [&loop](std::function<void()> function) { loop.post(std::move(function)); }, .changed = [] {}});
+    std::string told;
+    const auto done = [&](std::optional<size_t> place) { told += place ? std::to_string(*place) + "," : "-,"; };
+    PickList few{.prompt = "Fruit", .items = {{.title = "Apple", .icon = "https://a/b.png"}, {.title = "Pear", .icon = "\\\\pc\\b.png"}, {.title = "Peach", .icon = "C:\\b.png"}}, .selected = 1};
+    const auto shared = std::make_shared<const Pick>(few);
+    expect(session.pick(shared, done) == 1 && session.picking() && session.title() == "Fruit" && session.rows().size() == 3, "A list is shown before anything is loaded");
+    expect(session.rows()[0].iconFile.empty() && session.rows()[1].iconFile.empty() && !session.rows()[2].iconFile.empty(), "Pictures only from a drive");
+    loop.runWhile([&] { return session.loadsExtensions(); });
+    session.setQuery("pea");
+    session.refresh();
+    loop.runWhile([&] { return session.refreshing(); });
+    expect(session.rows().size() == 2 && session.rows()[0].title == "Pear", "Nothing else comes among it");
+    expect(!session.staysOpen(1, 0) && session.act(1, 0) && told == "2," && !session.picking(), "The choice is told once: " + told);
+    session.close();
+    expect(told == "2," && session.title().empty() && session.rows().empty(), "and the search is back");
+    expect(!std::filesystem::exists(folders.data / "history.tsv"), "Nothing of it is written");
+    session.pick(shared, done);
+    session.pick(shared, done);
+    expect(told == "2,-," && session.picking(), "Another list takes the place of the first: " + told);
+    session.reset();
+    session.setQuery("6*7");
+    expect(told == "2,-,-," && session.rows()[0].title == "42", "as the search does");
 }
 
 std::string stationName(HWINSTA station) {
@@ -1796,7 +1870,7 @@ int main(int count, char** arguments) {
         {"extensions", testExtensions}, {"waiting", testWaiting}, {"session", testSession}, {"ranking", testRanking}, {"pages", testPages}, {"keys", testKeys},
         {"options", testOptions}, {"bundled", testBundled},
         {"files", testFiles}, {"names", testSavedNames}, {"command", testCommandLine}, {"database", testDatabase}, {"processes", testProcesses}, {"apps", testApps},
-        {"kill", testKill}, {"folder", testDataFolder}, {"windows", testWindows}, {"clipboard", testClipboard}, {"start", testStart}, {"handover", testHandover}};
+        {"kill", testKill}, {"folder", testDataFolder}, {"windows", testWindows}, {"clipboard", testClipboard}, {"start", testStart}, {"handover", testHandover}, {"pick", testPick}};
     const std::string_view name = count == 2 ? arguments[1] : "";
     // What the kill part starts and ends.
     if (name == "wait") {
@@ -1818,7 +1892,7 @@ int main(int count, char** arguments) {
     const auto part = std::ranges::find(parts, name, &std::pair<std::string_view, void (*)()>::first);
     if (part == std::end(parts)) {
         std::println(
-            "Name a part: config, environment, limit, extensions, waiting, session, ranking, pages, processes, kill, folder, windows, clipboard, start, handover");
+            "Name a part: config, environment, limit, extensions, waiting, session, ranking, pages, processes, kill, folder, windows, clipboard, start, handover, pick");
         return 2;
     }
     if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED)))

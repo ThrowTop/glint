@@ -24,7 +24,8 @@ bool beginsLike(std::string_view query, std::string_view name);
 
 class Search {
 public:
-    explicit Search(std::vector<Item> items);
+    // With inOrder those that match equally well stay in the order given, instead of by their names.
+    explicit Search(std::vector<Item> items, bool inOrder = false);
 
     const std::vector<Item>& items() const { return items_; }
 
@@ -44,6 +45,7 @@ private:
 
     std::vector<Item> items_;
     std::vector<Texts> texts_;
+    bool inOrder_;
 };
 
 } // namespace launcher

@@ -365,6 +365,8 @@ void PanelModel::request(Shortcut::Request what) {
         asked_.push_back(std::move(what));
         return runAsked();
     }
+    if (what.task == Task::pick)
+        return pick(what);
     const std::string use = !what.task && what.shortcut && what.shortcut <= hotkeys_.size() ? hotkeys_[what.shortcut - 1].use : "";
     if (use.starts_with("run ")) {
         if (!run(use.substr(4)))
@@ -383,14 +385,15 @@ void PanelModel::request(Shortcut::Request what) {
     const bool earns = what.task == Task::toggle || (what.task && !wanted.empty());
     if (earns)
         earnForeground();
-    if (!shown_ || earns)
+    if (!shown_ || earns || picking())
         show();
     if (!wanted.empty())
         openWith(wanted);
 }
 
 bool PanelModel::run(const std::string& title) {
-    if (!shown_)
+    // A list of another program stays, and what is typed there is only for it.
+    if (!shown_ || picking())
         return session_.run(title);
     std::string typed = session_.typed();
     hide();
@@ -405,6 +408,27 @@ void PanelModel::runAsked() {
         if (each.answer)
             each.answer(answer, 0);
     }
+}
+
+void PanelModel::pick(Shortcut::Request& what) {
+    if (shown_)
+        leave();
+    recalled_ = 0;
+    opened_ = 0;
+    const size_t select = session_.pick(std::move(what.pick), [this, answer = std::move(what.answer)](std::optional<size_t> place) {
+        asker_.reset();
+        answer(place ? Answer::done : Answer::cancelled, place.value_or(0));
+    });
+    // Nobody waits for the choice any more.
+    asker_ = std::make_unique<ProcessEnd>(what.process, [this, alive = std::weak_ptr(alive_), number = ++picks_] {
+        DispatchQueue::main.async(guard(alive, [this, number] {
+            if (picking() && number == picks_)
+                hide();
+        }));
+    });
+    follow(select);
+    earnForeground();
+    show();
 }
 
 void PanelModel::openWith(std::string text) {
@@ -428,7 +452,7 @@ void PanelModel::show() {
             screen);
     }
     shown_ = true;
-    if (const int seconds = session_.config().remember; seconds && !leftQuery_.empty() && query.get().empty() &&
+    if (const int seconds = session_.config().remember; seconds && !picking() && !leftQuery_.empty() && query.get().empty() &&
                                                         std::chrono::steady_clock::now() - leftAt_ < std::chrono::seconds(seconds)) {
         selectsAll = true;
         openWith(leftQuery_);
@@ -447,6 +471,9 @@ void PanelModel::show() {
             useShortcut();
             redraw();
         }
+        // A list of another program needs nothing of it.
+        if (picking())
+            return;
         session_.refresh();
         wasRefreshing_ = true;
     }));
@@ -454,6 +481,8 @@ void PanelModel::show() {
 
 // What was typed can be recalled.
 void PanelModel::leave() {
+    if (picking())
+        return;
     leftQuery_ = session_.pages().front().query;
     leftAt_ = std::chrono::steady_clock::now();
     recalled_ = 0;
@@ -466,6 +495,8 @@ void PanelModel::leave() {
 }
 
 bool PanelModel::recall() {
+    if (picking())
+        return false;
     const size_t next = recalled_ + 1;
     // Only from an empty field or from one that was recalled, so nothing typed is lost.
     if (session_.depth() || selected.get() || next > queries_.size() ||
@@ -562,6 +593,10 @@ std::string PanelModel::notice() const {
     (void)revision_.get();
     if (const size_t marks = session_.marks().size(); marking())
         return std::format("{} marked. Enter shows what can be done with {}.", marks, marks == 1 ? "it" : "them");
+    if (const Pick* const pick = session_.picking()) {
+        const size_t shown = session_.rows().size(), all = pick->list.items.size();
+        return query.get().empty() && shown < all ? std::format("{} of {} are shown. Type to find the others.", shown, all) : "";
+    }
     if (!query.get().empty() || session_.depth())
         return "";
     if (!shortcutProblem_.empty())
@@ -898,7 +933,8 @@ void PanelModel::open(size_t row, size_t action) {
         return;
     }
     leave();
-    leftQuery_.clear(); // it is done with
+    if (!picking())
+        leftQuery_.clear(); // it is done with
     // Out of sight first: opening a program can take a while. The rows are needed until it is done.
     shown_ = false;
     opened_ = 0;
@@ -927,6 +963,10 @@ bool PanelModel::press(const std::string& shortcut) {
 }
 
 bool PanelModel::command(const std::string& name) {
+    // Another program waits for a choice, and what is typed is no search.
+    if (picking() && (name == "tasks" || name == "settings" || name == "recall" || name == "mark" || name == "refresh" ||
+                         name.starts_with("query ") || name.starts_with("run ") || name.starts_with("action ")))
+        return false;
     if (name == "choose")
         activate(selected.get());
     else if (name == "down")

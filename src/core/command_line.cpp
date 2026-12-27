@@ -14,16 +14,20 @@ const std::string_view usage = R"(Usage: glint.exe [options]
   --toggle                   closes it when it is open, otherwise opens it
   --toggle --query "c "      the same with this typed; when something else is typed, this replaces it
   --run "Left Half"          does what the command or program of this name does, without opening Glint
+  --pick                     shows the lines of the standard input and writes the chosen one to the standard output
+      --prompt "Branch"      in the empty field
+      --index                writes its place in the list instead, from 0
+      --json                 reads a list of texts or {"title", "subtitle", "icon", "value", "selected", ...} instead of lines
   --help                     shows this
 
-Exit codes: 0 done, 2 error.
+Exit codes: 0 done, 1 nothing chosen, 2 error.
 )";
 
 CommandLine readCommandLine(const std::vector<std::string>& arguments) {
     const auto wrong = [](std::string problem) { return CommandLine{.task = Task::wrong, .problem = std::move(problem)}; };
-    bool toggle = false, background = false;
+    bool toggle = false, pick = false, json = false, index = false, background = false;
     unsigned long restarted = 0;
-    std::optional<std::string> query, run;
+    std::optional<std::string> query, run, prompt;
     for (size_t i = 0; i < arguments.size(); ++i) {
         const std::string& name = arguments[i];
         const auto value = [&](std::optional<std::string>& into) {
@@ -40,14 +44,27 @@ CommandLine readCommandLine(const std::vector<std::string>& arguments) {
             toggle = true;
         else if (name == "--background")
             background = true;
-        else if (name == "--query" || name == "--run") {
-            if (!value(name == "--run" ? run : query))
+        else if (name == "--pick")
+            pick = true;
+        else if (name == "--json")
+            json = true;
+        else if (name == "--index")
+            index = true;
+        else if (name == "--query" || name == "--run" || name == "--prompt") {
+            if (!value(name == "--run" ? run : name == "--query" ? query : prompt))
                 return wrong(name + " needs one text after it.");
         } else if (name == "--restarted" && i + 1 < arguments.size())
             restarted = std::strtoul(arguments[++i].c_str(), nullptr, 10);
         else
             return wrong("Unknown option: " + name);
     }
+    if (pick) {
+        if (toggle || query || run)
+            return wrong("--pick goes only with --prompt, --index and --json.");
+        return {.task = Task::pick, .text = prompt.value_or(""), .json = json, .index = index};
+    }
+    if (prompt || json || index)
+        return wrong("--prompt, --index and --json belong to --pick.");
     if (run) {
         if (toggle || query)
             return wrong("--run stands alone.");

@@ -15,7 +15,7 @@ endfunction()
 add_library(launcher_core STATIC
     src/core/match.cpp src/core/history.cpp src/core/search.cpp src/core/store.cpp src/core/config.cpp
     src/core/hotkey.cpp src/core/calculator.cpp src/core/icon_store.cpp src/core/clips.cpp src/core/shown_text.cpp src/core/shown_path.cpp src/core/emoji_font.cpp
-    src/core/command_line.cpp)
+    src/core/command_line.cpp src/core/pick_list.cpp)
 target_include_directories(launcher_core PUBLIC src)
 launcher_target(launcher_core)
 
@@ -42,7 +42,7 @@ target_link_libraries(launcher_lua PUBLIC launcher_core luajit PRIVATE launcher_
 launcher_target(launcher_lua)
 
 # What the panel shows and does, without AppleUIKit.
-add_library(launcher_app STATIC src/app/session.cpp src/app/session_rows.cpp src/app/session_settings.cpp)
+add_library(launcher_app STATIC src/app/session.cpp src/app/session_rows.cpp src/app/session_settings.cpp src/app/pick.cpp)
 target_link_libraries(launcher_app PUBLIC launcher_lua launcher_platform PRIVATE ole32)
 launcher_target(launcher_app)
 
@@ -83,7 +83,7 @@ target_compile_definitions(launcher-app-tests PRIVATE LAUNCHER_EXTENSIONS="${CMA
 add_test(NAME core COMMAND launcher-core-tests)
 set_tests_properties(core PROPERTIES TIMEOUT 20)
 # Each part in a process of its own, so ctest runs them at the same time.
-foreach(part config environment limit extensions waiting session ranking pages keys options bundled files names command database processes apps kill folder windows clipboard start handover)
+foreach(part config environment limit extensions waiting session ranking pages keys options bundled files names command database processes apps kill folder windows clipboard start handover pick)
     add_test(NAME ${part} COMMAND launcher-app-tests ${part})
     set_tests_properties(${part} PROPERTIES TIMEOUT 20)
 endforeach()

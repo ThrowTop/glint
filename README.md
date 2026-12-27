@@ -39,8 +39,8 @@ the documentation, `play` the games, `theme` changes the look, "Left Half" moves
 Each is an extension in Lua and can be switched off in the settings (Ctrl+, then Extensions). `ext new name` begins one of your own;
 `docs/extensions.md` says how they work.
 
-Other programs and scripts can use Glint too, such as `glint.exe --query "c "` or `glint.exe --run "Left Half"`: see
-`docs/command-line.md`.
+Other programs and scripts can use Glint too, such as `glint.exe --query "c "` or `glint.exe --run "Left Half"`, and let
+you choose from a list with `dir /b | glint.exe --pick`: see `docs/command-line.md`.
 
 ## config.lua
 

@@ -1,9 +1,11 @@
 #pragma once
 
 #include "core/hotkey.h"
+#include "core/pick_list.h"
 #include "platform/windows_command.h"
 
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <thread>
@@ -17,9 +19,11 @@ class Shortcut {
 public:
     struct Request {
         size_t shortcut = 0; // its place in the list given to set
-        // Another start of the launcher asks for this, instead of a shortcut: to open, toggle or run.
+        // Another start of the launcher asks for this, instead of a shortcut: to open, toggle, run or pick.
         std::optional<Task> task{};
         std::string text{};
+        std::shared_ptr<const Pick> pick{};
+        unsigned long process = 0; // that asks and waits
         // Tells it what came of it, when it waits for that. From any thread.
         std::function<void(Answer, size_t)> answer{};
     };

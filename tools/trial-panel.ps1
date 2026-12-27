@@ -23,6 +23,10 @@ there. In the panel that counts only when the real pointer has moved too, becaus
 {environment} tells it, and nobody else, that the environment variables have changed.
 
 .EXAMPLE
+./tools/trial-panel.ps1 -Out C:/temp/panel -Steps '{run cmd /c glint.exe --pick < C:\temp\list.txt > C:\temp\chosen.txt}', '{down}', '_{enter}'
+Runs a command on that desktop without waiting for it; glint.exe in it is the trial copy.
+
+.EXAMPLE
 ./tools/trial-panel.ps1 -Out C:/temp/panel -Steps '{start --query "c "}'
 Starts it once more while it runs, as another program would. -Arguments are for the first start, but what that opens closes at
 once, because no window here can have the focus. The clipboard is neither read nor written.
@@ -168,6 +172,13 @@ public static class Trial {
                     uint code; GetExitCodeProcess(second.process, out code);
                     Console.WriteLine("The second one " + (ended == 0 ? "ended with " + code + " after " + time.ElapsedMilliseconds + " ms" : "did not end"));
                     if (ended != 0) TerminateProcess(second.process, 0);
+                    step = "";
+                }
+                Match other_ = Regex.Match(step, @"^\{run (.*)\}$");
+                if (other_.Success) {
+                    PROCESS beside;
+                    if (!CreateProcessW(null, new StringBuilder(other_.Groups[1].Value.Replace("glint.exe", program)), IntPtr.Zero, IntPtr.Zero, false, 0x08000000, IntPtr.Zero, folder, ref start, out beside))
+                        throw new Exception("It did not start: " + Marshal.GetLastWin32Error());
                     step = "";
                 }
                 foreach (Match part in Regex.Matches(step, @"\{([^}]+)\}|[^{]")) {

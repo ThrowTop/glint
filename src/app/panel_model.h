@@ -246,6 +246,8 @@ public:
     bool recall();
     // Marks the selected file and goes to the next row.
     bool mark();
+    // The list of another program is shown, in place of everything else.
+    bool picking() const { return session_.picking() != nullptr; }
     bool marking() const { return session_.marking(); }
     bool marked(const Row& row) const { return session_.marked(row); }
     // To the page below. False on the search.
@@ -271,6 +273,7 @@ private:
     // Does what the item or program with this title does. With the panel open it is about what is typed there.
     bool run(const std::string& title);
     void runAsked();
+    void pick(Shortcut::Request& what);
     void leave();
     void putAway();
     void open(size_t row, size_t action);
@@ -310,6 +313,8 @@ private:
     int previews_ = 0;
     bool started_ = false;
     bool shown_ = false;
+    std::unique_ptr<ProcessEnd> asker_; // of the list that is shown
+    int picks_ = 0;
     std::vector<Shortcut::Request> asked_; // to run, once what there is to run is known
     size_t opened_ = 0; // by which shortcut
     bool wasRefreshing_ = false;

@@ -123,6 +123,7 @@ struct RowView {
         double progress = -1;
         bool marked = false, pinned = false, running = false, more = false;
         bool chevron = false; // the room for it, so that nothing moves when another row is selected
+        bool plain = false; // without the room for a picture
         bool selected = false; // only told where it changes something
         bool operator==(const Props&) const = default;
     } props;
@@ -246,7 +247,7 @@ struct RowView {
                         .fill(*color)
                         .frame({.width = look.iconSize - 4, .height = look.iconSize - 4})
                         .padding(2);
-                else
+                else if (!props.plain)
                     picture(props.image, props.symbol, look.iconSize, secondary());
                 VStack({.alignment = HorizontalAlignment::Leading, .spacing = 1}, [&] {
                     HStack({.alignment = VerticalAlignment::Center, .spacing = 6}, [&] {
@@ -624,6 +625,7 @@ void Panel::list(const Session::Page& page, bool top, float height) {
             .running = row.running,
             .more = rows.size() == selected && more(row),
             .chevron = chevron,
+            .plain = row.plain,
             .selected = (content || !look.highlightText.empty()) && rows.size() == selected});
     }
     PanelModel::Band band{selected, static_cast<float>(selected) * (look.rowHeight + Look::rowSpacing), look.rowHeight};
@@ -873,7 +875,7 @@ void Panel::body() {
                 if (!notice.empty()) {
                     HStack({.alignment = VerticalAlignment::Center, .spacing = 8},
                         [&] {
-                            Image({.systemName = !info.empty() ? "info.circle" : model->marking() ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"}).foregroundStyle(secondary(look));
+                            Image({.systemName = !info.empty() || model->picking() ? "info.circle" : model->marking() ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"}).foregroundStyle(secondary(look));
                             Text(notice).lineLimit(1).frame({.maxWidth = infinity, .alignment = Alignment::Leading});
                         })
                         .font(face(props.model, 12))

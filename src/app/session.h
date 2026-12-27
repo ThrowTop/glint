@@ -4,6 +4,7 @@
 #include "core/history.h"
 #include "core/icon_store.h"
 #include "core/item.h"
+#include "core/pick_list.h"
 #include "core/pins.h"
 #include "core/search.h"
 #include "lua/extension_host.h"
@@ -45,6 +46,7 @@ enum class ActionKind {
     item,         // does what an extension's item does
     extension,    // the function of an extension
     stopActivity, // or removes one that has ended
+    pick,         // of a list that another program gave
 };
 
 struct RowAction {
@@ -78,6 +80,8 @@ struct Row {
     std::string result;  // of a sum
     uint64_t window = 0; // the front one of a program
     uint64_t activity = 0;
+    size_t place = 0;   // in the list that another program gave
+    bool plain = false; // no row of the list has a picture
 };
 
 // Everything the panel shows and does, without the panel. For the window's thread, except where a function says so.
@@ -107,8 +111,8 @@ public:
         std::string query;
         std::optional<Row> origin;
         size_t left = 0; // the row below from which it was opened
-        // What it lists: the search, the origin's actions and what extensions can do with its file, what an extension's function gives, or the activities.
-        enum class Kind { search, actions, extension, tasks } kind = Kind::search;
+        // What it lists: the search, the origin's actions and what extensions can do with its file, what an extension's function gives, the activities, or what another program gave.
+        enum class Kind { search, actions, extension, tasks, pick } kind = Kind::search;
         size_t extension = 0;
         int function = 0;
 
@@ -247,6 +251,10 @@ public:
     void showFiles(std::vector<std::string> paths);
     // Back to the page below, and which of its rows was left. Nothing on the search itself.
     std::optional<size_t> back();
+    // Shows only this list, in place of the search, until something is chosen or the search comes back. Then done gets its
+    // place in the list, or nothing; what is chosen is not remembered. Returns the row to select.
+    size_t pick(std::shared_ptr<const Pick> list, std::function<void(std::optional<size_t>)> done);
+    const Pick* picking() const { return pick_.get(); }
     // Back to an empty search.
     void reset();
     // The same because the panel is out of sight. Nothing goes on that is not an action.
@@ -281,6 +289,7 @@ private:
     void tell(ExtensionHost::Query asked);
     bool runCommand(const std::string& id, std::string typed = {});
     void push(Page page);
+    void endPick(std::optional<size_t> place);
     // The index is the row's on the top page.
     void remember(const std::string& id, std::u32string_view query);
     UsedFiles usedFiles() const;
@@ -300,6 +309,7 @@ private:
     Row rowFor(const Item& item) const;
     Row rowFor(ExtensionRow given) const;
     Row rowFor(const Activity& activity) const;
+    static Row rowFor(const Pick& pick, size_t place);
     const OpenWindow* windowOf(const Item& item) const;
     // Runs the function on the window's thread, unless the session is gone by then.
     void post(std::function<void()> function);
@@ -335,6 +345,8 @@ private:
     uint64_t number_ = 0;
     std::optional<size_t> wish_;
     std::vector<std::string> marked_; // paths
+    std::shared_ptr<const Pick> pick_;
+    std::function<void(std::optional<size_t>)> picked_;
     uint64_t host_ = 0; // counts the extension hosts; an earlier one's calls no longer count
     uint64_t lastPage_ = 0;
     bool refreshing_ = false;

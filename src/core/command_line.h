@@ -12,13 +12,15 @@ enum class Task : char {
     open = 'o',  // with the text in the field
     toggle = 't',
     run = 'r', // the command of this name, without the panel
+    pick = 'p', // from the list on the standard input
     help = 'h',
     wrong = 'w',
 };
 
 struct CommandLine {
     Task task = Task::start;
-    std::string text;        // the query, or the name of the command
+    std::string text;        // the query, the name of the command, or the prompt
+    bool json = false, index = false; // of a list: what it is given as, and what is given back
     bool background = false; // started by another glint.exe that has something for it: nothing shows by itself
     unsigned long restarted = 0; // the process before, when this one takes its place
     std::string problem;     // of a wrong one

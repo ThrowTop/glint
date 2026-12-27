@@ -168,7 +168,7 @@ void Session::startExtensions() {
                         // Until now the search did not know them, nor that the query calls one.
                         const std::string keyword = splitCommand(query()).first;
                         const bool calls = !keyword.empty() && std::ranges::contains(commands_, keyword, &ExtensionCommand::keyword);
-                        if ((again || calls) && !query().empty() && !depth()) {
+                        if ((again || calls) && !query().empty() && top().kind == Page::Kind::search) {
                             top().own.clear();
                             fillSearch(top());
                             if (calls)
@@ -332,6 +332,10 @@ void Session::ask(Page& page) {
             page.own.push_back(std::move(row));
         }
     }
+    if (page.kind == Page::Kind::pick) {
+        for (const size_t place : pick_->find(page.query))
+            page.own.push_back(rowFor(*pick_, place));
+    }
     if (page.kind == Page::Kind::tasks) {
         const std::u32string wanted = fold(page.query).letters;
         for (const Activity& activity : activities_) {
@@ -344,7 +348,7 @@ void Session::ask(Page& page) {
     // Also the actions of extensions, for a file.
     const std::string file = page.kind == Page::Kind::actions ? page.origin->item.path : "";
     const bool all = page.kind == Page::Kind::actions && page.origin->actions.empty();
-    page.waiting = (page.kind != Page::Kind::actions && page.kind != Page::Kind::tasks) || !file.empty() || all;
+    page.waiting = (page.kind != Page::Kind::actions && page.kind != Page::Kind::tasks && page.kind != Page::Kind::pick) || !file.empty() || all;
     if (page.kind == Page::Kind::search && page.query.empty() && !open_)
         page.waiting = false;
     page.held = page.waiting && page.kind == Page::Kind::search && page.good < page.own.size();
@@ -575,8 +579,31 @@ std::optional<size_t> Session::back() {
     return left;
 }
 
+size_t Session::pick(std::shared_ptr<const Pick> list, std::function<void(std::optional<size_t>)> done) {
+    reset();
+    pick_ = std::move(list);
+    picked_ = std::move(done);
+    top().kind = Page::Kind::pick;
+    top().title = pick_->list.prompt;
+    ask(top());
+    const auto selected = std::ranges::find(rows(), pick_->list.selected, &Row::place);
+    return selected == rows().end() ? 0 : static_cast<size_t>(selected - rows().begin());
+}
+
+void Session::endPick(std::optional<size_t> place) {
+    if (!std::exchange(pick_, nullptr))
+        return;
+    Page& page = pages_.front();
+    page.kind = Page::Kind::search;
+    page.title.clear();
+    page.own.clear();
+    page.rows.clear();
+    std::exchange(picked_, nullptr)(place);
+}
+
 void Session::reset() {
     pages_.resize(1);
+    endPick(std::nullopt);
     marked_.clear();
     setQuery("");
 }
@@ -770,6 +797,7 @@ bool Session::perform(const Row& row, const RowAction& action, size_t index) {
         setQuery(command->keyword + " ");
         return true;
     }
+    case ActionKind::pick: endPick(row.place); return true;
     case ActionKind::uninstall: {
         const auto apps = std::ranges::find(commands_, "apps", &ExtensionCommand::extension);
         if (apps == commands_.end())

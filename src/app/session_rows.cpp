@@ -168,4 +168,22 @@ Row Session::rowFor(const Activity& activity) const {
     return row;
 }
 
+Row Session::rowFor(const Pick& pick, size_t place) {
+    const PickItem& item = pick.list.items[place];
+    // Nothing from the web or another PC, only from a drive.
+    const auto local = [](const std::string& file) { return file.size() > 2 && file[1] == ':' && file[2] == '\\' ? file : std::string(); };
+    Row row;
+    row.title = item.title;
+    row.subtitle = item.subtitle;
+    row.iconFile = local(item.icon);
+    row.iconOf = local(item.iconOf);
+    row.color = item.color;
+    row.symbol = item.symbol.empty() ? " " : item.symbol; // an empty place, not the usual symbol
+    row.accessory = item.accessory;
+    row.actions.push_back({ActionKind::pick, "Choose", "checkmark"});
+    row.place = place;
+    row.plain = pick.plain;
+    return row;
+}
+
 } // namespace launcher

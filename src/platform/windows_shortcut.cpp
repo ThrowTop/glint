@@ -18,16 +18,29 @@ constexpr UINT setMessage =
 
 // What another glint.exe hands over. Its window, when it has one, waits for the answer.
 std::optional<Shortcut::Request> read(const COPYDATASTRUCT* data, HWND asks) {
-    if (!data || data->dwData != Handover::request || !data->lpData || !data->cbData || data->cbData > Handover::longestText)
+    if (!data || data->dwData != Handover::request || !data->lpData || !data->cbData)
         return std::nullopt;
     const std::string_view all(static_cast<const char*>(data->lpData), data->cbData);
-    Shortcut::Request request{.task = static_cast<Task>(all.front()), .text = std::string(all.substr(1))};
-    if (request.task != Task::open && request.task != Task::toggle && request.task != Task::run)
+    Shortcut::Request request{.task = static_cast<Task>(all.front())};
+    if (all.size() > (request.task == Task::pick ? PickLimits::message + 1 : Handover::longestText))
         return std::nullopt;
-    if (asks)
+    if (request.task == Task::pick) {
+        // Here, as making thousands of items ready to be searched would hold up the panel.
+        auto list = unpacked(all.substr(1));
+        if (!list || !asks)
+            return std::nullopt;
+        request.pick = std::make_shared<const Pick>(std::move(*list));
+    } else {
+        request.text = all.substr(1);
+    }
+    if (request.task != Task::pick && request.task != Task::open && request.task != Task::toggle && request.task != Task::run)
+        return std::nullopt;
+    if (asks) {
+        GetWindowThreadProcessId(asks, &request.process);
         request.answer = [asks](Answer answer, size_t number) {
             PostMessageW(asks, Handover::answerMessage, static_cast<WPARAM>(answer), static_cast<LPARAM>(number));
         };
+    }
     return request;
 }
 

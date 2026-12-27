@@ -14,8 +14,10 @@ What is being worked on, so a new or compacted session can go on. Rewrite it wit
 
 ## Now
 
-The command line for other programs (`docs/command-line.md`): `--run` and `--toggle` are built. `--pick`, a list from stdin and
-the choice to stdout, is being worked on in the worktree of `t3/cli-run-toggle-picker`.
+Nothing is half done; all is committed, and all that AUI has built for us is adopted. Go on with the queue.
+
+The command line for other programs is built: `--query`, `--toggle`, `--run` and `--pick` (`docs/command-line.md`). The owner has not used
+`--toggle`, `--run` and `--pick` yet. `./dev.ps1 test` has it in the parts `start`, `handover` and `pick`; `{run ...}` of the trial starts a list there.
 
 Built and seen in trials: settings of extensions (`glint.option`), other keywords, Modify and Revert to Original, pills, Lua with
 colors, labels on tiles (`accessory`), `shots` with month folders, pointing that does not scroll,

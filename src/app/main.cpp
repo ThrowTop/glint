@@ -1,4 +1,5 @@
 #include "app/panel.h"
+#include "app/pick.h"
 #include "app/settings_window.h"
 #include "platform/windows_command.h"
 #include "platform/windows_startup.h"
@@ -48,6 +49,7 @@ int main() {
         launcher::say(line.problem + "\n\n" + std::string(launcher::usage), true);
         return launcher::exitError;
     case launcher::Task::run: return launcher::runInLauncher(line.text);
+    case launcher::Task::pick: return launcher::pick(line);
     default: break;
     }
     if (line.restarted)

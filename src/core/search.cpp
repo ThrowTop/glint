@@ -47,7 +47,7 @@ bool beginsLike(std::string_view query, std::string_view name) {
                                    [&](const FoldedText& word) { return matchScore(word.letters, text) >= wordBegins; });
 }
 
-Search::Search(std::vector<Item> items) : items_(std::move(items)) {
+Search::Search(std::vector<Item> items, bool inOrder) : items_(std::move(items)), inOrder_(inOrder) {
     texts_.reserve(items_.size());
     for (const Item& item : items_) {
         texts_.push_back({fold(item.title), foldWords(item.keywords), {}});
@@ -140,13 +140,15 @@ std::vector<Result> Search::find(
     }
 
     // After the pins, what was chosen for this query before comes first, whatever its score.
-    std::ranges::sort(candidates, [](const Candidate& a, const Candidate& b) {
+    std::ranges::sort(candidates, [this](const Candidate& a, const Candidate& b) {
         if (a.pin != b.pin)
             return b.pin == 0 || (a.pin != 0 && a.pin < b.pin);
         if (a.chosen != b.chosen)
             return a.chosen > b.chosen;
         if (a.result.score != b.result.score)
             return a.result.score > b.result.score;
+        if (inOrder_)
+            return a.result.item < b.result.item;
         return std::pair(std::string_view(a.result.item->title), std::string_view(a.result.item->id)) <
                std::pair(std::string_view(b.result.item->title), std::string_view(b.result.item->id));
     });
