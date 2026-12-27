@@ -46,6 +46,8 @@ Folders launcherFolders() {
     return folders;
 }
 
+std::filesystem::path windowsEmojiFont() { return knownFolder(FOLDERID_Fonts) / L"seguiemj.ttf"; }
+
 std::filesystem::path flowSettingsFolder() {
     return knownFolder(FOLDERID_RoamingAppData) / L"FlowLauncher" / L"Settings";
 }

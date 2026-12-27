@@ -20,6 +20,9 @@ struct Folders {
 // The folders of this user, with the data folder chosen by setDataFolder or else %APPDATA%\glint.
 Folders launcherFolders();
 
+// The font that Windows draws emoji with. The file, whether it is there or not.
+std::filesystem::path windowsEmojiFont();
+
 // Where Flow Launcher keeps its settings.
 std::filesystem::path flowSettingsFolder();
 

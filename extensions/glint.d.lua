@@ -198,6 +198,7 @@ function glint.option(name, option) end
 ---@field secondaryText string|nil
 ---@field border string|nil
 ---@field font string|nil
+---@field emojiFont string|nil The path of a font file; Windows' own without it.
 ---@field width integer|nil 480 to 1000
 ---@field density "compact"|"normal"|"large"|nil
 ---@field radius integer|nil 0 to 24
@@ -328,6 +329,11 @@ function glint.run(program, arguments, hidden) end
 ---@param path string
 ---@return string?, string?
 function glint.readFile(path) end
+
+---Which characters can be drawn as emoji, as the first and last of each range: those of the font that the owner has chosen
+---for emoji, and of Windows' own, which draws the rest.
+---@return integer[][]
+function glint.emojiCharacters() end
 
 ---Replaces a file in one step, so a crash leaves the old one. False when that is not possible.
 ---@param path string

@@ -42,7 +42,8 @@ Not tried: Modify with the owner's real editor, and global shortcuts of extensio
 - `c` is Glint's own clipboard history; recording and opening it with Super+V through HyprWin work for the owner. Its rows show the text,
   picture or files themselves (`content`). Not tried: pasting copied files into
   Explorer, and pointing and clicking in rows of different heights with the real mouse.
-- Emoji are drawn in color again. The extension leaves out those that Windows' font does not have yet (`inFont` in its `init.lua`).
+- Emoji are drawn in color again. The extension leaves out those that neither the chosen font (`emojiFont`) nor Windows' has
+  (`glint.emojiCharacters`).
 - The owner deletes `C:\custom\code\launcher` and the T3 project "launcher" after the next restart.
 
 When the owner says not to stop, go on with the queue without a closing report.

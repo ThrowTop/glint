@@ -3,6 +3,7 @@
 #include "core/shown_path.h"
 #include "core/shown_text.h"
 #include "core/config.h"
+#include "core/emoji_font.h"
 #include "core/hotkey.h"
 #include "core/icon_store.h"
 #include "core/search.h"
@@ -409,7 +410,53 @@ void testShownPath() {
     expect(shorterPaths("1 of 2 not found · 2 files · several folders", true).empty(), "No path after it");
 }
 
+// Builds a font of the tables that are read, with a cmap for these characters.
+std::string emojiFont(const std::vector<std::string>& tables, uint32_t groups, std::string_view characters) {
+    const auto big = [](uint32_t value, int size) {
+        std::string bytes;
+        while (size--)
+            bytes += static_cast<char>(value >> size * 8);
+        return bytes;
+    };
+    const std::string cmap = big(1, 4) + big(0x0003000A, 4) + big(12, 4) + big(12 << 16, 4) + big(0, 4) + big(0, 4) + big(groups, 4) + std::string(characters);
+    std::string font = std::string("\0\1\0\0", 4) + big(static_cast<uint32_t>(tables.size()), 2) + std::string(6, '\0');
+    const size_t start = 12 + tables.size() * 16;
+    for (const std::string& table : tables)
+        font += table + big(0, 4) + big(static_cast<uint32_t>(start), 4) + big(table == "cmap" ? static_cast<uint32_t>(cmap.size()) : 4, 4);
+    return font + cmap;
+}
+
+void testEmojiFont() {
+    const auto file = std::filesystem::temp_directory_path() / L"launcher-tests-emoji-\u0416" / "font.ttf";
+    const auto read = [&](std::string_view content) {
+        replaceFile(file, content);
+        return readEmojiFont(file);
+    };
+    // U+1F600 to U+1F602, then U+2764
+    const std::string_view two("\0\1\xF6\0\0\1\xF6\2\0\0\0\1\0\0\x27\x64\0\0\x27\x64\0\0\0\5", 24);
+    const std::string good = emojiFont({"CBDT", "CBLC", "cmap", "head"}, 2, two);
+    const EmojiFont font = read(good);
+    expect(font.problem.empty() && font.characters.size() == 2 && font.has(0x1F600) && font.has(0x1F602) && font.has(0x2764) &&
+               !font.has(0x1F603) && !font.has(0x1F5FF) && !font.has(0x20),
+        "A font of pictures and its characters");
+    expect(read(emojiFont({"COLR", "CPAL", "cmap", "head"}, 2, two)).problem.empty(), "One of shapes");
+    expect(read(emojiFont({"cmap", "glyf", "head"}, 2, two)).problem == "This font has no emoji in color.", "A font of letters");
+    for (const uint32_t groups : {0u, 3u, 0xFFFFFFFFu})
+        expect(!read(emojiFont({"CBDT", "CBLC", "cmap", "head"}, groups, two)).problem.empty(), "More characters than there are, or none");
+    expect(!read("").problem.empty() && !read("no font").problem.empty() && !read("ttcf\1\1\1\1\1\1\1\1\xFF\xFF\xFF\xFF....").problem.empty(), "Other files");
+    // Whatever is cut off or changed, it is read to an end.
+    for (size_t i = 0; i < good.size(); ++i) {
+        expect(!read(std::string_view(good).substr(0, i)).problem.empty(), "A file that ends too early");
+        std::string changed = good;
+        changed[i] = '\xFF';
+        read(changed);
+    }
+    std::filesystem::remove_all(file.parent_path());
+    expect(readEmojiFont(file).problem == "This file is not there." && !readEmojiFont(file.parent_path().parent_path()).problem.empty(), "No file");
+}
+
 int main() {
+    testEmojiFont();
     testShownPath();
     testShownText();
     testMatching();

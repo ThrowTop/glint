@@ -86,6 +86,7 @@ struct Config {
     int results = 8;
     GlassSetting glass = GlassSetting::fixed;
     std::string font; // a family; empty for the system's
+    std::string emojiFont; // a file; empty for Windows' own
     // Colors, "#rrggbb" or "#rrggbbaa"; empty for the usual ones. Glass has only the tint and the highlighted row's; the
     // others are for the panel without it.
     std::string tint, highlight, highlightText, background, text, secondaryText, border;

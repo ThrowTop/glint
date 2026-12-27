@@ -156,6 +156,12 @@ void testConfig() {
     replaceFile(chosen, "glint.settings {");
     expect(!loadChoices(chosen) && !loadChoices(chosen).error().empty() && loadChoices(root / "none.lua").error().empty(),
         "A mistake in it is told");
+    replaceFile(file, "glint.settings = { emojiFont = 'emoji.ttf' }");
+    expect(loadConfig(file).problems.size() == 1 && loadConfig(file).emojiFont.empty(), "A font file needs its whole path");
+    replaceFile(file, "glint.settings = { emojiFont = 'C:/a b/emoji.ttf' }");
+    expect(loadConfig(file).problems.empty() && loadConfig(file).emojiFont == "C:/a b/emoji.ttf" &&
+               loadConfig(root / "none.lua", {{"emojiFont", "D:\\\u0416.ttf"}}).emojiFont == "D:\\\u0416.ttf",
+        "It can be chosen, and is not looked at yet");
     replaceFile(root / "config" / "get.lua", R"(
         local json = require("json")
         glint.settings { preview = glint.settings.preview == "auto" and "always" or "key", width = glint.settings().width + 20 }
@@ -509,6 +515,17 @@ void testWaiting() {
             assert(not pcall(function() glint.settings.gone = 1 end))
             return { { title = tostring(glint.settings.width) .. tostring(glint.settings.tint) .. type(glint.settings()) } }
         end)
+        glint.command("emoji", function()
+            local function has(wanted)
+                for _, range in ipairs(glint.emojiCharacters()) do
+                    if wanted >= range[1] and wanted <= range[2] then return true end
+                end
+                return false
+            end
+            glint.writeFile(glint.folder .. "/broken.ttf", "no font")
+            glint.settings.emojiFont = glint.folder .. "/broken.ttf"
+            return { { title = tostring(has(0x1F600)) .. tostring(has(0x4E00)) } }
+        end)
         glint.command("json", function()
             local value = glint.decode('{"a":[1,{"b":"\\u00e9\\n"}],"c":null,"d":-1.5e2}')
             return { { title = value.a[2].b .. value.d }, { title = glint.encode { 1, "\"x\"" } },
@@ -539,7 +556,7 @@ void testWaiting() {
     Host host({root / "extensions"});
     auto rows = host.ask("wait x");
     expect(rows.size() == 1 && rows[0].title == "late x" && host.shows() == 2, "Rows can come first and be replaced");
-    expect(host.commands().size() == 12 && std::ranges::contains(host.commands(), ExtensionCommand{.keyword = "wait",
+    expect(host.commands().size() == 13 && std::ranges::contains(host.commands(), ExtensionCommand{.keyword = "wait",
                                                                                       .extension = "work",
                                                                                       .title = "Works",
                                                                                       .subtitle = "for a test",
@@ -573,6 +590,7 @@ void testWaiting() {
     expect(host.ask("saved Ж").at(0).title == "nothing" && host.ask("saved y").at(0).title == "Ж3",
         "Saved data comes back");
     expect(host.ask("setget ").at(0).title == "900niltable", "A changed setting is read back");
+    expect(host.ask("emoji ").at(0).title == "truefalse", "With a broken font for emoji, Windows' own counts");
     rows = host.ask("json ");
     expect(rows.size() == 3 && rows[0].title == "é\n-150" && rows[1].title == "[1,\"\\\"x\\\"\"]" &&
                rows[2].title == "nil",

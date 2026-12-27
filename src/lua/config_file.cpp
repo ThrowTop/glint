@@ -65,6 +65,11 @@ void readSetting(Config& config, std::string_view name, std::string_view value) 
         config.editor = value;
     } else if (name == "font") {
         config.font = value;
+    } else if (name == "emojiFont") {
+        // A whole path: from which folder another one would count is not clear. Whether the file is good the settings say.
+        good = value.empty() || std::filesystem::path(std::u8string(value.begin(), value.end())).is_absolute();
+        if (good)
+            config.emojiFont = value;
     } else if (const auto color = std::ranges::find(colorSettings, name, &ColorSetting::name);
                color != std::end(colorSettings)) {
         good = value.empty() || isColor(value);
@@ -497,6 +502,7 @@ std::map<std::string, std::string> settingsOf(const Config& config) {
         {"results", std::to_string(config.results)},
         {"glass", config.glass == GlassSetting::none ? "none" : "static"},
         {"font", config.font},
+        {"emojiFont", config.emojiFont},
         {"appearance", config.appearance == AppearanceSetting::light  ? "light"
                        : config.appearance == AppearanceSetting::dark ? "dark"
                                                                       : "auto"},
