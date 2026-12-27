@@ -156,7 +156,7 @@ std::vector<ExtensionRow> Extension::readRows(lua_State* state, uint64_t query) 
             if (lua_istable(state, -1)) {
                 // true, or "lua".
                 const std::string code = stringField(state, "code");
-                row.preview = {filePath("file"), stringField(state, "text"), booleanField(state, "code"), code == "lua"};
+                row.preview = {filePath("file"), stringField(state, "text"), booleanField(state, "code"), code == "lua", booleanField(state, "open")};
             } else if (lua_isstring(state, -1)) {
                 row.preview.text = lua_tostring(state, -1);
             } else if (lua_isboolean(state, -1)) {

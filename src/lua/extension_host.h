@@ -43,6 +43,7 @@ struct ExtensionPreview {
     std::string text;
     bool code = false; // the text, in a font with equal widths
     bool lua = false;  // and in the colors of Lua
+    bool open = false; // by itself, unless the owner has chosen otherwise
     bool operator==(const ExtensionPreview&) const = default;
 };
 

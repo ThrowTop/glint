@@ -752,7 +752,7 @@ bool PanelModel::opensPreview() const {
         if (given.preview == ExtensionPreview())
             return false;
         const bool file = !given.file.empty() && given.preview.file == given.file;
-        return given.opensPreview.value_or(automatic && (file ? config.previewFiles : config.previewText));
+        return given.opensPreview.value_or(automatic && (given.preview.open || (file ? config.previewFiles : config.previewText)));
     });
 }
 

@@ -17,6 +17,8 @@
 ---@field file? string A file, shown as what it is.
 ---@field text? string
 ---@field code? boolean|"lua" The text in a font with equal widths; "lua" also gives it colors.
+---@field open? boolean It opens by itself, unless the owner has set that previews open only with their key, or `preview = false` for
+---the extension.
 
 ---@class glint.Content A text, a picture or files.
 ---@field text? string Wrapped; blank lines around it and the indentation that all lines have are left out.

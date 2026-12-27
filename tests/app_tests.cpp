@@ -1393,10 +1393,11 @@ void testDefine() {
     expect(rows[0].actions.size() == 4 && rows[0].actions[0].title == "Copy Meaning" && rows[0].actions[2].shortcut == "tab" &&
                rows[0].actions[2].query == "define run",
         "Tab completes the word");
+    expect(std::ranges::all_of(rows, [](const ExtensionRow& row) { return row.preview.open && !row.opensPreview; }), "The preview opens by itself, if the owner lets it");
     ExtensionRow page = rows[0];
     page.actions.erase(page.actions.begin(), page.actions.begin() + 3);
     const auto meanings = host.ask("", &page);
-    expect(meanings.size() > 20 && meanings[0].tag == "v" && meanings[0].actions.size() == 1, "All meanings are a page");
+    expect(meanings.size() > 20 && meanings[0].tag == "v" && meanings[0].preview.open && meanings[0].actions.size() == 1, "All meanings are a page");
 
     const std::string frequent = ask("beg");
     expect(frequent.find("|begin v|") < frequent.find("|beggar n|") && frequent.find("|beggar n|") < frequent.find("|begonia n|"),
@@ -1430,7 +1431,7 @@ void testDefine() {
     starts("  ice   cream ", "ice cream n");
 
     for (const std::string& nothing : {std::string("zzzzqqqq"), std::string(500, 'a'), std::string("\u0436"), std::string("%d+[")})
-        expect(ask(nothing) == "|No such word |", "Nothing is found for " + nothing.substr(0, 10));
+        expect(ask(nothing) == "|No such word |" && rows[0].preview == ExtensionPreview(), "Nothing is found for " + nothing.substr(0, 10));
     expect(ask("") == "|", "Nothing is asked");
     host.closes();
     starts("run", "run v"); // read anew

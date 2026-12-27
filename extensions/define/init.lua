@@ -301,7 +301,7 @@ local function rowOf(line, letter, numbers, form)
         subtitle = short(meanings[1].text),
         tag = tags[letter],
         accessory = form,
-        preview = { text = table.concat(lines, "\n") },
+        preview = { text = table.concat(lines, "\n"), open = true },
         actionTitle = "Copy Meaning",
         action = function() glint.copy(meanings[1].text) end,
         actions = {
@@ -312,7 +312,7 @@ local function rowOf(line, letter, numbers, form)
                 for _, one in ipairs(meanings) do
                     if one.text:lower():find(query:lower(), 1, true) then
                         rows[#rows + 1] = { title = one.text, subtitle = one.examples[1] or one.same, tag = tags[letter],
-                            preview = { text = one.text .. (#one.examples > 0 and "\n\n“" .. table.concat(one.examples, "”\n“") .. "”" or "")
+                            preview = { open = true, text = one.text .. (#one.examples > 0 and "\n\n“" .. table.concat(one.examples, "”\n“") .. "”" or "")
                                 .. (one.same ~= "" and "\n\nAlso: " .. one.same or "") },
                             actionTitle = "Copy", action = function() glint.copy(one.text) end }
                     end
