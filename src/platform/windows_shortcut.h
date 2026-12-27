@@ -1,8 +1,10 @@
 #pragma once
 
 #include "core/hotkey.h"
+#include "platform/windows_command.h"
 
 #include <functional>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -14,10 +16,12 @@ namespace launcher {
 class Shortcut {
 public:
     struct Request {
-        // Another start of the launcher asks, instead of a shortcut.
-        bool show = false;
-        std::string query{}; // to put into the field then
         size_t shortcut = 0; // its place in the list given to set
+        // Another start of the launcher asks for this, instead of a shortcut: to open, toggle or run.
+        std::optional<Task> task{};
+        std::string text{};
+        // Tells it what came of it, when it waits for that. From any thread.
+        std::function<void(Answer, size_t)> answer{};
     };
 
     // The function is called on that thread.
@@ -36,13 +40,6 @@ private:
     size_t given_ = 0;
     std::thread thread_;
 };
-
-// What another program wants typed: "glint.exe --query text". Empty without that.
-std::string queryOf(const std::wstring& commandLine);
-
-// True for the only launcher of this user. Otherwise the one that runs opens its panel, with the query if there is one,
-// and this one should end.
-bool isOnlyLauncher(const std::string& query);
 
 // Lets this program come to the front just after, as if it had been given the last input. Only for one that was asked for
 // by another program: that one often has no such right to pass on.

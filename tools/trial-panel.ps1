@@ -61,6 +61,7 @@ public static class Trial {
     [DllImport("user32.dll")] static extern bool EnumDesktopWindows(IntPtr desktop, Each each, IntPtr data);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool CreateProcessW(string program, StringBuilder line, IntPtr process, IntPtr thread, bool inherit, uint flags, IntPtr environment, string folder, ref STARTUPINFO start, out PROCESS made);
     [DllImport("kernel32.dll")] static extern bool TerminateProcess(IntPtr process, uint code);
+    [DllImport("kernel32.dll")] static extern bool GetExitCodeProcess(IntPtr process, out uint code);
     [DllImport("kernel32.dll")] static extern uint WaitForSingleObject(IntPtr handle, uint time);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowTextW(IntPtr window, StringBuilder text, int size);
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out RECT rect);
@@ -164,7 +165,8 @@ public static class Trial {
                     if (!CreateProcessW(program, new StringBuilder("\"" + program + "\" " + again.Groups[1].Value), IntPtr.Zero, IntPtr.Zero, false, 0, IntPtr.Zero, folder, ref start, out second))
                         throw new Exception("It did not start again: " + Marshal.GetLastWin32Error());
                     uint ended = WaitForSingleObject(second.process, 5000);
-                    Console.WriteLine("The second one " + (ended == 0 ? "ended after " + time.ElapsedMilliseconds + " ms" : "did not end"));
+                    uint code; GetExitCodeProcess(second.process, out code);
+                    Console.WriteLine("The second one " + (ended == 0 ? "ended with " + code + " after " + time.ElapsedMilliseconds + " ms" : "did not end"));
                     if (ended != 0) TerminateProcess(second.process, 0);
                     step = "";
                 }

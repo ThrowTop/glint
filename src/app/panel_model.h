@@ -105,7 +105,8 @@ public:
     PanelModel();
 
     // Called once the application runs.
-    void start();
+    // Quietly when it is started for something: then a problem is only said on the next opening.
+    void start(bool quietly = false);
     void request(Shortcut::Request request);
     void show();
     void hide();
@@ -267,6 +268,9 @@ private:
     // Shows what the session has, after its page or query changed.
     void follow(size_t select);
     void openWith(std::string text);
+    // Does what the item or program with this title does. With the panel open it is about what is typed there.
+    bool run(const std::string& title);
+    void runAsked();
     void leave();
     void putAway();
     void open(size_t row, size_t action);
@@ -304,7 +308,9 @@ private:
     // What was clicked last; without a click those open that ask for it.
     aui::ObservationTracked<std::pair<uint64_t, bool>> pill_;
     int previews_ = 0;
+    bool started_ = false;
     bool shown_ = false;
+    std::vector<Shortcut::Request> asked_; // to run, once what there is to run is known
     size_t opened_ = 0; // by which shortcut
     bool wasRefreshing_ = false;
     std::string shortcutProblem_;

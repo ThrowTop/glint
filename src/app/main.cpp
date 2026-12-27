@@ -1,6 +1,6 @@
 #include "app/panel.h"
 #include "app/settings_window.h"
-#include "platform/windows_shortcut.h"
+#include "platform/windows_command.h"
 #include "platform/windows_startup.h"
 #include "platform/windows_winrt.h"
 
@@ -41,19 +41,29 @@ struct LauncherApp : App<LauncherApp> {
 } // namespace
 
 int main() {
-    const bool restarted = launcher::waitForTheOneBefore();
-    const std::string query = launcher::queryOf(GetCommandLineW());
-    if (!launcher::isOnlyLauncher(query))
-        return 0;
+    const launcher::CommandLine line = launcher::readCommandLine(launcher::argumentsOf(GetCommandLineW()));
+    switch (line.task) {
+    case launcher::Task::help: launcher::say(launcher::usage); return launcher::exitDone;
+    case launcher::Task::wrong:
+        launcher::say(line.problem + "\n\n" + std::string(launcher::usage), true);
+        return launcher::exitError;
+    case launcher::Task::run: return launcher::runInLauncher(line.text);
+    default: break;
+    }
+    if (line.restarted)
+        launcher::waitForTheOneBefore(line.restarted);
+    if (!launcher::isOnlyLauncher(line))
+        return launcher::exitDone;
     launcher::workInHomeFolder();
     launcher::PanelModel panel;
     model = &panel;
-    DispatchQueue::main.async([restarted, query] {
-        model->start();
-        if (!query.empty())
-            model->request({.show = true, .query = query});
+    DispatchQueue::main.async([line] {
+        const bool asked = line.task != launcher::Task::start;
+        model->start(asked || line.background);
+        if (asked)
+            model->request({.task = line.task, .text = line.text});
         // Nothing else would tell.
-        if (restarted)
+        if (line.restarted)
             launcher::notify("Glint", "Restarted");
     });
     return LauncherApp::main();

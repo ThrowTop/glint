@@ -14,7 +14,8 @@ What is being worked on, so a new or compacted session can go on. Rewrite it wit
 
 ## Now
 
-Nothing is half done; all is committed, and all that AUI has built for us is adopted. Go on with the queue.
+The command line for other programs (`docs/command-line.md`): `--run` and `--toggle` are built. `--pick`, a list from stdin and
+the choice to stdout, is being worked on in the worktree of `t3/cli-run-toggle-picker`.
 
 Built and seen in trials: settings of extensions (`glint.option`), other keywords, Modify and Revert to Original, pills, Lua with
 colors, labels on tiles (`accessory`), `shots` with month folders, pointing that does not scroll,

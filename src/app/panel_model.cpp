@@ -72,7 +72,8 @@ PanelModel::PanelModel()
     session_.setQuery("");
 }
 
-void PanelModel::start() {
+void PanelModel::start(bool quietly) {
+    started_ = true;
     // It has one place; tools that drag any window leave it there.
     if (const auto panel = window())
         panel->setMovable(false);
@@ -82,7 +83,7 @@ void PanelModel::start() {
         session_.refresh();
     wasRefreshing_ = session_.refreshing();
     // Without its shortcut nothing else would tell.
-    if (!shortcutProblem_.empty())
+    if (!shortcutProblem_.empty() && !quietly)
         show();
 }
 
@@ -357,32 +358,53 @@ std::optional<std::string> PanelModel::revertExtension(const std::string& name) 
 }
 
 void PanelModel::request(Shortcut::Request what) {
-    const std::string use =
-        what.shortcut && what.shortcut <= hotkeys_.size() ? hotkeys_[what.shortcut - 1].use : std::string();
+    // Another program can ask before the application runs.
+    if (!started_)
+        return DispatchQueue::main.async(whileAlive([this, what = std::move(what)] { request(what); }));
+    if (what.task == Task::run) {
+        asked_.push_back(std::move(what));
+        return runAsked();
+    }
+    const std::string use = !what.task && what.shortcut && what.shortcut <= hotkeys_.size() ? hotkeys_[what.shortcut - 1].use : "";
     if (use.starts_with("run ")) {
-        // With the panel open it is about what is typed there, as a key of the panel.
-        if (shown_) {
-            command(use);
-            return;
-        }
-        if (!session_.run(use.substr(4)))
+        if (!run(use.substr(4)))
             MessageBeep(MB_ICONWARNING);
         return;
     }
-    const std::string wanted = what.show ? what.query : use.starts_with("query ") ? use.substr(6) : "";
+    const std::string wanted = what.task ? what.text : use.starts_with("query ") ? use.substr(6) : "";
     // The shortcut that opened it closes it again.
-    if (!what.show && shown_ && opened_ == what.shortcut)
+    if (what.task == Task::toggle ? toggleCloses(shown_, session_.renamed(wanted), session_.query(), session_.depth())
+                                  : !what.task && shown_ && opened_ == what.shortcut)
         return hide();
     opened_ = what.shortcut;
     if (!wanted.empty())
         leftQuery_.clear(); // instead of it
-    if (!what.query.empty())
+    // Another program asks, which can have come before an open panel and have no right to pass on.
+    const bool earns = what.task == Task::toggle || (what.task && !wanted.empty());
+    if (earns)
         earnForeground();
-    // Another program that asks can have come before an open one.
-    if (!shown_ || !what.query.empty())
+    if (!shown_ || earns)
         show();
     if (!wanted.empty())
         openWith(wanted);
+}
+
+bool PanelModel::run(const std::string& title) {
+    if (!shown_)
+        return session_.run(title);
+    std::string typed = session_.typed();
+    hide();
+    return session_.run(title, std::move(typed));
+}
+
+void PanelModel::runAsked() {
+    if (!session_.ready())
+        return;
+    for (const Shortcut::Request& each : std::exchange(asked_, {})) {
+        const Answer answer = !session_.knows(each.text) ? Answer::unknown : run(each.text) ? Answer::done : Answer::failed;
+        if (each.answer)
+            each.answer(answer, 0);
+    }
 }
 
 void PanelModel::openWith(std::string text) {
@@ -492,6 +514,7 @@ void PanelModel::changed() {
     const bool loaded = std::exchange(commandLoads_, session_.commandLoads()) != session_.commandLoads();
     if (loaded || finished)
         useShortcut();
+    runAsked();
     if (const auto settings = NSApplication::window("settings"); loaded && settings && settings->isVisible()) {
         std::erase_if(drafts_, [&](const auto& draft) { return !newDrafts_.contains(draft.first); });
         extensions_ = session_.extensions();
@@ -946,9 +969,7 @@ bool PanelModel::command(const std::string& name) {
     else if (name.starts_with("query "))
         openWith(name.substr(6));
     else if (name.starts_with("run ")) {
-        std::string typed = session_.typed();
-        hide();
-        if (!session_.run(name.substr(4), std::move(typed)))
+        if (!run(name.substr(4)))
             MessageBeep(MB_ICONWARNING);
     } else if (name.starts_with("action ")) {
         const std::optional<size_t> action = session_.actionNamed(selected.get(), std::string_view(name).substr(7));

@@ -1,28 +1,35 @@
 #include "platform/windows_shortcut.h"
 
+#include "platform/windows_command.h"
 #include "platform/windows_environment.h"
-#include "platform/windows_text.h"
 
 #include <windows.h>
 
-#include <shellapi.h>
-
 #include <algorithm>
+#include <optional>
 #include <semaphore>
 #include <utility>
 
 namespace launcher {
 namespace {
 
-// One for trying things out stands beside the one in use.
-const bool trial = GetEnvironmentVariableW(L"GLINT_DATA", nullptr, 0) > 0;
-const wchar_t* const className = trial ? L"glint.trial.shortcut" : L"glint.shortcut";
-constexpr UINT showMessage = WM_APP + 1;
 constexpr UINT setMessage =
     WM_APP + 2; // the first value registers the hotkey at the second, or gives it back without one
 
-constexpr ULONG_PTR queryData = 0x676C6E74; // of WM_COPYDATA, with a query in UTF-8
-constexpr size_t longestQuery = 32 * 1024;
+// What another glint.exe hands over. Its window, when it has one, waits for the answer.
+std::optional<Shortcut::Request> read(const COPYDATASTRUCT* data, HWND asks) {
+    if (!data || data->dwData != Handover::request || !data->lpData || !data->cbData || data->cbData > Handover::longestText)
+        return std::nullopt;
+    const std::string_view all(static_cast<const char*>(data->lpData), data->cbData);
+    Shortcut::Request request{.task = static_cast<Task>(all.front()), .text = std::string(all.substr(1))};
+    if (request.task != Task::open && request.task != Task::toggle && request.task != Task::run)
+        return std::nullopt;
+    if (asks)
+        request.answer = [asks](Answer answer, size_t number) {
+            PostMessageW(asks, Handover::answerMessage, static_cast<WPARAM>(answer), static_cast<LPARAM>(number));
+        };
+    return request;
+}
 
 LRESULT CALLBACK receive(HWND window, UINT message, WPARAM first, LPARAM second) {
     const auto* requested =
@@ -31,15 +38,15 @@ LRESULT CALLBACK receive(HWND window, UINT message, WPARAM first, LPARAM second)
         (*requested)({.shortcut = static_cast<size_t>(first)});
         return 0;
     }
-    if (requested && message == showMessage) {
-        (*requested)({.show = true});
+    if (requested && message == Handover::showMessage) {
+        (*requested)({.task = Task::open});
         return 0;
     }
     if (requested && message == WM_COPYDATA) {
-        const auto* data = reinterpret_cast<const COPYDATASTRUCT*>(second);
-        if (!data || data->dwData != queryData || !data->lpData || data->cbData > longestQuery)
+        auto request = read(reinterpret_cast<const COPYDATASTRUCT*>(second), reinterpret_cast<HWND>(first));
+        if (!request)
             return FALSE;
-        (*requested)({.show = true, .query = std::string(static_cast<const char*>(data->lpData), data->cbData)});
+        (*requested)(std::move(*request));
         return TRUE;
     }
     // Windows wants this from the thread of the window.
@@ -63,10 +70,10 @@ Shortcut::Shortcut(std::function<void(Request)> requested) : requested_(std::mov
     thread_ = std::thread([this, &ready] {
         const HINSTANCE instance = GetModuleHandleW(nullptr);
         const WNDCLASSEXW type{
-            .cbSize = sizeof(WNDCLASSEXW), .lpfnWndProc = receive, .hInstance = instance, .lpszClassName = className};
+            .cbSize = sizeof(WNDCLASSEXW), .lpfnWndProc = receive, .hInstance = instance, .lpszClassName = Handover::className};
         RegisterClassExW(&type);
         const HWND window =
-            CreateWindowExW(0, className, nullptr, 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, instance, nullptr);
+            CreateWindowExW(0, Handover::className, nullptr, 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, instance, nullptr);
         SetWindowLongPtrW(window, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(&requested_));
         window_ = window;
         ready.release();
@@ -95,50 +102,6 @@ std::vector<bool> Shortcut::set(const std::vector<Hotkey>& hotkeys) {
     given_ = hotkeys.size();
     registered_ = std::ranges::contains(works, false) ? std::vector<Hotkey>() : hotkeys;
     return works;
-}
-
-std::string queryOf(const std::wstring& commandLine) {
-    int count = 0;
-    wchar_t** const arguments = CommandLineToArgvW(commandLine.c_str(), &count);
-    std::string query;
-    if (arguments && count > 2 && std::wstring_view(arguments[1]) == L"--query")
-        query = toUtf8(arguments[2]);
-    LocalFree(arguments);
-    // The field has one line.
-    std::ranges::replace_if(query, [](char c) { return static_cast<unsigned char>(c) < ' '; }, ' ');
-    return query.size() > longestQuery ? "" : query;
-}
-
-bool isOnlyLauncher(const std::string& query) {
-    // Held until the process ends.
-    const HANDLE running = CreateMutexW(nullptr, FALSE, trial ? L"Local\\glint.trial.running" : L"Local\\glint.running");
-    bool asked = false;
-    // The other one can still be starting, or just be ending: then its window can still be there, but this one gets its
-    // place soon after asking.
-    for (int left = 40; left > 0; --left) {
-        // Nearly always another one runs or none, and either is clear at once.
-        const DWORD waited = WaitForSingleObject(running, left == 40 ? 0 : 50);
-        if (waited == WAIT_OBJECT_0 || waited == WAIT_ABANDONED)
-            return true;
-        const HWND other = asked ? nullptr : FindWindowExW(HWND_MESSAGE, nullptr, className, nullptr);
-        if (!other)
-            continue;
-        DWORD process = 0;
-        GetWindowThreadProcessId(other, &process);
-        // The one that was just started may come to the front, and passes that on.
-        AllowSetForegroundWindow(process);
-        if (!query.empty()) {
-            COPYDATASTRUCT data{queryData, static_cast<DWORD>(query.size()), const_cast<char*>(query.data())};
-            DWORD_PTR taken = 0;
-            if (SendMessageTimeoutW(other, WM_COPYDATA, 0, reinterpret_cast<LPARAM>(&data), SMTO_ABORTIFHUNG, 1000, &taken) && taken)
-                return false;
-            continue;
-        }
-        asked = PostMessageW(other, showMessage, 0, 0);
-        if (asked)
-            left = 20;
-    }
-    return false;
 }
 
 void earnForeground() {

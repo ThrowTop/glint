@@ -1387,13 +1387,34 @@ void testBundled() {
 }
 
 void testStart() {
-    expect(queryOf(LR"("C:\Program Files\Glint\glint.exe" --query "c ")") == "c ", "What to type, with its space");
-    expect(queryOf(L"glint.exe --query c") == "c" && queryOf(L"glint.exe --query \"say \\\"hi\\\" \u0416\"") == "say \"hi\" \u0416",
-        "Quotes and any letter");
-    expect(queryOf(L"glint.exe --query \"one\ntwo\"") == "one two", "One line");
-    for (const wchar_t* const line : {L"glint.exe", L"glint.exe --query", L"glint.exe --query \"\"", L"glint.exe c",
-             L"glint.exe --restarted 12", L"\"C:\\a --query b\\glint.exe\""})
-        expect(queryOf(line).empty(), "Nothing to type: " + toUtf8Text(line));
+    const auto read = [](const wchar_t* line) { return readCommandLine(argumentsOf(line)); };
+    const auto is = [&](const wchar_t* line, Task task, std::string_view text = "") {
+        const CommandLine result = read(line);
+        expect(result.task == task && result.text == text && result.problem.empty() == (task != Task::wrong), toUtf8Text(line));
+    };
+    is(L"glint.exe", Task::start);
+    is(LR"("C:\a --query b\glint.exe")", Task::start);
+    is(L"glint.exe --restarted 12", Task::start);
+    is(LR"("C:\Program Files\Glint\glint.exe" --query "c ")", Task::open, "c ");
+    is(L"glint.exe --query \"say \\\"hi\\\" \u0416\"", Task::open, "say \"hi\" \u0416");
+    is(L"glint.exe --query \"one\ntwo\"", Task::open, "one two");
+    is(L"glint.exe --query --toggle", Task::open, "--toggle");
+    is(L"glint.exe --query \"\"", Task::start);
+    is(L"glint.exe --toggle", Task::toggle);
+    is(L"glint.exe --toggle --query \"c \"", Task::toggle, "c ");
+    is(L"glint.exe --query \"c \" --toggle", Task::toggle, "c ");
+    is(L"glint.exe --run \"Left Half\"", Task::run, "Left Half");
+    is(L"glint.exe --help", Task::help);
+    for (const wchar_t* const line : {L"glint.exe c", L"glint.exe --query", L"glint.exe --run", L"glint.exe --run \"\"", L"glint.exe --Toggle",
+             L"glint.exe --run a --toggle", L"glint.exe --run a --query b", L"glint.exe --query a --query b"})
+        is(line, Task::wrong);
+    expect(read(L"glint.exe --background").background && !read(L"glint.exe").background, "In the background");
+
+    expect(!toggleCloses(false, "", "", 0) && !toggleCloses(false, "c ", "c ", 0), "A closed panel opens");
+    expect(toggleCloses(true, "", "", 0) && toggleCloses(true, "", "note", 1), "An open one closes, whatever is typed");
+    expect(toggleCloses(true, "c ", "c ", 0), "or with the same query");
+    expect(!toggleCloses(true, "c ", "c x", 0) && !toggleCloses(true, "c ", "", 0) && !toggleCloses(true, "c ", "c ", 1),
+        "and gets the query when something else is there");
 }
 
 std::string stationName(HWINSTA station) {
@@ -1427,9 +1448,29 @@ void runElsewhere() {
         CloseHandle(process.hThread);
         CloseHandle(process.hProcess);
     }
-    expect(code == 0, std::format("The clipboard part in {} ended with {}", stationName(station), code));
+    expect(code == 0, std::format("This part in {} ended with {}", stationName(station), code));
     CloseDesktop(desktop);
     CloseWindowStation(station);
+}
+
+// A program that asks and one that has the launcher's window: the answer comes back as an exit code.
+void testHandover() {
+    // Never the window of the launcher in use.
+    if (stationName(GetProcessWindowStation()) == "WinSta0") {
+        SetEnvironmentVariableW(L"GLINT_DATA", root.c_str());
+        return runElsewhere();
+    }
+    std::vector<Shortcut::Request> asked;
+    std::mutex mutex;
+    const Shortcut shortcut([&](Shortcut::Request request) {
+        if (request.task == Task::run && request.answer)
+            request.answer(request.text == "Left Half" ? Answer::done : request.text == "None" ? Answer::unknown : Answer::failed, 0);
+        const std::lock_guard lock(mutex);
+        asked.push_back(std::move(request));
+    });
+    expect(runInLauncher("Left Half") == exitDone, "What was run is done");
+    expect(runInLauncher("None") == exitError && runInLauncher("Broken") == exitError, "Others are errors");
+    expect(asked.size() == 3 && asked[0].task == Task::run && asked[0].text == "Left Half", "and was asked for by its name");
 }
 
 struct Format {
@@ -1755,7 +1796,7 @@ int main(int count, char** arguments) {
         {"extensions", testExtensions}, {"waiting", testWaiting}, {"session", testSession}, {"ranking", testRanking}, {"pages", testPages}, {"keys", testKeys},
         {"options", testOptions}, {"bundled", testBundled},
         {"files", testFiles}, {"names", testSavedNames}, {"command", testCommandLine}, {"database", testDatabase}, {"processes", testProcesses}, {"apps", testApps},
-        {"kill", testKill}, {"folder", testDataFolder}, {"windows", testWindows}, {"clipboard", testClipboard}, {"start", testStart}};
+        {"kill", testKill}, {"folder", testDataFolder}, {"windows", testWindows}, {"clipboard", testClipboard}, {"start", testStart}, {"handover", testHandover}};
     const std::string_view name = count == 2 ? arguments[1] : "";
     // What the kill part starts and ends.
     if (name == "wait") {
@@ -1777,7 +1818,7 @@ int main(int count, char** arguments) {
     const auto part = std::ranges::find(parts, name, &std::pair<std::string_view, void (*)()>::first);
     if (part == std::end(parts)) {
         std::println(
-            "Name a part: config, environment, limit, extensions, waiting, session, ranking, pages, processes, kill, folder, windows, clipboard, start");
+            "Name a part: config, environment, limit, extensions, waiting, session, ranking, pages, processes, kill, folder, windows, clipboard, start, handover");
         return 2;
     }
     if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED)))

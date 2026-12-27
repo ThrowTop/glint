@@ -193,6 +193,8 @@ public:
     const std::vector<Activity>& activities() const { return activities_; }
     bool startsLater() const { return startsLater_; }
     bool loadsExtensions() const { return loadingCommands_ || startsLater_; }
+    // Commands and programs are all there. They come soon after the start.
+    bool ready() const { return !loadingCommands_ && !(refreshing_ && indexed_.empty()); }
     // The query with the owner's word in place of an extension's own.
     std::string renamed(std::string query) const;
 
