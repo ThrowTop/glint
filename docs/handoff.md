@@ -19,10 +19,19 @@ Nothing is half done; all is committed, and all that AUI has built for us is ado
 Built and seen in trials: settings of extensions (`glint.option`), other keywords, Modify and Revert to Original, pills, Lua with
 colors, labels on tiles (`accessory`), `shots` with month folders, pointing that does not scroll,
 the Extensions page going to the copy after Modify (with `editor = "where.exe"` in the trial's `config.lua` no editor opens).
-Glint is installed on the owner's laptop too (SSH host `laptop`, through beam), from `dev.ps1 package`; its frame rates are in
-`docs/measurements.md`. On battery they were not measured.
+
+Glint is installed on the owner's laptop too, the same version as here. How to work there:
+- `ssh -o BatchMode=yes laptop "..."` and `scp`, through beam, which has to run there; the shell is cmd. It is also linked in T3 as
+  "book2pro".
+- What SSH starts has no screen. Anything with a window goes through `schtasks /create /it` and `/run`, then `/delete`. To update:
+  `./dev.ps1 package`, copy `build/dist/Glint-*-Setup.exe` to its `%TEMP%`, run it so with `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART`.
+- `bash tools/laptop/run.sh` measures frame rates there; results are in `docs/measurements.md`. Not measured: on battery.
+- The owner may be using it: say so before windows open there, and leave nothing open. Flow Launcher is installed there too and
+  also wants Alt+Space.
+
 Uninstalling was tried with an entry made for it, not with a real program; removing a Windows app (`Remove-AppxPackage`) only with
 one that does not exist.
+`apps` leaves out Windows components that cannot be opened (codecs, context menus).
 Not tried: Modify with the owner's real editor, and global shortcuts of extensions, which were tested without pressing them.
 
 - `play` reads which games are owned from Steam's own files (`extensions/games/licenses.lua`); a new form of them gives no "Owned".
@@ -35,7 +44,7 @@ Not tried: Modify with the owner's real editor, and global shortcuts of extensio
 
 When the owner says not to stop, go on with the queue without a closing report.
 
-Look with `tools/trial-panel.ps1`: a trial copy on a hidden desktop, its data apart, no real keys. A copy with `GLINT_DATA` set
+Look with `tools/trial-panel.ps1` (it cannot press Ctrl, Alt or Shift): a trial copy on a hidden desktop, its data apart, no real keys. A copy with `GLINT_DATA` set
 runs beside the one in use. Notifications of a trial are real ones and show on the owner's screen.
 
 **Real keys only while a window of ours is in front** (one Escape too many went to the owner's Paint), and not while the owner
@@ -51,8 +60,12 @@ works. **At the end Glint runs again without `GLINT_DATA`.**
 
 ## Waiting for the owner
 
+- Whether `f` may keep the names of all files on disk (in `%LOCALAPPDATA%\glint`), so it answers at once and reads the drives anew
+  only when that list is older than about 10 minutes. Now each opening that searches files costs about 4 s of CPU time. Proposed,
+  recommended, not answered. A new file could be missing for a moment.
 - Making the repository public, then the first release: `gh workflow run release.yml`. Private until the owner says so; AUI stays private.
-
+  The whole workflow has passed with `-f publish=false` (30e235a). What came later is not pushed, and `aui.rev` names a commit of
+  AUI that is not on GitHub: both have to be pushed first, with the owner's leave.
 
 ## Queue
 
@@ -60,7 +73,8 @@ works. **At the end Glint runs again without `GLINT_DATA`.**
    change the owner's PC, so rather with them), Search Selected Text, winget install, run as administrator.
 2. What the owner finds while using it: this goes first.
 3. More ideas of its own.
-4. Live glass, once it no longer hides the launcher from OBS and screenshots.
+4. Rename, Move and Compress are still among the actions of programs, where they make little sense.
+5. Live glass, once it no longer hides the launcher from OBS and screenshots.
 
 ## For the owner to decide
 
@@ -73,4 +87,5 @@ works. **At the end Glint runs again without `GLINT_DATA`.**
 
 ## Waiting for AUI
 
-- Not blocking: `searchable` and a `Section` that expands.
+- Not blocking: a `Section` that expands. `searchable` is built now (AUI 3a474cc2); the settings' Extensions page still has a search
+  field of its own in the toolbar, which could become one.
