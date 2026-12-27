@@ -22,6 +22,8 @@ Binding<std::string> choice(PanelModel* model, const char* name, std::string (*r
         [model, name](std::string value) { model->choose(name, std::move(value)); });
 }
 
+constexpr std::pair<const char*, std::string_view> highlights[] = {{"Gray", ""}, {"Blue", "#0a84ff"},
+    {"Purple", "#bf5af2"}, {"Pink", "#ff375f"}, {"Orange", "#ff9f0a"}, {"Green", "#30d158"}};
 constexpr std::pair<const char*, std::string_view> tints[] = {{"None", ""}, {"Blue", "#2860d0"}, {"Purple", "#7040c0"},
     {"Pink", "#c04080"}, {"Red", "#b03030"}, {"Orange", "#c07020"}, {"Green", "#308050"}, {"Black", "#000000"}};
 
@@ -110,6 +112,23 @@ void SettingsWindow::general() {
     });
 }
 
+// A choice among some numbers, and the one from the file.
+static void numbers(PanelModel* model, const char* title, const char* name, int now, std::vector<int> choices) {
+    if (!std::ranges::contains(choices, now)) {
+        choices.push_back(now);
+        std::ranges::sort(choices);
+    }
+    Picker(title,
+        Binding<std::string>([now] { return std::to_string(now); },
+            [model, name](std::string value) { model->choose(name, value); }),
+        [&] {
+            for (const int each : choices)
+                Text(std::to_string(each)).tag(std::to_string(each));
+        })
+        .pickerStyle(PickerStyle::Menu)
+        .disabled(model->config().written.contains(name));
+}
+
 void SettingsWindow::look() {
     PanelModel* model = props.model;
     const Config& config = model->config();
@@ -151,6 +170,28 @@ void SettingsWindow::look() {
             })
             .pickerStyle(PickerStyle::Menu)
             .disabled(config.written.contains("font"));
+    });
+    Section("Size", [&] {
+        Picker("Rows", choice(model, "density", [](const Config& now) -> std::string { return nameOf(now.density); }),
+            [] {
+                Text("Compact").tag(std::string("compact"));
+                Text("Normal").tag(std::string("normal"));
+                Text("Large").tag(std::string("large"));
+            })
+            .pickerStyle(PickerStyle::Segmented)
+            .disabled(config.written.contains("density"));
+        numbers(model, "Width", "width", config.width, {560, 620, 680, 740, 800, 900, 1000});
+        numbers(model, "Corners", "radius", config.radius, {0, 6, 10, 14, 18, 24});
+        Picker("Selected row", choice(model, "highlight", [](const Config& now) { return now.highlight; }),
+            [&] {
+                for (const auto& [name, color] : highlights)
+                    Text(name).tag(std::string(color));
+                if (!std::ranges::contains(highlights, std::string_view(config.highlight),
+                        &std::pair<const char*, std::string_view>::second))
+                    Text(config.highlight).tag(config.highlight);
+            })
+            .pickerStyle(PickerStyle::Menu)
+            .disabled(config.written.contains("highlight"));
     });
     Section("Results", [&] {
         Picker("Rows at most",

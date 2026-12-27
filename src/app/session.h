@@ -19,6 +19,7 @@
 #include <set>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace launcher {
@@ -165,6 +166,10 @@ public:
 
     // Can take a while, so hide the panel first unless staysOpen. False when it did not work.
     bool act(size_t row, size_t action);
+    // Does what the item or program with this title does. False when there is none.
+    bool run(const std::string& title);
+    // The row an extension wants to be selected first; told once.
+    std::optional<size_t> takeWish() { return std::exchange(wish_, std::nullopt); }
     bool staysOpen(size_t row, size_t action) const;
     // The action of a row with this shortcut.
     std::optional<size_t> actionWith(size_t row, std::string_view shortcut) const;
@@ -224,6 +229,7 @@ private:
     std::vector<Page> pages_ = std::vector<Page>(1);
     std::u32string folded_; // the query of the search
     uint64_t number_ = 0;
+    std::optional<size_t> wish_;
     uint64_t host_ = 0; // counts the extension hosts; an earlier one's calls no longer count
     uint64_t lastPage_ = 0;
     bool refreshing_ = false;

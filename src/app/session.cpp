@@ -524,6 +524,9 @@ void Session::takeRows(uint64_t query, size_t handler, std::vector<ExtensionRow>
             given.push_back(rowFor(std::move(row)));
     }
     arrange(page);
+    if (const auto first = std::ranges::find_if(page.rows, [](const Row& row) { return row.extension.selected; });
+        first != page.rows.end())
+        wish_ = first - page.rows.begin();
     callbacks_.changed();
 }
 
@@ -651,6 +654,20 @@ bool Session::act(size_t rowIndex, size_t actionIndex) {
     if (!page && depth())
         back();
     return done;
+}
+
+bool Session::run(const std::string& title) {
+    const auto command = std::ranges::find_if(commands_,
+        [&](const ExtensionCommand& command) { return command.keyword.empty() && sameText(command.title, title); });
+    if (command != commands_.end()) {
+        extensions_->run(*command);
+        return true;
+    }
+    const Item* const item = search_.named(title);
+    if (!item)
+        return false;
+    const OpenWindow* const window = windowOf(*item);
+    return (window && showWindow(window->id)) || openItem(item->id, OpenMode::normal);
 }
 
 void Session::remember(const std::string& id) {

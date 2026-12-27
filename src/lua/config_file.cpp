@@ -12,16 +12,22 @@ namespace {
 
 using namespace std::chrono_literals;
 
+bool isColor(std::string_view value) {
+    return value.size() == 7 && value[0] == '#' &&
+           value.substr(1).find_first_not_of("0123456789abcdefABCDEF") == std::string_view::npos;
+}
+
 Config& configOf(lua_State* state) { return *static_cast<Config*>(lua_touserdata(state, lua_upvalueindex(1))); }
 
 void readSetting(Config& config, std::string_view name, std::string_view value) {
     bool good = true;
+    const bool isNumber = !value.empty() && value.find_first_not_of("0123456789") == std::string_view::npos;
+    const int number = isNumber ? std::atoi(std::string(value).c_str()) : -1;
     if (name == "hotkey") {
         good = parseHotkey(value).has_value();
         if (good)
             config.hotkey = value;
     } else if (name == "results") {
-        const int number = std::atoi(std::string(value).c_str());
         good = number >= 1 && number <= 20;
         if (good)
             config.results = number;
@@ -38,11 +44,31 @@ void readSetting(Config& config, std::string_view name, std::string_view value) 
     } else if (name == "font") {
         config.font = value;
     } else if (name == "tint") {
-        good =
-            value.empty() || (value.size() == 7 && value[0] == '#' &&
-                                 value.substr(1).find_first_not_of("0123456789abcdefABCDEF") == std::string_view::npos);
+        good = value.empty() || isColor(value);
         if (good)
             config.tint = value;
+    } else if (name == "highlight") {
+        good = value.empty() || isColor(value);
+        if (good)
+            config.highlight = value;
+    } else if (name == "width") {
+        good = number >= 480 && number <= 1000;
+        if (good)
+            config.width = number;
+    } else if (name == "radius") {
+        good = number >= 0 && number <= 24;
+        if (good)
+            config.radius = number;
+    } else if (name == "remember") {
+        good = number >= 0;
+        if (good)
+            config.remember = number;
+    } else if (name == "density") {
+        good = value == "compact" || value == "normal" || value == "large";
+        if (good)
+            config.density = value == "compact" ? DensitySetting::compact
+                             : value == "large" ? DensitySetting::large
+                                                : DensitySetting::normal;
     } else if (name == "appearance") {
         good = value == "auto" || value == "light" || value == "dark";
         if (good)
@@ -99,9 +125,15 @@ std::string plainShortcut(const char* text) {
 
 int hotkey(lua_State* state) {
     const char* const shortcut = luaL_checkstring(state, 1);
-    const char* const query = luaL_checkstring(state, 2);
     luaL_argcheck(state, parseHotkey(shortcut), 1, "is no shortcut");
-    configOf(state).hotkeys.emplace_back(plainShortcut(shortcut), query);
+    if (lua_istable(state, 2)) {
+        lua_getfield(state, 2, "run");
+        luaL_argcheck(state, lua_isstring(state, -1), 2, "needs the title of what to run");
+        configOf(state).hotkeys.push_back({plainShortcut(shortcut), "", lua_tostring(state, -1)});
+        return 0;
+    }
+    const char* const query = luaL_checkstring(state, 2);
+    configOf(state).hotkeys.push_back({plainShortcut(shortcut), query, ""});
     return 0;
 }
 
@@ -194,6 +226,11 @@ launcher.settings {
     -- tint = "#3050a0",     -- a color for the glass
     -- appearance = "auto",  -- or "light", "dark"
     -- preview = false,      -- true shows the preview at once; F1 shows and hides it
+    -- width = 680,          -- of the panel, 480 to 1000
+    -- density = "normal",   -- or "compact", "large"
+    -- radius = 14,          -- of the corners, 0 to 24
+    -- highlight = "#4080ff", -- a color for the selected row
+    -- remember = 0,         -- for how many seconds after closing the query is still there
     -- display = "main",     -- or "pointer", "active": where the pointer or the active window is
 }
 
@@ -203,8 +240,11 @@ launcher.settings {
 
 -- More shortcuts that work everywhere, and what they type into the launcher. A space at the end calls the extension.
 -- launcher.hotkey("alt+v", "c ")
+-- Or what they do without opening it: anything the launcher finds, by its title.
+-- launcher.hotkey("alt+shift+c", { run = "Pick Color from Screen" })
 
--- Keys in the launcher: down, up, page down, page up, actions, back, close, complete, preview, settings, open 1 to open 9.
+-- Keys in the launcher: down, up, page down, page up, actions, back, close, complete, preview, settings,
+-- recall (the query before), open 1 to open 9.
 -- launcher.key("ctrl+l", "actions")
 -- launcher.key("ctrl+g", { query = "g " })
 

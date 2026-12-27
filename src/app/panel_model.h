@@ -8,6 +8,7 @@
 #include "platform/windows_shortcut.h"
 
 #include <algorithm>
+#include <chrono>
 #include <memory>
 #include <optional>
 #include <string>
@@ -17,30 +18,52 @@
 
 namespace launcher {
 
-namespace layout {
-// Concentric corners: the panel's radius is the highlighted row's plus the padding between them.
-inline constexpr float width = 680;
-inline constexpr float padding = 8;
-inline constexpr float fieldHeight = 56;
-inline constexpr float rowHeight = 48;
-inline constexpr float rowSpacing = 2;
-inline constexpr float rowRadius = 14;
-inline constexpr float noticeHeight = 32;
-inline constexpr float previewWidth = 380;
-inline constexpr float margin = 48; // around the panel, for its shadow
-inline constexpr float tileSpacing = 6;
-inline constexpr float tileCaption = 18;
-// Large tiles have their names below.
-inline constexpr float tileWidth(size_t columns) {
-    return (width - 2 * padding - static_cast<float>(columns - 1) * tileSpacing) / static_cast<float>(columns);
-}
-inline constexpr float tileHeight(size_t columns) {
-    return columns > 6 ? std::min(tileWidth(columns), 56.0f) : tileWidth(columns) * 0.7f + tileCaption;
-}
-inline constexpr float listHeight(size_t rows) {
-    return rows ? static_cast<float>(rows) * (rowHeight + rowSpacing) - rowSpacing + padding : 0;
-}
-} // namespace layout
+// Sizes, from the owner's settings.
+struct Look {
+    float width = 680;
+    float rowHeight = 48;
+    float iconSize = 32;
+    float titleSize = 14;
+    float rowRadius = 14;
+    bool inOneLine = false; // the subtitle beside the title
+    static constexpr float padding = 8;
+    static constexpr float fieldHeight = 56;
+    static constexpr float rowSpacing = 2;
+    static constexpr float noticeHeight = 32;
+    static constexpr float previewWidth = 380;
+    static constexpr float margin = 48; // around the panel, for its shadow
+    static constexpr float tileSpacing = 6;
+    static constexpr float tileCaption = 18;
+
+    explicit Look(const Config& config)
+        : width(static_cast<float>(config.width)), rowRadius(static_cast<float>(config.radius)) {
+        if (config.density == DensitySetting::compact) {
+            rowHeight = 34;
+            iconSize = 22;
+            titleSize = 13;
+            rowRadius = std::min(rowRadius, 11.0f);
+            inOneLine = true;
+        } else if (config.density == DensitySetting::large) {
+            rowHeight = 60;
+            iconSize = 40;
+            titleSize = 16;
+        }
+    }
+
+    // Concentric corners: the panel's radius is the highlighted row's plus the padding between them.
+    float panelRadius() const { return rowRadius + padding; }
+    float inside() const { return width - 2 * padding; }
+    // Large tiles have their names below.
+    float tileWidth(size_t columns) const {
+        return (inside() - static_cast<float>(columns - 1) * tileSpacing) / static_cast<float>(columns);
+    }
+    float tileHeight(size_t columns) const {
+        return columns > 6 ? std::min(tileWidth(columns), 56.0f) : tileWidth(columns) * 0.7f + tileCaption;
+    }
+    float listHeight(size_t rows) const {
+        return rows ? static_cast<float>(rows) * (rowHeight + rowSpacing) - rowSpacing + padding : 0;
+    }
+};
 
 // What the preview shows of a row.
 struct Shown {
@@ -78,12 +101,14 @@ public:
     void togglePreview();
 
     size_t columns() const { return session_.columns(); }
-    size_t visibleRows() const { return static_cast<size_t>(maximumRows_); }
+    size_t visibleRows() const { return static_cast<size_t>(session_.config().results); }
     // Of the window, with the most rows and the shadow around the panel.
     aui::CGSize windowSize() const {
-        return {layout::width + layout::previewWidth + 2 * layout::margin,
-            layout::fieldHeight + layout::listHeight(visibleRows()) + layout::noticeHeight + 2 * layout::margin};
+        const Look look = this->look();
+        return {look.width + Look::previewWidth + 2 * Look::margin,
+            Look::fieldHeight + look.listHeight(visibleRows()) + Look::noticeHeight + 2 * Look::margin};
     }
+    Look look() const { return Look(session_.config()); }
     // Read in a body, it runs again when a setting changes.
     const Config& config() const {
         (void)revision_.get();
@@ -123,6 +148,8 @@ public:
     bool showActions();
     // Puts a command's word into the field, or lists the actions.
     void complete();
+    // Puts an earlier query into the field, or a later one again. False when there is none.
+    bool recall(bool earlier);
     // To the page below. False on the search.
     bool back();
 
@@ -132,6 +159,8 @@ public:
     aui::ObservationTracked<bool> settled = false;
     // Changes when the launcher and not the owner has written the query: the cursor belongs behind it then.
     aui::ObservationTracked<int> written = 0;
+    // Then all of it is selected, so typing replaces it.
+    bool selectsAll = false;
     // Rows have been awaited for so long that it should show.
     aui::ObservationTracked<bool> busy = false;
 
@@ -141,6 +170,7 @@ private:
     // Shows what the session has, after its page or query changed.
     void follow(size_t select);
     void openWith(std::string text);
+    void leave();
     void watchBusy();
     const Row* previewed() const;
     // For what other threads and timers call back: it does nothing once the model is gone.
@@ -161,6 +191,10 @@ private:
     size_t opened_ = 0; // by which shortcut
     bool wasRefreshing_ = false;
     std::string shortcutProblem_;
+    std::vector<std::string> queries_; // the latest last
+    size_t recalled_ = 0;              // how far back in them the field is; 0 for not at all
+    std::string leftQuery_;
+    std::chrono::steady_clock::time_point leftAt_;
     // Where the pointer was at the last key: rows moving below it do not count as pointing.
     long pointerX_ = 0, pointerY_ = 0;
 
@@ -172,7 +206,7 @@ private:
     Pictures pictures_{[this] { redraw(); }};
 
     Session session_;
-    int maximumRows_;
+    aui::CGSize size_;
     bool listening_ = true;
     std::vector<Session::ExtensionInfo> extensions_;
     std::shared_ptr<const char> alive_ = std::make_shared<const char>();

@@ -89,6 +89,7 @@ std::vector<ExtensionRow> Extension::readRows(lua_State* state, uint64_t query) 
                 .accessory = stringField(state, "accessory"),
                 .progress = numberField(state, "progress", -1),
                 .file = filePath("file"),
+                .selected = booleanField(state, "selected"),
                 .columns = columns,
                 .extension = index,
                 .query = query};

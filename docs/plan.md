@@ -6,7 +6,7 @@ Updated 2026-12-27. Numbers are in `measurements.md`.
 
 Built: the index of programs and settings pages; search with history, pins and aliases; actions, pages of extensions, preview;
 going to a program's window instead of starting it again; `config.lua`, the settings window, extensions; shortcut, tray icon,
-Open at Login; static or no glass.
+Open at Login; static or no glass; tiles; width, density, corners, colors and font of the panel.
 
 | Folder | Holds |
 | --- | --- |
@@ -24,7 +24,9 @@ Enter does a row's first action; the right arrow, with the cursor at the end of 
 - A program: go to its window or open, open another, run as administrator (where Windows can), show in folder, copy path, keep on top.
 - Keep on Top is for the query typed: that row then comes first for it, above what was chosen before. Several are possible,
   the latest first. With nothing typed it keeps a row on the empty panel.
-- Settings pages and games have fewer; an extension names its own.
+- Settings pages and games have fewer; an extension names its own, and `fileActions` adds some for files.
+- Up in the empty field brings back what was typed before, as in a shell. With `remember` a query stays for some seconds.
+- `launcher.hotkey` in `config.lua` opens the launcher with a query, or with `run` does something without opening it.
 
 ## Where things are kept
 

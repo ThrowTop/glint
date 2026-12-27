@@ -31,7 +31,7 @@ launcher.command("cal", { title = "Calendar", subtitle = "A month as tiles", sym
             local time = os.time { year = year, month = month, day = day, hour = 12 }
             local isToday = day == today.day and month == today.month and year == today.year
             rows[#rows + 1] = { title = os.date("%A %d %B %Y", time) .. " · week " .. os.date("%V", time) .. (isToday and " · today" or ""),
-                symbol = isToday and circled(day) or tostring(day), actionTitle = "Copy Date",
+                symbol = isToday and circled(day) or tostring(day), selected = isToday, actionTitle = "Copy Date",
                 action = function() launcher.copy(os.date("%Y-%m-%d", time)) end }
         end
         return rows

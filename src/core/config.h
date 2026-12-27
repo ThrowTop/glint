@@ -14,10 +14,14 @@ namespace launcher {
 enum class GlassSetting { fixed, none };
 enum class AppearanceSetting { automatic, light, dark };
 enum class DisplaySetting { main, pointer, activeWindow };
+enum class DensitySetting { compact, normal, large };
 
 // As config.lua writes them.
 constexpr const char* nameOf(AppearanceSetting value) {
     return value == AppearanceSetting::light ? "light" : value == AppearanceSetting::dark ? "dark" : "auto";
+}
+constexpr const char* nameOf(DensitySetting value) {
+    return value == DensitySetting::compact ? "compact" : value == DensitySetting::large ? "large" : "normal";
 }
 constexpr const char* nameOf(DisplaySetting value) {
     return value == DisplaySetting::pointer ? "pointer" : value == DisplaySetting::activeWindow ? "active" : "main";
@@ -25,8 +29,16 @@ constexpr const char* nameOf(DisplaySetting value) {
 
 // What a key in the panel can do.
 inline constexpr std::string_view panelCommands[] = {"down", "up", "page down", "page up", "actions", "back", "close",
-    "complete", "preview", "settings", "open 1", "open 2", "open 3", "open 4", "open 5", "open 6", "open 7", "open 8",
+    "complete", "preview", "settings", "recall", "open 1", "open 2", "open 3", "open 4", "open 5", "open 6", "open 7", "open 8",
     "open 9"};
+
+// A shortcut everywhere in Windows.
+struct GlobalHotkey {
+    std::string shortcut;
+    std::string query; // opens the launcher with this
+    std::string item;  // or does what the item with this title does, without opening it
+    bool operator==(const GlobalHotkey&) const = default;
+};
 
 struct Alias {
     std::string text;
@@ -50,8 +62,12 @@ struct Config {
     AppearanceSetting appearance = AppearanceSetting::automatic;
     bool preview = false; // shown from the start
     DisplaySetting display = DisplaySetting::main;
-    // More shortcuts everywhere in Windows, and what each puts into the field.
-    std::vector<std::pair<std::string, std::string>> hotkeys;
+    int width = 680;
+    DensitySetting density = DensitySetting::normal;
+    int radius = 14;       // of the highlighted row; the panel's own follows from it
+    std::string highlight; // the color of the highlighted row, "#rrggbb"; empty for the usual gray
+    int remember = 0;      // for how many seconds after closing the query is still there
+    std::vector<GlobalHotkey> hotkeys;
     // Keys in the panel, each with the name of a command, or "query " and what to put into the field.
     std::map<std::string, std::string> keys;
     std::vector<Alias> aliases;

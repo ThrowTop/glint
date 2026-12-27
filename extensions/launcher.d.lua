@@ -28,6 +28,7 @@
 ---@field color? string "#rrggbb", shown in place of the icon.
 ---@field accessory? string At the right end.
 ---@field progress? number 0 to 1
+---@field selected? boolean This row is selected first.
 ---@field preview? string|launcher.Preview Beside the rows.
 ---@field file? string What the row is. It gives the row its icon, its preview, "Open", "Show in Folder", "Copy Path" and what
 ---the extensions can do with files.
@@ -159,6 +160,10 @@ function launcher.activity(activity) end
 ---@param title string
 ---@param text? string
 function launcher.notify(title, text) end
+
+---What all extensions offer: commands with their keyword, and items without one.
+---@return { extension: string, keyword?: string, title: string, subtitle: string, symbol: string }[]
+function launcher.commands() end
 
 ---Opens the settings window.
 function launcher.openSettings() end

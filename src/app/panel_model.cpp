@@ -50,7 +50,7 @@ PanelModel::PanelModel()
                           show();
                       openWith(std::move(text));
                   }}),
-      maximumRows_(session_.config().results),
+      size_(windowSize()),
       shortcut_([this, alive = std::weak_ptr(alive_)](Shortcut::Request what) {
           DispatchQueue::main.async(guard(alive, [this, what] { request(what); }));
       }) {
@@ -72,8 +72,8 @@ void PanelModel::useShortcut() {
     if (!listening_)
         return;
     std::vector<std::string> names{session_.config().hotkey};
-    for (const auto& [name, query] : session_.config().hotkeys)
-        names.push_back(name);
+    for (const GlobalHotkey& hotkey : session_.config().hotkeys)
+        names.push_back(hotkey.shortcut);
     std::vector<Hotkey> hotkeys;
     for (const std::string& name : names)
         hotkeys.push_back(parseHotkey(name).value_or(Hotkey()));
@@ -120,7 +120,13 @@ void PanelModel::turnExtension(size_t index, bool on) {
 
 void PanelModel::request(Shortcut::Request what) {
     const auto& more = session_.config().hotkeys;
-    const std::string wanted = what.shortcut && what.shortcut <= more.size() ? more[what.shortcut - 1].second : "";
+    const GlobalHotkey own = what.shortcut && what.shortcut <= more.size() ? more[what.shortcut - 1] : GlobalHotkey();
+    if (!own.item.empty()) {
+        if (!session_.run(own.item))
+            MessageBeep(MB_ICONWARNING);
+        return;
+    }
+    const std::string& wanted = own.query;
     // The shortcut that opened it closes it again.
     if (!what.show && shown_ && opened_ == what.shortcut)
         return hide();
@@ -145,12 +151,18 @@ void PanelModel::show() {
     if (!shown_) {
         const NSScreen screen = screenFor(session_.config().display);
         const CGRect area = screen.visibleFrame();
-        const float width = layout::width + layout::previewWidth + 2 * layout::margin;
+        const float width = windowSize().width;
         panel->setFrameTopLeftPoint({std::round(area.origin.x + (area.size.width - width) / 2),
-                                        std::round(area.origin.y + area.size.height * 0.2f) - layout::margin},
+                                        std::round(area.origin.y + area.size.height * 0.2f) - Look::margin},
             screen);
     }
     shown_ = true;
+    if (const int seconds = session_.config().remember; seconds && !leftQuery_.empty() && query.get().empty() &&
+                                                        std::chrono::steady_clock::now() - leftAt_ < std::chrono::seconds(seconds)) {
+        selectsAll = true;
+        openWith(leftQuery_);
+        recalled_ = 1;
+    }
     POINT pointer{};
     GetCursorPos(&pointer);
     pointerX_ = pointer.x;
@@ -168,9 +180,34 @@ void PanelModel::show() {
     }));
 }
 
+// What was typed can be recalled.
+void PanelModel::leave() {
+    leftQuery_ = session_.pages().front().query;
+    leftAt_ = std::chrono::steady_clock::now();
+    recalled_ = 0;
+    if (leftQuery_.empty())
+        return;
+    std::erase(queries_, leftQuery_);
+    queries_.push_back(leftQuery_);
+    if (queries_.size() > 50)
+        queries_.erase(queries_.begin());
+}
+
+bool PanelModel::recall(bool earlier) {
+    const size_t next = recalled_ + (earlier ? 1 : -1);
+    // Only from an empty field or from one that was recalled, so nothing typed is lost.
+    if (session_.depth() || selected.get() || next > queries_.size() || (!earlier && !recalled_) ||
+        query.get() != (recalled_ ? queries_[queries_.size() - recalled_] : ""))
+        return false;
+    recalled_ = next;
+    openWith(next ? queries_[queries_.size() - next] : "");
+    return true;
+}
+
 void PanelModel::hide() {
     if (!shown_)
         return;
+    leave();
     shown_ = false;
     opened_ = 0;
     if (const auto panel = window())
@@ -183,10 +220,10 @@ void PanelModel::hide() {
 }
 
 void PanelModel::changed() {
-    if (const int rows = session_.config().results; rows != maximumRows_) {
-        maximumRows_ = rows;
+    if (const CGSize size = windowSize(); size.width != size_.width || size.height != size_.height) {
+        size_ = size;
         if (const auto panel = window())
-            panel->setContentSize(windowSize());
+            panel->setContentSize(size);
     }
     const bool finished = wasRefreshing_ && !session_.refreshing();
     wasRefreshing_ = session_.refreshing();
@@ -198,6 +235,9 @@ void PanelModel::changed() {
     }
     if (query.get() != session_.query())
         query = session_.query();
+    // Where the extension wants to begin, unless the owner has moved already.
+    if (const auto wish = session_.takeWish(); wish && !selected.get())
+        selected = *wish;
     if (const size_t rows = session_.rows().size(); selected.get() >= rows)
         selected = rows ? rows - 1 : 0;
     if (!session_.waitingForExtensions())
@@ -410,6 +450,8 @@ void PanelModel::activate(size_t row, size_t action) {
         });
         return;
     }
+    leave();
+    leftQuery_.clear(); // it is done with
     // Out of sight first: opening a program can take a while. The rows are needed until it is done.
     shown_ = false;
     opened_ = 0;
@@ -433,7 +475,7 @@ bool PanelModel::press(const std::string& shortcut) {
 }
 
 bool PanelModel::command(std::string_view name) {
-    const int page = maximumRows_;
+    const int page = session_.config().results;
     if (name == "down")
         moveLines(1);
     else if (name == "up")
@@ -454,6 +496,8 @@ bool PanelModel::command(std::string_view name) {
         togglePreview();
     else if (name == "settings")
         openSettings();
+    else if (name == "recall")
+        recall(true);
     else if (name.starts_with("open "))
         activate(static_cast<size_t>(name.back() - '1'));
     else if (name.starts_with("query "))

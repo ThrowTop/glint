@@ -13,8 +13,6 @@ using namespace aui;
 namespace launcher {
 namespace {
 
-constexpr float panelRadius = layout::rowRadius + layout::padding;
-
 // The owner's font, or the system's.
 Font face(const PanelModel* model, float size, Font::Weight weight = Font::Weight::Regular) {
     const std::string& family = model->font();
@@ -44,6 +42,12 @@ std::optional<Color> colorOf(const std::string& text) {
         static_cast<float>(value & 255) / 255);
 }
 
+// Of the selected row.
+Color highlight(const PanelModel* model) {
+    const std::optional<Color> own = colorOf(model->config().highlight);
+    return own ? own->withOpacity(0.6f) : Color::Primary.withOpacity(0.12f);
+}
+
 struct RowView {
     struct Props {
         PanelModel* model;
@@ -56,25 +60,27 @@ struct RowView {
     } props;
 
     void body() {
+        const Look look = props.model->look();
         HStack({.alignment = VerticalAlignment::Center, .spacing = 12},
             [&] {
                 if (const auto color = colorOf(props.color))
-                    RoundedRectangle{8}.fill(*color).frame({.width = 28, .height = 28}).padding(2);
+                    RoundedRectangle{look.iconSize / 4}
+                        .fill(*color)
+                        .frame({.width = look.iconSize - 4, .height = look.iconSize - 4})
+                        .padding(2);
                 else
-                    picture(props.image, props.symbol, 32);
+                    picture(props.image, props.symbol, look.iconSize);
                 VStack({.alignment = HorizontalAlignment::Leading, .spacing = 1}, [&] {
                     HStack({.alignment = VerticalAlignment::Center, .spacing = 6}, [&] {
-                        Text(props.title).font(face(props.model, 14, Font::Weight::Medium)).lineLimit(1);
+                        Text(props.title).font(face(props.model, look.titleSize, Font::Weight::Medium)).lineLimit(1);
                         // As below an open program in the Dock.
                         if (props.running)
                             Circle{}.fill(ShapeStyle::Secondary).frame({.width = 4, .height = 4});
+                        if (look.inOneLine && !props.subtitle.empty())
+                            subtitle();
                     });
-                    if (!props.subtitle.empty())
-                        Text(props.subtitle)
-                            .font(face(props.model, 11))
-                            .foregroundStyle(ShapeStyle::Secondary)
-                            .lineLimit(1)
-                            .truncationMode(TextTruncationMode::Middle);
+                    if (!look.inOneLine && !props.subtitle.empty())
+                        subtitle();
                     if (props.progress >= 0)
                         ProgressView(props.progress).controlSize(ControlSize::Mini);
                 }).frame({.maxWidth = infinity, .alignment = Alignment::Leading});
@@ -93,13 +99,21 @@ struct RowView {
             })
             .padding(Edge::Set::Horizontal, 10)
             .frame({.maxWidth = infinity})
-            .frame({.height = layout::rowHeight})
+            .frame({.height = look.rowHeight})
             .contentShape(Rectangle{})
             .onHover([this](bool inside) {
                 if (inside)
                     props.model->point(props.index);
             })
             .onClick([this] { props.model->activate(props.index); });
+    }
+
+    void subtitle() const {
+        Text(props.subtitle)
+            .font(face(props.model, 11))
+            .foregroundStyle(ShapeStyle::Secondary)
+            .lineLimit(1)
+            .truncationMode(TextTruncationMode::Middle);
     }
 };
 
@@ -113,28 +127,29 @@ struct TileView {
     } props;
 
     void body() {
-        const float width = layout::tileWidth(props.columns), height = layout::tileHeight(props.columns);
+        const Look look = props.model->look();
+        const float width = look.tileWidth(props.columns), height = look.tileHeight(props.columns);
         const bool named = props.columns <= 6;
         VStack({.spacing = 0},
             [&] {
                 ZStack([&] {
                     if (const auto color = colorOf(props.color))
-                        RoundedRectangle{layout::rowRadius - 4}.fill(*color);
+                        RoundedRectangle{look.rowRadius - 4}.fill(*color);
                     else if (props.image && named)
                         Image(props.image)
                             .resizable()
                             .scaledToFill()
-                            .frame({.width = width - 8, .height = height - layout::tileCaption - 8})
-                            .clipShape(RoundedRectangle{layout::rowRadius - 4});
+                            .frame({.width = width - 8, .height = height - Look::tileCaption - 8})
+                            .clipShape(RoundedRectangle{look.rowRadius - 4});
                     else
                         picture(props.image, props.symbol, std::min(width, height) * 0.68f);
-                }).frame({.width = width - 8, .height = height - 8 - (named ? layout::tileCaption : 0)});
+                }).frame({.width = width - 8, .height = height - 8 - (named ? Look::tileCaption : 0)});
                 if (named)
                     Text(props.title)
                         .font(face(props.model, 11))
                         .foregroundStyle(ShapeStyle::Secondary)
                         .lineLimit(1)
-                        .frame({.height = layout::tileCaption});
+                        .frame({.height = Look::tileCaption});
             })
             .padding(4)
             .frame({.width = width, .height = height})
@@ -195,7 +210,11 @@ void Panel::field() {
                 .focused(focused)
                 .onAppear([this] { focused = true; })
                 .onChange(model->written.get(),
-                    [this, model](int, int) { cursor = TextSelection(model->query.get().size()); })
+                    [this, model](int, int) {
+                        const size_t size = model->query.get().size();
+                        cursor = std::exchange(model->selectsAll, false) ? TextSelection(TextSelection::Range{0, size})
+                                                                         : TextSelection(size);
+                    })
                 .onKeyPress(KeyPress::Phases::Down | KeyPress::Phases::Repeat, [this](const KeyPress& press) {
                     return key(press) ? KeyPress::Result::Handled : KeyPress::Result::Ignored;
                 });
@@ -207,7 +226,7 @@ void Panel::field() {
                     .lineLimit(1);
         })
         .padding(Edge::Set::Horizontal, 12)
-        .frame({.height = layout::fieldHeight});
+        .frame({.height = Look::fieldHeight});
 }
 
 bool Panel::key(const KeyPress& press) {
@@ -234,9 +253,9 @@ bool Panel::key(const KeyPress& press) {
     }
     const auto page = static_cast<int>(model->visibleRows());
     if (press.key == KeyEquivalent::UpArrow)
-        model->moveLines(-1);
+        return (!model->selected.get() && model->recall(true)) || (model->moveLines(-1), true);
     else if (press.key == KeyEquivalent::DownArrow)
-        model->moveLines(1);
+        return model->recall(false) || (model->moveLines(1), true);
     else if (press.key == KeyEquivalent::PageUp)
         model->move(-page);
     else if (press.key == KeyEquivalent::PageDown)
@@ -264,6 +283,7 @@ bool Panel::key(const KeyPress& press) {
 
 void Panel::list(const Session::Page& page, bool top, float height) {
     PanelModel* model = props.model;
+    const Look look = model->look();
     size_t selected = top ? model->selected.get() : model->pages()[size_t(&page - model->pages().data()) + 1].left;
     // The rows of a page below can have become fewer.
     selected = page.rows.empty() ? 0 : std::min(selected, page.rows.size() - 1);
@@ -289,21 +309,21 @@ void Panel::list(const Session::Page& page, bool top, float height) {
             ZStack({.alignment = Alignment::Top}, [&] {
                 // One highlight that glides, below the rows.
                 if (!rows.empty())
-                    RoundedRectangle{layout::rowRadius}
-                        .fill(Color::Primary.withOpacity(0.1))
-                        .frame({.height = layout::rowHeight})
-                        .offset(0, static_cast<float>(selected) * (layout::rowHeight + layout::rowSpacing))
+                    RoundedRectangle{look.rowRadius}
+                        .fill(highlight(model))
+                        .frame({.height = look.rowHeight})
+                        .offset(0, static_cast<float>(selected) * (look.rowHeight + Look::rowSpacing))
                         .animation(Animation::snappy(0.14f), selected);
-                VStack({.spacing = layout::rowSpacing}, [&] {
+                VStack({.spacing = Look::rowSpacing}, [&] {
                     ForEach(rows, &RowView::Props::index,
                         [](const RowView::Props& row) { View<RowView>(RowView::Props(row)); });
                 });
-            }).padding(Edge::Set::Bottom, layout::padding);
+            }).padding(Edge::Set::Bottom, Look::padding);
         })
             .frame({.height = height})
             .onChange(selected, [proxy](size_t, size_t now) { proxy.scrollTo(now); })
             // The pages below lie to the left, and the top one comes from the right and goes there.
-            .offset(top ? 0 : -(layout::width - 2 * layout::padding))
+            .offset(top ? 0 : -(look.inside()))
             .opacity(top ? 1 : 0)
             .transition(Transition::move(Edge::Set::Trailing).combined(Transition::opacity));
     });
@@ -311,6 +331,7 @@ void Panel::list(const Session::Page& page, bool top, float height) {
 
 void Panel::tiles(const Session::Page& page, bool top, float height) {
     PanelModel* model = props.model;
+    const Look look = model->look();
     const size_t columns = Session::columnsOf(page);
     size_t selected = top ? model->selected.get() : model->pages()[size_t(&page - model->pages().data()) + 1].left;
     selected = std::min(selected, page.rows.size() - 1);
@@ -327,20 +348,20 @@ void Panel::tiles(const Session::Page& page, bool top, float height) {
             .symbol = row.symbol,
             .color = row.color});
     }
-    const float width = layout::tileWidth(columns), tall = layout::tileHeight(columns);
+    const float width = look.tileWidth(columns), tall = look.tileHeight(columns);
     const size_t line = selected / columns;
     ScrollViewReader([&](ScrollViewProxy proxy) {
         ScrollView([&] {
             ZStack({.alignment = Alignment::TopLeading}, [&] {
-                RoundedRectangle{layout::rowRadius}
-                    .fill(Color::Primary.withOpacity(0.14))
+                RoundedRectangle{look.rowRadius}
+                    .fill(highlight(model))
                     .frame({.width = width, .height = tall})
-                    .offset(static_cast<float>(selected % columns) * (width + layout::tileSpacing),
-                        static_cast<float>(line) * (tall + layout::tileSpacing))
+                    .offset(static_cast<float>(selected % columns) * (width + Look::tileSpacing),
+                        static_cast<float>(line) * (tall + Look::tileSpacing))
                     .animation(Animation::snappy(0.14f), selected);
-                VStack({.alignment = HorizontalAlignment::Leading, .spacing = layout::tileSpacing}, [&] {
+                VStack({.alignment = HorizontalAlignment::Leading, .spacing = Look::tileSpacing}, [&] {
                     ForEach(lines, &TileLine::index, [](const TileLine& line) {
-                        HStack({.spacing = layout::tileSpacing}, [&] {
+                        HStack({.spacing = Look::tileSpacing}, [&] {
                             ForEach(line.tiles, &TileView::Props::index,
                                 [](const TileView::Props& tile) { View<TileView>(TileView::Props(tile)); });
                         });
@@ -348,28 +369,30 @@ void Panel::tiles(const Session::Page& page, bool top, float height) {
                 });
             })
                 .frame({.maxWidth = infinity, .alignment = Alignment::Leading})
-                .padding(Edge::Set::Bottom, layout::padding);
+                .padding(Edge::Set::Bottom, Look::padding);
         })
             .frame({.height = height})
             .onChange(line, [proxy](size_t, size_t now) { proxy.scrollTo(now); })
-            .offset(top ? 0 : -(layout::width - 2 * layout::padding))
+            .offset(top ? 0 : -(look.inside()))
             .opacity(top ? 1 : 0)
             .transition(Transition::move(Edge::Set::Trailing).combined(Transition::opacity));
     });
 }
 
 float Panel::heightOf(const Session::Page& page) const {
-    const float most = layout::listHeight(props.model->visibleRows());
+    const Look look = props.model->look();
+    const float most = look.listHeight(props.model->visibleRows());
     if (const size_t columns = Session::columnsOf(page)) {
         const auto lines = static_cast<float>((page.rows.size() + columns - 1) / columns);
         return std::min(
-            most, lines * (layout::tileHeight(columns) + layout::tileSpacing) - layout::tileSpacing + layout::padding);
+            most, lines * (look.tileHeight(columns) + Look::tileSpacing) - Look::tileSpacing + Look::padding);
     }
-    return std::min(most, layout::listHeight(page.rows.size()));
+    return std::min(most, look.listHeight(page.rows.size()));
 }
 
 void Panel::lists(float height) {
     PanelModel* model = props.model;
+    const Look look = model->look();
     const std::vector<Session::Page>& pages = model->pages();
     ZStack({.alignment = Alignment::Top},
         [&] {
@@ -381,17 +404,18 @@ void Panel::lists(float height) {
                     list(page, top, heightOf(page));
             });
         })
-        .frame({.width = layout::width - 2 * layout::padding, .height = height, .alignment = Alignment::Top})
+        .frame({.width = look.inside(), .height = height, .alignment = Alignment::Top})
         .clipped();
 }
 
 void Panel::preview(const Shown& shown, float height) {
+    const Look look = props.model->look();
     VStack({.spacing = 10},
         [&] {
             if (shown.text.empty() || !shown.icon) {
                 ZStack([&] {
                     if (const auto color = colorOf(shown.color))
-                        RoundedRectangle{layout::rowRadius}.fill(*color);
+                        RoundedRectangle{look.rowRadius}.fill(*color);
                     else if (shown.icon)
                         picture(shown.image, shown.symbol, 96);
                     else
@@ -405,8 +429,8 @@ void Panel::preview(const Shown& shown, float height) {
                         .padding(10)
                         .frame({.maxWidth = infinity, .alignment = Alignment::Leading});
                 })
-                    .background(Color::Primary.withOpacity(0.05), RoundedRectangle{layout::rowRadius})
-                    .clipShape(RoundedRectangle{layout::rowRadius})
+                    .background(Color::Primary.withOpacity(0.05), RoundedRectangle{look.rowRadius})
+                    .clipShape(RoundedRectangle{look.rowRadius})
                     .frame({.maxWidth = infinity, .maxHeight = infinity});
             }
             VStack({.spacing = 3}, [&] {
@@ -424,18 +448,19 @@ void Panel::preview(const Shown& shown, float height) {
                 }
             });
         })
-        .padding(Edge::Set::Horizontal, layout::rowRadius)
-        .padding(Edge::Set::Bottom, layout::rowRadius)
-        .frame({.width = layout::previewWidth, .height = height});
+        .padding(Edge::Set::Horizontal, look.rowRadius)
+        .padding(Edge::Set::Bottom, look.rowRadius)
+        .frame({.width = Look::previewWidth, .height = height});
 }
 
 void Panel::body() {
     PanelModel* model = props.model;
     const std::vector<Session::Page>& pages = model->pages();
     const std::string notice = model->notice();
+    const Look look = model->look();
     const Shown* shown = model->preview();
-    const float width = layout::width + (shown ? layout::previewWidth : 0);
-    const float height = shown ? layout::listHeight(model->visibleRows()) : heightOf(pages.back());
+    const float width = look.width + (shown ? Look::previewWidth : 0);
+    const float height = shown ? look.listHeight(model->visibleRows()) : heightOf(pages.back());
     const bool glass = model->glass() != GlassSetting::none;
     const std::optional<Color> tint = colorOf(model->config().tint);
     VStack({.spacing = 0},
@@ -447,7 +472,7 @@ void Panel::body() {
                     if (shown)
                         preview(*shown, height);
                 })
-                .frame({.width = width - 2 * layout::padding, .height = height, .alignment = Alignment::TopLeading})
+                .frame({.width = width - 2 * Look::padding, .height = height, .alignment = Alignment::TopLeading})
                 .clipped();
             if (!notice.empty()) {
                 HStack({.alignment = VerticalAlignment::Center, .spacing = 8},
@@ -458,20 +483,20 @@ void Panel::body() {
                     .font(face(props.model, 12))
                     .foregroundStyle(ShapeStyle::Secondary)
                     .padding(Edge::Set::Horizontal, 14)
-                    .frame({.height = layout::noticeHeight});
+                    .frame({.height = Look::noticeHeight});
             }
         })
-        .padding(Edge::Set::Horizontal, layout::padding)
+        .padding(Edge::Set::Horizontal, Look::padding)
         .frame({.width = width})
-        .background(glass ? ShapeStyle(Color::Clear) : ShapeStyle::Background, RoundedRectangle{panelRadius})
+        .background(glass ? ShapeStyle(Color::Clear) : ShapeStyle::Background, RoundedRectangle{look.panelRadius()})
         .glassEffect(!glass ? Glass::Identity
                      : tint ? Glass::Regular.tint(tint->withOpacity(0.45f))
                             : Glass::Regular,
-            RoundedRectangle{panelRadius})
+            RoundedRectangle{look.panelRadius()})
         .animation(Animation::snappy(0.2f), height)
         .animation(Animation::snappy(0.28f), width)
         .scaleEffect(model->settled.get() ? 1.0f : 0.97f, UnitPoint::Top)
-        .padding(layout::margin)
+        .padding(Look::margin)
         .frame({.maxWidth = infinity, .maxHeight = infinity, .alignment = Alignment::Top})
         .preferredColorScheme(model->appearance())
         .onChange(appearsActive.get(), [model](bool, bool active) {

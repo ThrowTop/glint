@@ -756,12 +756,34 @@ constexpr std::pair<const char*, lua_CFunction> api[] = {{"command", command}, {
     {"wait", wait}, {"fetch", fetch}, {"database", database}, {"execute", execute}, {"findFiles", findFiles},
     {"clipboardHistory", clipboardHistoryOf}, {"restoreClipboard", restoreClipboard},
     {"deleteClipboard", deleteClipboard}, {"notify", notifyOwner}, {"openSettings", openSettings},
-    {"openWith", openWith}, {"fileActions", fileActions}, {"home", home}, {"media", mediaOf}, {"controlMedia", controlMediaOf},
+    {"openWith", openWith}, {"fileActions", fileActions}, {"home", home}, {"commands", ExtensionApi::commands}, {"media", mediaOf}, {"controlMedia", controlMediaOf},
     {"pickColor", pickColorOf}, {"captureRegion", captureRegionOf}, {"clipboardPicture", clipboardPictureOf},
     {"textInPicture", textInPictureOf}, {"selectedText", selectedTextOf}, {"copyFiles", copyFilesOf},
     {"recycle", recycleOf}, {"move", move}, {"info", info}, {"makeFolder", makeFolder}};
 
 } // namespace
+
+// What all the extensions have, for an overview.
+int ExtensionApi::commands(lua_State* state) {
+    lua_newtable(state);
+    int position = 0;
+    const auto add = [&](const ExtensionCommand& command) {
+        lua_createtable(state, 0, 5);
+        setField(state, "extension", command.extension);
+        if (!command.keyword.empty())
+            setField(state, "keyword", command.keyword);
+        setField(state, "title", command.title);
+        setField(state, "subtitle", command.subtitle);
+        setField(state, "symbol", command.symbol);
+        lua_rawseti(state, -2, ++position);
+    };
+    for (const auto& extension : extensionOf(state).host.extensions_) {
+        for (const auto& [keyword, command] : extension->commands)
+            add(command.shown);
+        std::ranges::for_each(extension->items, add);
+    }
+    return 1;
+}
 
 void ExtensionApi::install(Extension& extension) {
     lua_State* const state = extension.lua.get();

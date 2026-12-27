@@ -18,22 +18,19 @@ What is being worked on, so a new or compacted session can go on. Rewrite it wit
 
 ## Now
 
-Batch 1 of the queue. The API in C++ first, then the extensions that use it.
+The queue, from the top. Everything up to the core customization (sizes, hotkeys that run, recall, `?`) is built.
 
 Trying things out: start with `LAUNCHER_DATA` set to a folder in the scratchpad, so the owner's history stays clean. **At the
 end start it again without the variable.**
 
 ## Queue
 
-1. Lua: `launcher.fileActions` (extensions add actions to every row that is a file), playing media, the text in a picture,
-   a color or a region from the screen, the text selected in the window before, files onto the clipboard.
-   Extensions for them: `media`, `screen`, `convert` (ffmpeg), `selection` (Claude, translate), file actions (zip, hash,
-   rename, recycle).
-2. As a Neovim: an extension manager (new from a template, install from git, update, remove), a Lua prompt, commands
-   and items in `config.lua`.
-3. Rows as tiles (emoji, pictures, wallpapers), if AUI has what it takes.
-4. More: text in files, git state of all projects, Steam, translate, time zones, services and startup programs, dark mode,
-   screen recording, large files, packages (npm, crates), regular expressions, JSON, calendar, documentation search.
+1. Marking several files (a key), and actions for all of them.
+2. More extensions: regular expressions, documentation search (cppreference, MDN), GIFs, window layouts, bulk rename.
+3. Try what was built but never tried: next/previous/seek in `media`, unpack and hash, Open With, setting a wallpaper, resolution, dark
+   mode, services, removing a startup program, git pull/push/commits, `json`, `crate`, `pip`, installing and updating an
+   extension, saving a to do, `shots`, Capture Part of Screen, Search Selected Text, winget install, run as administrator.
+4. One review by Gemini of the C++ made this night.
 5. Live glass, once it no longer hides the launcher from OBS and screenshots.
 
 ## For the owner to decide
@@ -45,4 +42,4 @@ end start it again without the variable.**
 
 ## Waiting for AUI
 
-Nothing.
+A TextField beside a Text does not fill the width (row in its `aui-notes.md`): the field is narrower beside a tile's name.

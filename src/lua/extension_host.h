@@ -55,6 +55,7 @@ struct ExtensionRow {
     std::string file; // what the row is; the launcher then knows its icon, its preview and what can be done with it
     // The first is what Enter does. Can be empty.
     std::vector<ExtensionAction> actions;
+    bool selected = false; // from the start
     size_t columns = 0; // the list is shown as tiles, this many beside each other
     size_t extension = 0;
     uint64_t query = 0;

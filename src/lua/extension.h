@@ -67,6 +67,7 @@ struct ExtensionApi {
     static void install(Extension& extension);
     // Then config.lua can run as an extension too: what sets the launcher does nothing there.
     static void withoutSettings(Extension& extension);
+    static int commands(lua_State* state);
 };
 
 } // namespace launcher
