@@ -19,7 +19,7 @@ launcher.command("z", { title = "Often Used Folders", subtitle = "From zoxide", 
                     launcher.execute { program = "zoxide", arguments = { "add", path } }
                 end
             end
-            rows[#rows + 1] = { title = path:match("([^\\/]+)[\\/]*$") or path, subtitle = path, iconOf = path,
+            rows[#rows + 1] = { title = path:match("([^\\/]+)[\\/]*$") or path, subtitle = path, file = path,
                 symbol = "folder", actions = {
                     { title = "Open Folder", symbol = "folder", action = go(function() launcher.open(path) end) },
                     { title = "Open Terminal", symbol = "terminal", shortcut = "ctrl+enter",

@@ -24,7 +24,7 @@ local function age(time)
     return math.floor(seconds / 86400) .. " d"
 end
 
-launcher.command("h", { title = "Browser History", subtitle = "Pages seen before", symbol = "clock.arrow.circlepath",
+launcher.command("h", { title = "Browser History", subtitle = "Pages seen before", symbol = "clock",
     words = "visited pages brave chrome edge" }, function(query)
     local conditions, texts = {}, {}
     for word in query:gmatch("%S+") do

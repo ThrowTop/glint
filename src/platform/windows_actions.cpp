@@ -30,6 +30,26 @@ bool execute(const std::wstring& file, const std::wstring& arguments, const wcha
     return ShellExecuteExW(&info) != FALSE;
 }
 
+bool putOnClipboard(UINT format, const void* content, size_t bytes) {
+    // Another program can have the clipboard open for a moment.
+    bool open = false;
+    for (int attempt = 0; attempt < 10 && !(open = OpenClipboard(nullptr)); ++attempt)
+        Sleep(5);
+    if (!open)
+        return false;
+    bool copied = false;
+    if (const HGLOBAL memory = GlobalAlloc(GMEM_MOVEABLE, bytes)) {
+        std::memcpy(GlobalLock(memory), content, bytes);
+        GlobalUnlock(memory);
+        EmptyClipboard();
+        copied = SetClipboardData(format, memory) != nullptr;
+        if (!copied)
+            GlobalFree(memory);
+    }
+    CloseClipboard();
+    return copied;
+}
+
 } // namespace
 
 bool openItem(const std::string& id, OpenMode mode) {
@@ -52,24 +72,32 @@ bool showInFolder(const std::string& path) {
 
 bool copyText(std::string_view text) {
     const std::wstring wide = toWide(text);
-    // Another program can have the clipboard open for a moment.
-    bool open = false;
-    for (int attempt = 0; attempt < 10 && !(open = OpenClipboard(nullptr)); ++attempt)
-        Sleep(5);
-    if (!open)
-        return false;
-    bool copied = false;
-    const size_t bytes = (wide.size() + 1) * sizeof(wchar_t);
-    if (const HGLOBAL memory = GlobalAlloc(GMEM_MOVEABLE, bytes)) {
-        std::memcpy(GlobalLock(memory), wide.c_str(), bytes);
-        GlobalUnlock(memory);
-        EmptyClipboard();
-        copied = SetClipboardData(CF_UNICODETEXT, memory) != nullptr;
-        if (!copied)
-            GlobalFree(memory);
+    return putOnClipboard(CF_UNICODETEXT, wide.c_str(), (wide.size() + 1) * sizeof(wchar_t));
+}
+
+bool copyFiles(const std::vector<std::string>& paths) {
+    const DROPFILES header{.pFiles = sizeof(DROPFILES), .fWide = TRUE};
+    std::string content(reinterpret_cast<const char*>(&header), sizeof(header));
+    // Each path ends with a zero, and the list with another.
+    for (const std::string& path : paths) {
+        const std::wstring wide = toWide(path);
+        content.append(reinterpret_cast<const char*>(wide.c_str()), (wide.size() + 1) * sizeof(wchar_t));
     }
-    CloseClipboard();
-    return copied;
+    content.append(sizeof(wchar_t), '\0');
+    return !paths.empty() && putOnClipboard(CF_HDROP, content.data(), content.size());
+}
+
+bool recycle(const std::string& path) {
+    std::wstring wide = toWide(path);
+    wide.push_back(L'\0'); // the list of files ends with a second zero
+    SHFILEOPSTRUCTW operation = {.wFunc = FO_DELETE, .pFrom = wide.c_str()};
+    // Asked with FOF_WANTNUKEWARNING, Windows says no in silence where it would delete for good.
+    operation.fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT | FOF_WANTNUKEWARNING;
+    return SHFileOperationW(&operation) == 0 && !operation.fAnyOperationsAborted;
+}
+
+bool moveFile(const std::string& from, const std::string& to) {
+    return MoveFileExW(toWide(from).c_str(), toWide(to).c_str(), MOVEFILE_COPY_ALLOWED);
 }
 
 std::vector<Process> runningProcesses() {

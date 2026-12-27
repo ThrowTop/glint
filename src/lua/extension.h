@@ -52,10 +52,14 @@ public:
     std::map<std::string, Command> commands; // by keyword
     std::vector<ExtensionCommand> items;
     std::vector<int> queries;
+    std::vector<int> fileActions;
     std::map<uint64_t, std::vector<int>> functions; // of the rows, by query
     ExtensionTask* running = nullptr;
     LuaWait wait; // set by the function that has just been called and waits
 };
+
+// A field of the table on top.
+bool booleanField(lua_State* state, const char* name);
 
 struct ExtensionApi {
     // Puts the global "launcher" into the extension's state.

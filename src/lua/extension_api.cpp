@@ -5,7 +5,9 @@
 #include "platform/windows_actions.h"
 #include "platform/windows_database.h"
 #include "platform/windows_desktop.h"
+#include "platform/windows_media.h"
 #include "platform/windows_program.h"
+#include "platform/windows_screen.h"
 #include "platform/windows_web.h"
 #include "platform/windows_winrt.h"
 
@@ -112,6 +114,13 @@ int query(lua_State* state) {
     return 0;
 }
 
+int fileActions(lua_State* state) {
+    luaL_checktype(state, 1, LUA_TFUNCTION);
+    lua_settop(state, 1);
+    extensionOf(state).fileActions.push_back(luaL_ref(state, LUA_REGISTRYINDEX));
+    return 0;
+}
+
 // The rows of the running query, before it ends.
 int show(lua_State* state) {
     luaL_checktype(state, 1, LUA_TTABLE);
@@ -124,6 +133,13 @@ int show(lua_State* state) {
 
 int activity(lua_State* state) {
     luaL_checktype(state, 1, LUA_TTABLE);
+    if (lua_settop(state, 1); booleanField(state, "gone")) {
+        if (ExtensionTask* const task = extensionOf(state).running; task && task->activity) {
+            task->activity->state = Activity::State::gone;
+            extensionOf(state).callbacks().activity(*std::exchange(task->activity, std::nullopt));
+        }
+        return 0;
+    }
     lua_settop(state, 1);
     Extension& extension = extensionOf(state);
     ExtensionTask* const task = extension.running;
@@ -265,6 +281,44 @@ int userFolder(lua_State* state) {
     return 1;
 }
 
+void pushEntry(lua_State* state, const std::filesystem::directory_entry& entry) {
+    lua_createtable(state, 0, 5);
+    setField(state, "name", toUtf8Text(entry.path().filename()));
+    setField(state, "path", toUtf8Text(entry.path()));
+    std::error_code ignored;
+    const bool isFolder = entry.is_directory(ignored);
+    lua_pushboolean(state, isFolder);
+    lua_setfield(state, -2, "folder");
+    const uintmax_t size = isFolder ? 0 : entry.file_size(ignored);
+    lua_pushnumber(state, ignored ? 0 : static_cast<double>(size));
+    lua_setfield(state, -2, "size");
+    const auto changed = entry.last_write_time(ignored);
+    // Of what is gone already or may not be asked.
+    const auto time = ignored ? std::chrono::system_clock::time_point()
+                              : std::chrono::clock_cast<std::chrono::system_clock>(changed);
+    lua_pushnumber(state, static_cast<double>(std::chrono::system_clock::to_time_t(time)));
+    lua_setfield(state, -2, "time");
+}
+
+int info(lua_State* state) {
+    luaL_checkstring(state, 1);
+    std::error_code error;
+    const std::filesystem::directory_entry entry(pathOf(text(state, 1)), error);
+    if (error || !entry.exists(error))
+        return 0;
+    pushEntry(state, entry);
+    return 1;
+}
+
+int makeFolder(lua_State* state) {
+    luaL_checkstring(state, 1);
+    const std::filesystem::path folder = pathOf(text(state, 1));
+    std::error_code error;
+    std::filesystem::create_directories(folder, error);
+    lua_pushboolean(state, std::filesystem::is_directory(folder, error));
+    return 1;
+}
+
 // The files and folders in a folder, or nothing when it cannot be read.
 int list(lua_State* state) {
     luaL_checkstring(state, 1);
@@ -279,22 +333,7 @@ int list(lua_State* state) {
     for (; entries != std::filesystem::directory_iterator() && position < 20000; entries.increment(error)) {
         if (error)
             break;
-        lua_createtable(state, 0, 5);
-        setField(state, "name", toUtf8Text(entries->path().filename()));
-        setField(state, "path", toUtf8Text(entries->path()));
-        std::error_code ignored;
-        const bool isFolder = entries->is_directory(ignored);
-        lua_pushboolean(state, isFolder);
-        lua_setfield(state, -2, "folder");
-        const uintmax_t size = isFolder ? 0 : entries->file_size(ignored);
-        lua_pushnumber(state, ignored ? 0 : static_cast<double>(size));
-        lua_setfield(state, -2, "size");
-        const auto changed = entries->last_write_time(ignored);
-        // Of what is gone already or may not be asked.
-        const auto time = ignored ? std::chrono::system_clock::time_point()
-                                  : std::chrono::clock_cast<std::chrono::system_clock>(changed);
-        lua_pushnumber(state, static_cast<double>(std::chrono::system_clock::to_time_t(time)));
-        lua_setfield(state, -2, "time");
+        pushEntry(state, *entries);
         lua_rawseti(state, -2, ++position);
     }
     return 1;
@@ -552,6 +591,126 @@ int clipboardHistoryOf(lua_State* state) {
     return lua_yield(state, 0);
 }
 
+// For pictures that are only looked at.
+std::string temporaryFolder(const char* name) {
+    std::error_code error;
+    return toUtf8Text(std::filesystem::temp_directory_path(error) / name);
+}
+
+int mediaOf(lua_State* state) {
+    if (!canWait(state))
+        return luaL_error(state, onlyInHandlers);
+    waiting(state, [](std::stop_token, const auto&) -> LuaResults {
+        return [sessions = mediaSessions(temporaryFolder("launcher-media"))](lua_State* state) {
+            lua_createtable(state, static_cast<int>(sessions.size()), 0);
+            int position = 0;
+            for (const MediaSession& session : sessions) {
+                lua_createtable(state, 0, 9);
+                setField(state, "app", session.app);
+                setField(state, "title", session.title);
+                setField(state, "artist", session.artist);
+                setField(state, "album", session.album);
+                if (!session.picture.empty())
+                    setField(state, "picture", session.picture);
+                lua_pushboolean(state, session.playing);
+                lua_setfield(state, -2, "playing");
+                lua_pushboolean(state, session.current);
+                lua_setfield(state, -2, "current");
+                lua_pushnumber(state, session.position);
+                lua_setfield(state, -2, "position");
+                lua_pushnumber(state, session.duration);
+                lua_setfield(state, -2, "duration");
+                lua_rawseti(state, -2, ++position);
+            }
+            return 1;
+        };
+    });
+    return lua_yield(state, 0);
+}
+
+int controlMediaOf(lua_State* state) {
+    luaL_checkstring(state, 1);
+    luaL_checkstring(state, 2);
+    const double value = luaL_optnumber(state, 3, 0);
+    if (!canWait(state))
+        return luaL_error(state, onlyInHandlers);
+    waiting(state, [app = text(state, 1), action = text(state, 2), value](std::stop_token, const auto&) -> LuaResults {
+        return [done = controlMedia(app, action, value)](lua_State* state) {
+            lua_pushboolean(state, done);
+            return 1;
+        };
+    });
+    return lua_yield(state, 0);
+}
+
+// Waits for work that gives a text or nothing.
+int waitForText(lua_State* state, std::function<std::optional<std::string>(std::stop_token)> work) {
+    waiting(state, [work = std::move(work)](std::stop_token stop, const auto&) -> LuaResults {
+        return [found = work(stop)](lua_State* state) {
+            if (found)
+                push(state, *found);
+            else
+                lua_pushnil(state);
+            return 1;
+        };
+    });
+    return lua_yield(state, 0);
+}
+
+int pickColorOf(lua_State* state) {
+    if (!canWait(state))
+        return luaL_error(state, onlyInHandlers);
+    return waitForText(state, pickColor);
+}
+
+int captureRegionOf(lua_State* state) {
+    if (!canWait(state))
+        return luaL_error(state, onlyInHandlers);
+    return waitForText(
+        state, [](std::stop_token stop) { return captureRegion(temporaryFolder("launcher-screen"), stop); });
+}
+
+int clipboardPictureOf(lua_State* state) {
+    if (!canWait(state))
+        return luaL_error(state, onlyInHandlers);
+    return waitForText(state, [](std::stop_token) { return clipboardPicture(temporaryFolder("launcher-screen")); });
+}
+
+int textInPictureOf(lua_State* state) {
+    luaL_checkstring(state, 1);
+    if (!canWait(state))
+        return luaL_error(state, onlyInHandlers);
+    return waitForText(state, [file = text(state, 1)](std::stop_token) { return textInPicture(file); });
+}
+
+int selectedTextOf(lua_State* state) {
+    if (!canWait(state))
+        return luaL_error(state, onlyInHandlers);
+    return waitForText(state, [](std::stop_token stop) -> std::optional<std::string> {
+        std::string found = selectedText(stop);
+        return found.empty() ? std::nullopt : std::optional(std::move(found));
+    });
+}
+
+int recycleOf(lua_State* state) {
+    luaL_checkstring(state, 1);
+    lua_pushboolean(state, recycle(text(state, 1)));
+    return 1;
+}
+
+int move(lua_State* state) {
+    luaL_checkstring(state, 1);
+    luaL_checkstring(state, 2);
+    lua_pushboolean(state, moveFile(text(state, 1), text(state, 2)));
+    return 1;
+}
+
+int copyFilesOf(lua_State* state) {
+    luaL_checktype(state, 1, LUA_TTABLE);
+    lua_pushboolean(state, copyFiles(texts(state, 1)));
+    return 1;
+}
+
 int restoreClipboard(lua_State* state) {
     luaL_checkstring(state, 1);
     lua_pushboolean(state, restoreClipboardEntry(text(state, 1)));
@@ -571,6 +730,12 @@ int notifyOwner(lua_State* state) {
     return 0;
 }
 
+int openWith(lua_State* state) {
+    luaL_checkstring(state, 1);
+    extensionOf(state).host.openWith(text(state, 1));
+    return 0;
+}
+
 int openSettings(lua_State* state) {
     extensionOf(state).host.openSettings();
     return 0;
@@ -583,7 +748,11 @@ constexpr std::pair<const char*, lua_CFunction> api[] = {{"command", command}, {
     {"closeWindow", closeWindow}, {"userFolder", userFolder}, {"list", list}, {"decode", decode}, {"encode", encode},
     {"wait", wait}, {"fetch", fetch}, {"database", database}, {"execute", execute}, {"findFiles", findFiles},
     {"clipboardHistory", clipboardHistoryOf}, {"restoreClipboard", restoreClipboard},
-    {"deleteClipboard", deleteClipboard}, {"notify", notifyOwner}, {"openSettings", openSettings}};
+    {"deleteClipboard", deleteClipboard}, {"notify", notifyOwner}, {"openSettings", openSettings},
+    {"openWith", openWith}, {"fileActions", fileActions}, {"media", mediaOf}, {"controlMedia", controlMediaOf},
+    {"pickColor", pickColorOf}, {"captureRegion", captureRegionOf}, {"clipboardPicture", clipboardPictureOf},
+    {"textInPicture", textInPictureOf}, {"selectedText", selectedTextOf}, {"copyFiles", copyFilesOf},
+    {"recycle", recycleOf}, {"move", move}, {"info", info}, {"makeFolder", makeFolder}};
 
 } // namespace
 

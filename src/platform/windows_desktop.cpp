@@ -1,5 +1,6 @@
 #include "platform/windows_desktop.h"
 
+#include "platform/windows_actions.h"
 #include "platform/windows_text.h"
 
 #include <windows.h>
@@ -29,6 +30,30 @@ bool onTaskbar(HWND window) {
     DWORD cloaked = 0;
     DwmGetWindowAttribute(window, DWMWA_CLOAKED, &cloaked, sizeof(cloaked));
     return cloaked == 0;
+}
+
+// Presses Ctrl and a letter in the window the owner was in, once the launcher has gone from the front.
+bool pressInFront(WORD letter, std::stop_token stop) {
+    const auto held = [](int key) { return (GetAsyncKeyState(key) & 0x8000) != 0; };
+    const auto ready = [&] {
+        DWORD process = 0;
+        GetWindowThreadProcessId(GetForegroundWindow(), &process);
+        // Keys of the shortcut that chose this would change what the letter means.
+        return process && process != GetCurrentProcessId() && !held(VK_SHIFT) && !held(VK_MENU) && !held(VK_CONTROL) &&
+               !held(VK_LWIN) && !held(VK_RWIN) && !held(VK_RETURN);
+    };
+    for (int waited = 0; !ready(); waited += 10) {
+        if (waited >= 2000 || stop.stop_requested())
+            return false;
+        Sleep(10);
+    }
+    INPUT keys[4] = {};
+    for (int i = 0; i < 4; ++i) {
+        keys[i].type = INPUT_KEYBOARD;
+        keys[i].ki.wVk = i == 0 || i == 3 ? VK_CONTROL : letter;
+        keys[i].ki.dwFlags = i >= 2 ? KEYEVENTF_KEYUP : 0;
+    }
+    return SendInput(4, keys, sizeof(INPUT)) == 4;
 }
 
 std::string appOf(HWND window, HANDLE process) {
@@ -107,27 +132,28 @@ std::string clipboardText() {
     return result;
 }
 
-bool pasteIntoFront(std::stop_token stop) {
-    const auto held = [](int key) { return (GetAsyncKeyState(key) & 0x8000) != 0; };
-    const auto ready = [&] {
-        DWORD process = 0;
-        GetWindowThreadProcessId(GetForegroundWindow(), &process);
-        // Keys of the shortcut that chose this would change what Ctrl+V means.
-        return process && process != GetCurrentProcessId() && !held(VK_SHIFT) && !held(VK_MENU) && !held(VK_CONTROL) &&
-               !held(VK_LWIN) && !held(VK_RWIN) && !held(VK_RETURN);
-    };
-    for (int waited = 0; !ready(); waited += 10) {
-        if (waited >= 2000 || stop.stop_requested())
-            return false;
+bool pasteIntoFront(std::stop_token stop) { return pressInFront('V', stop); }
+
+std::string selectedText(std::stop_token stop) {
+    const std::string before = clipboardText();
+    const DWORD number = GetClipboardSequenceNumber();
+    if (!pressInFront('C', stop))
+        return "";
+    for (int waited = 0; GetClipboardSequenceNumber() == number; waited += 10) {
+        if (waited >= 700 || stop.stop_requested())
+            return "";
         Sleep(10);
     }
-    INPUT keys[4] = {};
-    for (int i = 0; i < 4; ++i) {
-        keys[i].type = INPUT_KEYBOARD;
-        keys[i].ki.wVk = i == 0 || i == 3 ? VK_CONTROL : 'V';
-        keys[i].ki.dwFlags = i >= 2 ? KEYEVENTF_KEYUP : 0;
+    // Some programs empty the clipboard first and fill it a moment later.
+    std::string text;
+    for (int i = 0; i < 20 && text.empty(); ++i) {
+        text = clipboardText();
+        if (text.empty())
+            Sleep(10);
     }
-    return SendInput(4, keys, sizeof(INPUT)) == 4;
+    if (!before.empty())
+        copyText(before);
+    return text;
 }
 
 std::string knownFolder(const std::string& name) {

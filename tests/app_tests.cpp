@@ -518,6 +518,11 @@ void testPages() {
         launcher.command("list", { title = "List Things" }, function(query)
             local sub = { title = "deeper", page = function(q) return { { title = "deep " .. q, query = "list back" } } end }
             return { sub, { title = "thing " .. query, action = function() end, keepOpen = true, actions = { sub } } }
+        end)
+        launcher.command("file", { title = "Two" }, function() return { { title = "two", file = "C:\\two.txt" } } end)
+        launcher.fileActions(function(path, folder)
+            assert(folder == false)
+            return { { title = "Look at " .. path, action = function() end }, { title = "Copy Path", action = function() end } }
         end))");
     Loop loop;
     Session session(folders,
@@ -568,6 +573,21 @@ void testPages() {
     session.setQuery("portal");
     expect(session.actionWith(0, "ctrl+p") == 4u && !session.actionWith(0, "ctrl+q"), "Shortcuts find their action");
     expect(!session.staysOpen(0, 0) && session.staysOpen(0, 4), "Opening closes the panel, keeping on top does not");
+
+    session.showActions(0);
+    settle();
+    expect(titles() == "Open, Run as Administrator, Show in Folder, Copy Path, Keep on Top for \"portal\", Look at C:\\one.exe",
+        "Extensions add to the actions of a file, and nothing twice");
+    session.setQuery("look");
+    settle();
+    expect(titles() == "Look at C:\\one.exe" && !session.staysOpen(0, 0) && session.act(0, 0) && !session.depth(),
+        "They are found and done like the others");
+    session.reset();
+    session.setQuery("file ");
+    settle();
+    expect(session.rows()[0].actions.size() == 3 && session.rows()[0].item.path == "C:\\two.txt" &&
+               session.rows()[0].extension.preview.file == "C:\\two.txt",
+        "A row that is a file knows what files can do");
 }
 
 // Not the drives of this PC: only a folder of its own.

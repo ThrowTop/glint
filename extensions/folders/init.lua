@@ -36,18 +36,13 @@ launcher.query(function(query)
     for i = 1, math.min(#found, 200) do
         local entry = found[i]
         local open = function() launcher.open(entry.path) end
-        local row = { title = entry.name, iconOf = entry.path, symbol = entry.folder and "folder" or "doc",
-            preview = { file = entry.path }, actions = {} }
+        local row = { title = entry.name, file = entry.path, symbol = entry.folder and "folder" or "doc", actions = {} }
         if entry.folder then
             row.actions[1] = { title = "Go Into", symbol = "arrow.right", query = entry.path .. "\\" }
             row.actions[2] = { title = "Open", symbol = "folder", shortcut = "ctrl+enter", action = open }
         else
             row.actions[1] = { title = "Open", symbol = "arrow.up.forward.app", action = open }
-            row.actions[2] = { title = "Show in Folder", symbol = "folder", shortcut = "ctrl+o",
-                action = function() launcher.showFile(entry.path) end }
         end
-        row.actions[3] = { title = "Copy Path", symbol = "doc.on.doc", shortcut = "ctrl+shift+c",
-            action = function() launcher.copy(entry.path) end }
         rows[#rows + 1] = row
     end
     return rows

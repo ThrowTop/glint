@@ -21,6 +21,9 @@ bool showInFolder(const std::string& path);
 
 bool copyText(std::string_view text);
 
+// As Explorer copies them, so they can be pasted into a folder or a message.
+bool copyFiles(const std::vector<std::string>& paths);
+
 struct Process {
     uint32_t id = 0;
     std::string name;
@@ -29,6 +32,12 @@ struct Process {
 };
 
 std::vector<Process> runningProcesses();
+
+// Into the recycle bin; false when it has no place there, instead of deleting for good.
+bool recycle(const std::string& path);
+
+// Moves or renames. False when something is there already.
+bool moveFile(const std::string& from, const std::string& to);
 
 // The name guards against another program having got the number since.
 bool endProcess(uint32_t id, std::string_view name);

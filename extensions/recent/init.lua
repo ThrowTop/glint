@@ -17,7 +17,7 @@ launcher.command("r", { title = "Recent Files", subtitle = "What was opened late
         local rows = {}
         for i = 1, math.min(#found, 60) do
             local file = found[i]
-            rows[i] = { title = file.name, iconOf = file.path, accessory = os.date("%d %b %H:%M", file.time),
+            rows[i] = { title = file.name, file = file.path, accessory = os.date("%d %b %H:%M", file.time),
                 action = function() launcher.open(file.path) end }
         end
         return rows

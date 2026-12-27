@@ -29,6 +29,8 @@
 ---@field accessory? string At the right end.
 ---@field progress? number 0 to 1
 ---@field preview? string|launcher.Preview Beside the rows.
+---@field file? string What the row is. It gives the row its icon, its preview, "Open", "Show in Folder", "Copy Path" and what
+---the extensions can do with files.
 
 ---@class launcher.Item Found by the search like a program.
 ---@field title string
@@ -47,7 +49,7 @@
 
 ---@class launcher.File
 ---@field path string
----@field name? string Of `list` only.
+---@field name? string Of `list` and `info` only.
 ---@field folder boolean
 ---@field size number Bytes; 0 for a folder.
 ---@field time number As os.time.
@@ -88,6 +90,18 @@
 ---@field progress? number 0 to 1
 ---@field file? string What came of it, to open.
 ---@field failed? boolean
+---@field gone? boolean It is not shown any more, for work whose end is seen anyway.
+
+---@class launcher.Media
+---@field app string Names the program for `controlMedia`.
+---@field title string
+---@field artist string
+---@field album string
+---@field picture? string An image file.
+---@field playing boolean
+---@field current boolean The one the media keys go to.
+---@field position number Seconds.
+---@field duration number Seconds; 0 when it is not known.
 
 launcher = {}
 
@@ -115,6 +129,11 @@ function launcher.item(item) end
 ---@param handler fun(query: string): launcher.Row[]?
 function launcher.query(handler) end
 
+---Adds to the actions of every row that is a file or program: gets its path and whether it is a folder, and gives a row for
+---each action.
+---@param handler fun(path: string, folder: boolean): launcher.Row[]?
+function launcher.fileActions(handler) end
+
 ---Shows rows before the query has ended, in place of those shown before.
 ---@param rows launcher.Row[]
 function launcher.show(rows) end
@@ -130,6 +149,10 @@ function launcher.notify(title, text) end
 
 ---Opens the settings window.
 function launcher.openSettings() end
+
+---Opens the launcher with this in the field.
+---@param text string
+function launcher.openWith(text) end
 
 -- Files and programs --------------------------------------------------------------------------------------------------
 
@@ -160,6 +183,27 @@ function launcher.readFile(path) end
 ---@param content string
 ---@return boolean
 function launcher.writeFile(path, content) end
+
+---What a file or folder is; nil when there is none.
+---@param path string
+---@return launcher.File?
+function launcher.info(path) end
+
+---Makes a folder and those above it. True when it is there afterwards.
+---@param path string
+---@return boolean
+function launcher.makeFolder(path) end
+
+---Moves or renames a file or folder. False when something is there already.
+---@param from string
+---@param to string
+---@return boolean
+function launcher.move(from, to) end
+
+---Puts a file or folder into the recycle bin; false where there is none.
+---@param path string
+---@return boolean
+function launcher.recycle(path) end
 
 ---Waits. Asks an SQLite file, which is only read, also while another program uses it. The rows are tables by the names of
 ---the columns; nil and why when it cannot be asked.
@@ -237,6 +281,46 @@ function launcher.restoreClipboard(id) end
 ---@param id string
 ---@return boolean
 function launcher.deleteClipboard(id) end
+
+---Copies files as Explorer does.
+---@param paths string[]
+---@return boolean
+function launcher.copyFiles(paths) end
+
+---Waits. The picture on the clipboard, written to a file; nil when there is none.
+---@return string?
+function launcher.clipboardPicture() end
+
+---Waits. The text selected in the window the owner came from; nil when there is none. Not with `keepOpen`.
+---@return string?
+function launcher.selectedText() end
+
+-- Screen and media ----------------------------------------------------------------------------------------------------
+
+---Waits for a click anywhere and gives the color there, "#rrggbb"; nil after Escape. Not with `keepOpen`.
+---@return string?
+function launcher.pickColor() end
+
+---Waits until a part of the screen is chosen, as with Win+Shift+S. It is on the clipboard too. nil after Escape. Not with
+---`keepOpen`.
+---@return string? file
+function launcher.captureRegion() end
+
+---Waits. The text in a picture, line by line, read by Windows on this PC.
+---@param file string
+---@return string?
+function launcher.textInPicture(file) end
+
+---Waits. What programs play, as Windows shows it with its volume.
+---@return launcher.Media[]
+function launcher.media() end
+
+---Waits.
+---@param app string
+---@param action "toggle"|"next"|"previous"|"stop"|"seek"
+---@param seconds? number For "seek".
+---@return boolean
+function launcher.controlMedia(app, action, seconds) end
 
 -- Web, time and data --------------------------------------------------------------------------------------------------
 

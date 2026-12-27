@@ -44,7 +44,13 @@ PanelModel::PanelModel()
     : session_(launcherFolders(),
           {.post = [](std::function<void()> function) { DispatchQueue::main.async(std::move(function)); },
               .changed = [this] { changed(); },
-              .settings = [this] { openSettings(); }}),
+              .settings = [this] { openSettings(); },
+              .openWith =
+                  [this](std::string text) {
+                      if (!shown_)
+                          show();
+                      openWith(std::move(text));
+                  }}),
       maximumRows_(session_.config().results),
       shortcut_([this, alive = std::weak_ptr(alive_)](Shortcut::Request what) {
           DispatchQueue::main.async(guard(alive, [this, what] { request(what); }));
@@ -233,7 +239,7 @@ NSImage PanelModel::icon(const Row& row) {
         // Read once, on a thread of its own: the row has its symbol until then.
         if (added) {
             std::thread([this, alive = std::weak_ptr(alive_), file = row.iconFile] {
-                CGImageSource source{URL(file)};
+                CGImageSource source{URL::fileURLWithPath(file)};
                 CGImage image = source.createThumbnailAtIndex(0, {.thumbnailMaxPixelSize = IconStore::size,
                                                                      .createThumbnailFromImageAlways = true,
                                                                      .createThumbnailWithTransform = true});

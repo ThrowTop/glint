@@ -86,6 +86,8 @@ public:
         std::function<void()> changed;
         // An extension asks for the settings window.
         std::function<void()> settings;
+        // One opens the launcher with this in the field.
+        std::function<void(std::string)> openWith;
     };
 
     struct Page {
@@ -94,7 +96,7 @@ public:
         std::string query;
         std::optional<Row> origin;
         size_t left = 0; // the row below from which it was opened
-        // What it lists: the search, the origin's actions, or what an extension's function gives.
+        // What it lists: the search, the origin's actions and what extensions can do with its file, or what an extension's function gives.
         enum class Kind { search, actions, extension } kind = Kind::search;
         size_t extension = 0;
         int function = 0;

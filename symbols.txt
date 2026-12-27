@@ -65,6 +65,8 @@ macwindow.on.rectangle
 magnifyingglass
 map
 mic
+mic.slash
+minus
 moon
 music.note
 network

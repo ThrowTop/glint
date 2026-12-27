@@ -28,6 +28,10 @@ std::string clipboardText();
 // Presses Ctrl+V in the window the owner was in, once the launcher has gone from the front. False when it stays there.
 bool pasteIntoFront(std::stop_token stop);
 
+// The text selected in the window the owner was in. What was copied before is on the clipboard again afterwards, if it was
+// text. Empty when nothing is selected or the launcher stays in front.
+std::string selectedText(std::stop_token stop);
+
 // "downloads", "desktop", "documents", "pictures", "videos", "music", "home". Empty for others.
 std::string knownFolder(const std::string& name);
 

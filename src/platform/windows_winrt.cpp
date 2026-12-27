@@ -2,10 +2,7 @@
 
 #include "core/store.h"
 #include "platform/windows_text.h"
-
-#include <windows.h>
-
-#include <objbase.h>
+#include "platform/windows_winrt_thread.h"
 
 #include <winrt/Windows.ApplicationModel.DataTransfer.h>
 #include <winrt/Windows.Data.Xml.Dom.h>
@@ -16,31 +13,12 @@
 #include <algorithm>
 #include <filesystem>
 #include <string_view>
-#include <thread>
 #include <utility>
 
 namespace launcher {
 namespace {
 
 using namespace winrt::Windows::ApplicationModel::DataTransfer;
-
-// These calls want a thread without a window of its own, and wait there.
-template <class F> void onOwnThread(F work) {
-    // Kept from the first use on, because C++/WinRT keeps objects that live in it.
-    static const HRESULT ready = [] {
-        CO_MTA_USAGE_COOKIE cookie = nullptr;
-        return CoIncrementMTAUsage(&cookie);
-    }();
-    if (FAILED(ready))
-        return;
-    std::thread([&] {
-        try {
-            work();
-        } catch (const winrt::hresult_error&) {
-            // What was found until then stays.
-        }
-    }).join();
-}
 
 // Writes the picture of an entry into the folder. The name holds the entry's id, so each is written once.
 std::string keptPicture(const std::string& id, const DataPackageView& content, const std::filesystem::path& folder) {

@@ -22,16 +22,11 @@ local function rowOf(file)
     return {
         title = name or file.path,
         subtitle = folder,
-        iconOf = file.path,
+        file = file.path,
         symbol = file.folder and "folder" or "doc",
         accessory = age(file.time),
-        preview = { file = file.path },
         action = function() launcher.open(file.path) end,
         actions = {
-            { title = "Show in Folder", symbol = "folder", shortcut = "ctrl+o",
-                action = function() launcher.showFile(file.path) end },
-            { title = "Copy Path", symbol = "doc.on.doc", shortcut = "ctrl+shift+c",
-                action = function() launcher.copy(file.path) end },
             { title = "Open in Visual Studio Code", symbol = "chevron.left.forwardslash.chevron.right",
                 shortcut = "ctrl+e", action = function() launcher.run("code", { file.path }, true) end },
         },

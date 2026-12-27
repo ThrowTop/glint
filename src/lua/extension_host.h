@@ -52,6 +52,7 @@ struct ExtensionRow {
     std::string accessory;
     double progress = -1; // 0 to 1
     ExtensionPreview preview;
+    std::string file; // what the row is; the launcher then knows its icon, its preview and what can be done with it
     // The first is what Enter does. Can be empty.
     std::vector<ExtensionAction> actions;
     size_t extension = 0;
@@ -79,7 +80,7 @@ std::pair<std::string, std::string> splitCommand(std::string_view text);
 
 // Work an extension goes on with, also while the launcher is closed.
 struct Activity {
-    enum class State { running, done, failed };
+    enum class State { running, done, failed, gone };
     uint64_t id = 0;
     State state = State::running;
     std::string title;
@@ -108,6 +109,8 @@ public:
         std::function<void(Activity)> activity;
         // One asks for the settings window.
         std::function<void()> settings;
+        // One opens the launcher with this in the field.
+        std::function<void(std::string)> openWith;
         // An error or printed text of an extension.
         std::function<void(std::string text)> report;
     };
@@ -128,6 +131,8 @@ public:
         // The page to ask, or else all extensions.
         size_t extension = 0;
         int function = 0;
+        // Not a query: what else can be done with this file.
+        std::string file;
         // Earlier queries whose rows are still in use.
         std::vector<uint64_t> kept;
     };
@@ -145,6 +150,10 @@ public:
     void openSettings() const {
         if (callbacks_.settings)
             callbacks_.settings();
+    }
+    void openWith(std::string text) const {
+        if (callbacks_.openWith)
+            callbacks_.openWith(std::move(text));
     }
 
     // Ends the work of an activity.
@@ -171,8 +180,9 @@ private:
     void answer(Query query);
     void act(const Run& run);
     void take(const Event& event);
-    void start(
-        Extension& extension, int function, const std::string* text, uint64_t query, size_t handler, bool keepsOpen);
+    // With a text for the function, and also whether it is the path of a folder.
+    void start(Extension& extension, int function, const std::string* text, uint64_t query, size_t handler,
+        bool keepsOpen, std::optional<bool> folder = std::nullopt);
     // Goes on with a task until it waits or ends.
     void go(uint64_t id, int arguments);
     void finish(uint64_t id);

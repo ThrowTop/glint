@@ -25,6 +25,8 @@ double numberField(lua_State* state, const char* name, double otherwise) {
     return number;
 }
 
+} // namespace
+
 bool booleanField(lua_State* state, const char* name) {
     lua_pushstring(state, name);
     lua_rawget(state, -2);
@@ -32,8 +34,6 @@ bool booleanField(lua_State* state, const char* name) {
     lua_pop(state, 1);
     return value;
 }
-
-} // namespace
 
 std::vector<ExtensionRow> Extension::readRows(lua_State* state, uint64_t query) {
     std::vector<ExtensionRow> rows;
@@ -85,6 +85,7 @@ std::vector<ExtensionRow> Extension::readRows(lua_State* state, uint64_t query) 
                 .color = stringField(state, "color"),
                 .accessory = stringField(state, "accessory"),
                 .progress = numberField(state, "progress", -1),
+                .file = filePath("file"),
                 .extension = index,
                 .query = query};
             lua_pushstring(state, "preview");
@@ -305,7 +306,15 @@ void ExtensionHost::answer(Query query) {
         extension->keep(kept);
 
     size_t handler = 0;
-    if (query.function) {
+    if (!query.file.empty()) {
+        std::error_code error;
+        const bool folder =
+            std::filesystem::is_directory(std::u8string(query.file.begin(), query.file.end()), error);
+        for (const auto& extension : extensions_) {
+            for (const int function : extension->fileActions)
+                start(*extension, function, &query.file, query.number, handler++, false, folder);
+        }
+    } else if (query.function) {
         // The page can be from before the extensions were loaded again.
         if (query.extension < extensions_.size() &&
             std::ranges::any_of(
@@ -347,8 +356,8 @@ void ExtensionHost::act(const Run& run) {
         start(extension, run.action.function, nullptr, 0, 0, run.action.keepsOpen);
 }
 
-void ExtensionHost::start(
-    Extension& extension, int function, const std::string* text, uint64_t query, size_t handler, bool keepsOpen) {
+void ExtensionHost::start(Extension& extension, int function, const std::string* text, uint64_t query, size_t handler,
+    bool keepsOpen, std::optional<bool> folder) {
     if (stop_ || (query && newest_ != query))
         return;
     auto task = std::make_unique<ExtensionTask>();
@@ -362,9 +371,11 @@ void ExtensionHost::start(
     lua_rawgeti(task->thread, LUA_REGISTRYINDEX, function);
     if (text)
         lua_pushlstring(task->thread, text->data(), text->size());
+    if (folder)
+        lua_pushboolean(task->thread, *folder);
     const uint64_t id = task->id;
     tasks_.emplace(id, std::move(task));
-    go(id, text ? 1 : 0);
+    go(id, (text ? 1 : 0) + (folder ? 1 : 0));
 }
 
 void ExtensionHost::go(uint64_t id, int arguments) {

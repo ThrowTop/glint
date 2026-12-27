@@ -238,6 +238,13 @@ void Session::startExtensions() {
                             callbacks_.settings();
                     });
                 },
+            .openWith =
+                [this, post](std::string text) {
+                    post([this, text = std::move(text)]() mutable {
+                        if (callbacks_.openWith)
+                            callbacks_.openWith(std::move(text));
+                    });
+                },
             .report =
                 [this, post](std::string text) {
                     post([this, text = std::move(text)] {
@@ -362,6 +369,20 @@ Row Session::rowFor(ExtensionRow given) const {
         row.actions.push_back({ActionKind::extension, action.title,
             action.symbol.empty() && action.page ? "chevron.right" : action.symbol, action.shortcut, i});
     }
+    if (!given.file.empty()) {
+        if (row.iconOf.empty())
+            row.iconOf = given.file;
+        if (given.preview == ExtensionPreview())
+            given.preview.file = given.file;
+        row.item = {.id = given.file, .title = given.title, .path = given.file, .kind = ItemKind::link};
+        if (row.actions.empty())
+            row.actions.push_back({ActionKind::openFile, "Open", "arrow.up.forward.app"});
+        for (RowAction action : {RowAction{ActionKind::showInFolder, "Show in Folder", "folder", "ctrl+o"},
+                 RowAction{ActionKind::copyPath, "Copy Path", "doc.on.doc", "ctrl+shift+c"}}) {
+            if (!std::ranges::contains(row.actions, action.shortcut, &RowAction::shortcut))
+                row.actions.push_back(std::move(action));
+        }
+    }
     row.extension = std::move(given);
     return row;
 }
@@ -378,6 +399,7 @@ Row Session::rowFor(const Activity& activity) const {
         break;
     case Activity::State::done: row.symbol = "checkmark.circle"; break;
     case Activity::State::failed: row.symbol = "exclamationmark.triangle"; break;
+    case Activity::State::gone: break;
     }
     if (activity.state == Activity::State::running) {
         row.asks = true;
@@ -428,12 +450,17 @@ void Session::ask(Page& page) {
     }
     page.old = true;
     page.number = ++number_;
-    page.waiting = page.kind != Page::Kind::actions;
+    // Also the actions of extensions, for a file.
+    const std::string file = page.kind == Page::Kind::actions ? page.origin->item.path : "";
+    page.waiting = page.kind != Page::Kind::actions || !file.empty();
     arrange(page);
     if (!page.waiting)
         return;
-    ExtensionHost::Query asked{
-        .number = page.number, .text = page.query, .extension = page.extension, .function = page.function};
+    ExtensionHost::Query asked{.number = page.number,
+        .text = page.query,
+        .extension = page.extension,
+        .function = page.function,
+        .file = file};
     const auto keep = [&](const Row& row) {
         if (row.extension.query && !std::ranges::contains(asked.kept, row.extension.query))
             asked.kept.push_back(row.extension.query);
@@ -485,8 +512,15 @@ void Session::takeRows(uint64_t query, size_t handler, std::vector<ExtensionRow>
         page.given.clear();
     std::vector<Row>& given = page.given[handler];
     given.clear();
-    for (ExtensionRow& row : rows)
-        given.push_back(rowFor(std::move(row)));
+    const std::u32string wanted = page.kind == Page::Kind::actions ? fold(page.query).letters : U"";
+    for (ExtensionRow& row : rows) {
+        // What the row offers itself is not said twice.
+        if (page.kind == Page::Kind::actions &&
+            std::ranges::contains(page.origin->actions, row.title, &RowAction::title))
+            continue;
+        if (wanted.empty() || matchScore(wanted, fold(row.title)))
+            given.push_back(rowFor(std::move(row)));
+    }
     arrange(page);
     callbacks_.changed();
 }
@@ -505,7 +539,10 @@ void Session::takeAnswered(uint64_t query) {
 
 void Session::takeActivity(Activity activity) {
     const auto known = std::ranges::find(activities_, activity.id, &Activity::id);
-    if (known == activities_.end())
+    if (activity.state == Activity::State::gone) {
+        if (known != activities_.end())
+            activities_.erase(known);
+    } else if (known == activities_.end())
         activities_.insert(activities_.begin(), std::move(activity));
     else
         *known = std::move(activity);
@@ -580,7 +617,8 @@ bool Session::staysOpen(size_t rowIndex, size_t actionIndex) const {
     case ActionKind::command:
     case ActionKind::stopActivity: return true;
     case ActionKind::extension: {
-        const Row& row = top().kind == Page::Kind::actions ? *top().origin : rows()[rowIndex];
+        const Row& row =
+            top().kind == Page::Kind::actions && !rows()[rowIndex].extension.query ? *top().origin : rows()[rowIndex];
         const ExtensionAction& given = row.extension.actions[action.index];
         return given.page || given.keepsOpen || !given.query.empty();
     }
@@ -597,11 +635,19 @@ bool Session::act(size_t rowIndex, size_t actionIndex) {
     const RowAction action = rows()[rowIndex].actions[actionIndex];
     if (top().kind != Page::Kind::actions)
         return perform(Row(rows()[rowIndex]), action, rowIndex);
-    const Row origin = *top().origin;
-    // An action is done with its list, but a page of an extension lies on top of it.
-    if (action.kind != ActionKind::extension || !origin.extension.actions[action.index].page)
+    // One an extension gave for the file is a row of its own.
+    const Row origin = rows()[rowIndex].extension.query ? Row(rows()[rowIndex]) : Row(*top().origin);
+    if (action.kind != ActionKind::extension) {
         back();
-    return perform(origin, action, rowIndex);
+        return perform(origin, action, rowIndex);
+    }
+    // An action is done with its list, but a page of an extension lies on top of it. First the action: going back can
+    // ask anew, which would forget it.
+    const bool page = origin.extension.actions[action.index].page;
+    const bool done = perform(origin, action, rowIndex);
+    if (!page && depth())
+        back();
+    return done;
 }
 
 void Session::remember(const std::string& id) {

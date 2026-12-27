@@ -11,7 +11,7 @@ launcher.command("w", about, function(query)
             rows[#rows + 1] = {
                 title = window.title,
                 subtitle = program,
-                iconOf = window.program,
+                file = window.program ~= "" and window.program or nil,
                 symbol = "macwindow",
                 accessory = window.minimized and "minimized" or nil,
                 action = function() launcher.showWindow(window.id) end,
