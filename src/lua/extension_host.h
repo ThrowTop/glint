@@ -112,6 +112,7 @@ struct Activity {
     std::string title;
     std::string text;
     std::string file; // what came of it, to open
+    std::string copy; // such as a link, to put on the clipboard; also while it runs
     double progress = -1;
 };
 

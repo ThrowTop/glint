@@ -94,11 +94,12 @@
 ---@field folder? string Where it runs.
 ---@field line? fun(line: string) Gets each line as it is written; `output` stays empty then.
 
----@class glint.Activity Shown on the empty panel until it is done; what is left out stays as it was.
+---@class glint.Activity A pill above the panel while the action runs, then a row on the empty panel; what is left out stays as it was.
 ---@field title? string
 ---@field text? string
 ---@field progress? number 0 to 1
 ---@field file? string What came of it, to open.
+---@field copy? string Such as a link: Enter copies it, also while the action runs.
 ---@field failed? boolean
 ---@field gone? boolean It is not shown any more, for work whose end is seen anyway.
 
@@ -217,7 +218,9 @@ function glint.on(event, handler) end
 ---@param rows glint.Rows
 function glint.show(rows) end
 
----Tells how far an action is. It goes on while the launcher is closed, and the owner can stop it.
+---Tells how far an action is. The first call makes a pill, each further one in the same action changes it, and it ends with the
+---action. It goes on while the launcher is closed, and the owner can stop it, which also ends the program of `execute`.
+---Only in an action, not while a query is answered.
 ---@param activity glint.Activity
 function glint.activity(activity) end
 

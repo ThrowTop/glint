@@ -671,8 +671,10 @@ Row Session::rowFor(const Activity& activity) const {
     case Activity::State::failed: row.symbol = "exclamationmark.triangle"; break;
     case Activity::State::gone: break;
     }
+    if (!activity.copy.empty())
+        row.actions.push_back({ActionKind::copyOfActivity, "Copy", "doc.on.doc"});
     if (activity.state == Activity::State::running) {
-        row.asks = true;
+        row.asks = activity.copy.empty();
         row.actions.push_back({ActionKind::stopActivity, "Stop", "stop.circle"});
     } else {
         if (!activity.file.empty()) {
@@ -1062,6 +1064,10 @@ bool Session::perform(const Row& row, const RowAction& action, size_t index) {
     case ActionKind::closeWindow: return closeWindow(row.window);
     case ActionKind::showInFolder: return showInFolder(row.item.path);
     case ActionKind::copyPath: return copyText(row.item.path);
+    case ActionKind::copyOfActivity: {
+        const auto known = std::ranges::find(activities_, row.activity, &Activity::id);
+        return known != activities_.end() && copyText(known->copy);
+    }
     case ActionKind::copyAddress: return copyText(row.item.id);
     case ActionKind::copyResult: return copyText(row.result);
     case ActionKind::pin:

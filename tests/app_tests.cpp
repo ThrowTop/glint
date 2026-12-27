@@ -411,7 +411,7 @@ void testWaiting() {
         end)
         glint.command("act", function()
             return { { title = "activity", action = function()
-                glint.activity { title = "Loading", text = "first" }
+                glint.activity { title = "Loading", text = "first", copy = "a link" }
                 glint.wait(0.02)
                 glint.activity { text = "second", progress = 0.5 }
                 glint.wait(0.02)
@@ -467,7 +467,7 @@ void testWaiting() {
     host.run(rows.at(0));
     expect(host.wait(Activity::State::running).text == "first", "An activity begins");
     const Activity second = host.wait(Activity::State::running);
-    expect(second.text == "second" && second.progress == 0.5 && second.title == "Loading", "goes on");
+    expect(second.text == "second" && second.progress == 0.5 && second.title == "Loading" && second.copy == "a link", "goes on");
     expect(host.wait(Activity::State::done).id == second.id, "and ends");
     host.run(rows.at(1));
     start = std::chrono::steady_clock::now();

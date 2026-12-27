@@ -53,7 +53,8 @@ end)
 - `ext` lists them all, makes a new one, installs from GitHub, updates and removes; `lua` tries out a line; `?` lists every command.
 - After a change to a file they are loaded again on the next opening, and after a change in the settings at once. If one of them
   is still doing something, such as a download, that waits until it is done.
-- What `glint.activity` tells shows as a pill above the panel, with its progress and a button that stops it. A click on it, or
+- What `glint.activity` tells shows as a pill above the panel, with its progress and a button that stops it. Its `copy` is a text
+  such as a link, which Enter copies. `beam` is an example: a program that writes a line of JSON for each step. A click on it, or
   Ctrl+T, shows all of them.
 - Nothing runs while the launcher is closed, except an action that the owner started and that is not done.
 - Limits: 5 s of Lua to load, 1 s to answer and 10 s for an action, each time without waiting. LuaJIT is built with

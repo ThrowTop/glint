@@ -22,8 +22,8 @@ the Extensions page going to the copy after Modify (with `editor = "where.exe"` 
 Not tried: Modify with the owner's real editor, and global shortcuts of extensions, which were tested without pressing them.
 
 - `play` reads which games are owned from Steam's own files (`extensions/games/licenses.lua`); a new form of them gives no "Owned".
-- A pill for `beam` comes when the owner has changed beam: `beam send` prints its progress only to a terminal (`src/main.cpp` in
-  `C:\custom\code\beam`). No file was sent with `beam` yet; its list is right.
+- `beam` sends and makes links in pills, with `beam --json` (0.1.4, its `docs/json.md`); an older beam opens its window. Tried with two
+  copies of beam on this PC (`--home`), not with the laptop, nor somebody downloading from a link.
 - Emoji are drawn in color again. The extension leaves out those that Windows' font does not have yet (`inFont` in its `init.lua`).
 - The owner deletes `C:\custom\code\launcher` and the T3 project "launcher" after the next restart.
 
@@ -43,10 +43,10 @@ works. **At the end Glint runs again without `GLINT_DATA`.**
 
 ## Waiting for the owner
 
-- The first release: push AUI (the commit in `aui.rev`) and this repository, choose a licence, make the repository public, then
+- The first release: push AUI (the commit in `aui.rev`) and this repository, the licence (the owner leans to GPLv3 or later, with an exception for
+  AUI and any licence for extensions; told that the GPL allows selling), make the repository public, then
   `gh workflow run release.yml`. The workflow has never run.
-- beam: `beam send --json` and `beam link --json` with progress; the owner has the brief for its session. Then `extensions/beam` gets
-  a pill with progress and stop, and keeps the window for older versions.
+
 
 ## Queue
 

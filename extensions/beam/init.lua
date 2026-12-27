@@ -16,14 +16,109 @@ local function paired()
     return peers
 end
 
--- beam's window shows how far it is, and tries again until the other PC is there.
-local function send(name, paths)
-    return function() glint.run(program, { "--send", name, unpack(paths) }) end
-end
-local function link(paths)
-    return function() glint.run(program, { "--link", unpack(paths) }) end
+local function named(paths)
+    local name = paths[1]:match("([^\\/]+)[\\/]*$") or paths[1]
+    return #paths == 1 and name or name .. " and " .. #paths - 1 .. " more"
 end
 
+local function size(bytes)
+    if bytes >= 1e9 then return ("%.1f GB"):format(bytes / 1e9) end
+    return ("%.0f MB"):format(bytes / 1e6)
+end
+
+local function howFar(event)
+    local text = size(event.done) .. " of " .. size(event.total)
+    return event.speed > 0 and text .. ", " .. size(event.speed) .. "/s" or text
+end
+
+-- Runs beam and gives each of its events (beam's docs/json.md). False for a beam before 0.1.4, which has none.
+local function events(arguments, take)
+    local any = false
+    local result, problem = glint.execute { program = program, arguments = arguments, line = function(line)
+        local event = glint.decode(line)
+        if type(event) == "table" and event.event then
+            any = true
+            take(event)
+        end
+    end }
+    if not result then
+        take { event = "error", problem = problem }
+        return true
+    end
+    return any
+end
+
+local function send(name, paths)
+    return function()
+        local title = named(paths) .. " to " .. name
+        glint.activity { title = title, text = "Connecting" }
+        local ended, problem
+        local new = events({ "send", "--json", "--wait", name, unpack(paths) }, function(event)
+            if event.event == "connecting" then
+                glint.activity { text = event.problem and "Waiting: " .. event.problem or "Connecting" }
+            elseif event.event == "progress" then
+                glint.activity { text = howFar(event), progress = event.total > 0 and event.done / event.total or 1 }
+            elseif event.event == "failed" then
+                problem = event.file .. ": " .. event.problem
+            elseif event.event == "error" then
+                problem = event.problem
+            elseif event.event == "finished" then
+                ended = event
+            end
+        end)
+        if not new then
+            glint.activity { gone = true }
+            glint.run(program, { "--send", name, unpack(paths) })
+        elseif ended and ended.failed == 0 then
+            glint.activity { text = ended.sent == 0 and "Already there" or "Sent" }
+            glint.notify("Sent to " .. name, named(paths))
+        else
+            if ended then problem = ended.failed .. " not sent. " .. (problem or "") end
+            glint.activity { text = problem or "beam ended", failed = true }
+            glint.notify("Not sent to " .. name, problem)
+        end
+    end
+end
+
+-- The link lives as long as this goes on.
+local function link(paths)
+    return function()
+        local title = "Link to " .. named(paths)
+        glint.activity { title = title, text = "Making the link" }
+        local people, problem = {}, nil
+        local function tell()
+            local done, busy = 0, nil
+            for _, one in pairs(people) do
+                if one.state == "done" then done = done + 1 end
+                if one.state == "receiving" then busy = one end
+            end
+            glint.activity { text = busy and howFar(busy) or done > 0 and "Downloaded by " .. done or "Copied. Stop ends the link",
+                progress = busy and busy.total > 0 and busy.done / busy.total or nil }
+        end
+        local new = events({ "link", "--json", unpack(paths) }, function(event)
+            if event.event == "link" then
+                glint.copy(event.url)
+                glint.activity { copy = event.url }
+            elseif event.event == "ready" then
+                tell()
+                glint.notify("Link copied", "It works until you stop it in Glint.")
+            elseif event.event == "reconnecting" then
+                glint.activity { text = "Connecting again" }
+            elseif event.event == "receiver" then
+                people[event.number] = event
+                tell()
+            elseif event.event == "error" then
+                problem = event.problem
+            end
+        end)
+        if not new then
+            glint.activity { gone = true }
+            glint.run(program, { "--link", unpack(paths) })
+        else
+            glint.activity { text = problem or "beam ended", failed = true }
+        end
+    end
+end
 local function targets(paths)
     local rows = {}
     for _, name in ipairs(peers or paired()) do
@@ -35,11 +130,6 @@ end
 
 glint.fileActions(function(path) return targets { path } end)
 glint.filesActions(targets)
-
-local function named(paths)
-    local name = paths[1]:match("([^\\/]+)[\\/]*$") or paths[1]
-    return #paths == 1 and name or name .. " and " .. #paths - 1 .. " more"
-end
 
 local function latestDownload()
     local best

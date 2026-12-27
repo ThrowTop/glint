@@ -36,6 +36,7 @@ enum class ActionKind {
     copyPath,
     copyAddress,
     copyResult,
+    copyOfActivity,
     pin,
     unpin,
     command,      // puts its word into the field
