@@ -16,14 +16,14 @@ What is being worked on, so a new or compacted session can go on. Rewrite it wit
 
 ## Now
 
-A review of all new code by Gemini, its fixes, then more features (queue 1) and a last run of all tests.
+The review by Gemini Neon of commit 69520bb is running (its result wakes this session). Then its fixes and a last run of all tests.
 
 Trying things out: start with `LAUNCHER_DATA` set to a folder in the scratchpad, so the owner's history stays clean. **At the
 end start it again without the variable.**
 
 ## Queue
 
-1. Ideas: themes from Lua, a fixed place to run from (installer).
+1. Ideas: a fixed place to run from (installer), live glass.
 2. Rough ones in `extensions` that the owner has not seen: all but `kill`.
 
 ## For the owner to decide

@@ -91,7 +91,7 @@ Used daily and therefore needed to replace Flow: programs, aliases, ending a pro
 
 1. The owner uses it daily in place of Flow Launcher, says what is missing or feels wrong, and which extensions can go.
 2. An icon of its own for the program, and an installer or a fixed place to run from.
-3. Themes from Lua.
+
 
 Not tested yet: run as administrator, other scalings than 100%.
 

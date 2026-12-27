@@ -1,8 +1,8 @@
 #include "app/session.h"
 
 #include "core/calculator.h"
-#include "core/store.h"
 #include "core/match.h"
+#include "core/store.h"
 #include "lua/config_file.h"
 #include "lua/flow_import.h"
 #include "platform/windows_actions.h"
@@ -180,8 +180,7 @@ void Session::startExtensions() {
     top().given.clear();
     arrange(top());
     activities_.clear();
-    extensions_ = std::make_unique<ExtensionHost>(extensionFolders(),
-        folders_.data / L"storage", config_.extensions,
+    extensions_ = std::make_unique<ExtensionHost>(extensionFolders(), folders_.data / L"storage", config_.extensions,
         ExtensionHost::Callbacks{
             .commands =
                 [this](std::vector<ExtensionCommand> commands) {

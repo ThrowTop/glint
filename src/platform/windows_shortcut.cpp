@@ -11,7 +11,8 @@ namespace {
 
 constexpr wchar_t className[] = L"launcher.shortcut";
 constexpr UINT showMessage = WM_APP + 1;
-constexpr UINT setMessage = WM_APP + 2; // the first value registers the hotkey at the second, or gives it back without one
+constexpr UINT setMessage =
+    WM_APP + 2; // the first value registers the hotkey at the second, or gives it back without one
 
 LRESULT CALLBACK receive(HWND window, UINT message, WPARAM first, LPARAM second) {
     const auto* requested =

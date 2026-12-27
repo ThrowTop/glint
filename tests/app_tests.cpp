@@ -62,10 +62,10 @@ void testConfig() {
     expect(config.aliases == std::vector<Alias>{{"vs", "Visual Studio", ""}, {"w", "https://example.org", "Example"}},
         "The aliases are read");
 
-    replaceFile(file, R"(launcher.settings { hotkey = "k", results = 500, color = "red", [1] = true }
+    replaceFile(file, R"(launcher.settings { hotkey = "k", results = 500, tint = "blue", color = "red", [1] = true }
         launcher.alias("a", "b") error("stop"))");
     config = loadConfig(file);
-    expect(config.problems.size() == 5, std::format("Five problems, got {}", config.problems.size()));
+    expect(config.problems.size() == 6, std::format("Six problems, got {}", config.problems.size()));
     expect(config.hotkey == "alt+space" && config.results == 8 && config.aliases.size() == 1,
         "Wrong settings keep their defaults and the rest counts");
 

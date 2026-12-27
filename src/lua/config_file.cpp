@@ -37,6 +37,12 @@ void readSetting(Config& config, std::string_view name, std::string_view value) 
                                                   : DisplaySetting::activeWindow;
     } else if (name == "font") {
         config.font = value;
+    } else if (name == "tint") {
+        good =
+            value.empty() || (value.size() == 7 && value[0] == '#' &&
+                                 value.substr(1).find_first_not_of("0123456789abcdefABCDEF") == std::string_view::npos);
+        if (good)
+            config.tint = value;
     } else if (name == "appearance") {
         good = value == "auto" || value == "light" || value == "dark";
         if (good)
@@ -129,9 +135,8 @@ void runConfig(Config& config, const std::filesystem::path& file) {
         return;
     LuaState lua(file.parent_path(), [&config](std::string text) { config.problems.push_back(std::move(text)); });
     lua_newtable(lua.get());
-    for (const auto& [name, function] :
-        {std::pair<const char*, lua_CFunction>{"settings", settings}, {"alias", alias}, {"extension", extension},
-            {"hotkey", hotkey}, {"key", key}}) {
+    for (const auto& [name, function] : {std::pair<const char*, lua_CFunction>{"settings", settings}, {"alias", alias},
+             {"extension", extension}, {"hotkey", hotkey}, {"key", key}}) {
         lua_pushlightuserdata(lua.get(), &config);
         lua_pushcclosure(lua.get(), function, 1);
         lua_setfield(lua.get(), -2, name);
@@ -171,6 +176,7 @@ launcher.settings {
     -- results = 8,          -- rows at most, 1 to 20
     -- glass = "static",     -- or "none"
     -- font = "JetBrainsMono NF",  -- any installed font, by the name of its family
+    -- tint = "#3050a0",     -- a color for the glass
     -- appearance = "auto",  -- or "light", "dark"
     -- preview = false,      -- true shows the preview at once; F1 shows and hides it
     -- display = "main",     -- or "pointer", "active": where the pointer or the active window is

@@ -22,6 +22,9 @@ Binding<std::string> choice(PanelModel* model, const char* name, std::string (*r
         [model, name](std::string value) { model->choose(name, std::move(value)); });
 }
 
+constexpr std::pair<const char*, std::string_view> tints[] = {{"None", ""}, {"Blue", "#2860d0"}, {"Purple", "#7040c0"},
+    {"Pink", "#c04080"}, {"Red", "#b03030"}, {"Orange", "#c07020"}, {"Green", "#308050"}, {"Black", "#000000"}};
+
 const std::vector<std::string>& fontFamilies() {
     static const std::vector<std::string> families = NSFontManager::shared().availableFontFamilies();
     return families;
@@ -73,15 +76,19 @@ void SettingsWindow::general() {
                     Text(model->shortcutProblem());
             })
             .disabled(config.written.contains("hotkey"));
-        Picker("Open on", choice(model, "display", [](const Config& now) -> std::string { return nameOf(now.display); }), [] {
-            Text("Main display").tag(std::string("main"));
-            Text("Display with the pointer").tag(std::string("pointer"));
-            Text("Display with the active window").tag(std::string("active"));
-        }).disabled(config.written.contains("display"));
-        Toggle("Open at login", Binding<bool>([] { return startsWithWindows(); }, [model](bool starts) {
-            setStartsWithWindows(starts);
-            model->redraw();
-        }));
+        Picker("Open on",
+            choice(model, "display", [](const Config& now) -> std::string { return nameOf(now.display); }),
+            [] {
+                Text("Main display").tag(std::string("main"));
+                Text("Display with the pointer").tag(std::string("pointer"));
+                Text("Display with the active window").tag(std::string("active"));
+            })
+            .disabled(config.written.contains("display"));
+        Toggle("Open at login", Binding<bool>([] { return startsWithWindows(); },
+                                    [model](bool starts) {
+                                        setStartsWithWindows(starts);
+                                        model->redraw();
+                                    }));
     });
     Section("Data", [&] {
         LabeledContent([&] { Button("Choose…", [this] { choosingFolder = true; }); },
@@ -93,9 +100,8 @@ void SettingsWindow::general() {
             });
         LabeledContent(
             [&] {
-                Button("Open", [model] {
-                    openItem(toUtf8((model->folders().data / L"config.lua").wstring()), OpenMode::normal);
-                });
+                Button("Open",
+                    [model] { openItem(toUtf8((model->folders().data / L"config.lua").wstring()), OpenMode::normal); });
             },
             [] {
                 Text("config.lua");
@@ -108,11 +114,13 @@ void SettingsWindow::look() {
     PanelModel* model = props.model;
     const Config& config = model->config();
     Section("Look", [&] {
-        Picker("Appearance", choice(model, "appearance", [](const Config& now) -> std::string { return nameOf(now.appearance); }), [] {
-            Text("Automatic").tag(std::string("auto"));
-            Text("Light").tag(std::string("light"));
-            Text("Dark").tag(std::string("dark"));
-        })
+        Picker("Appearance",
+            choice(model, "appearance", [](const Config& now) -> std::string { return nameOf(now.appearance); }),
+            [] {
+                Text("Automatic").tag(std::string("auto"));
+                Text("Light").tag(std::string("light"));
+                Text("Dark").tag(std::string("dark"));
+            })
             .pickerStyle(PickerStyle::Segmented)
             .disabled(config.written.contains("appearance"));
         Toggle(Binding<bool>([on = config.glass != GlassSetting::none] { return on; },
@@ -122,22 +130,35 @@ void SettingsWindow::look() {
                 Text("Shows the screen behind the panel, as it was on opening.");
             })
             .disabled(config.written.contains("glass"));
-        Picker("Font", choice(model, "font", [](const Config& now) { return now.font; }), [&] {
-            Text("System").tag(std::string());
-            for (const std::string& family : fontFamilies())
-                Text(family).tag(family);
-            // Fonts are found by some other names too.
-            if (!config.font.empty() && !std::ranges::contains(fontFamilies(), config.font))
-                Text(config.font).tag(config.font);
-        })
+        Picker("Tint", choice(model, "tint", [](const Config& now) { return now.tint; }),
+            [&] {
+                for (const auto& [name, color] : tints)
+                    Text(name).tag(std::string(color));
+                if (!std::ranges::contains(
+                        tints, std::string_view(config.tint), &std::pair<const char*, std::string_view>::second))
+                    Text(config.tint).tag(config.tint);
+            })
+            .pickerStyle(PickerStyle::Menu)
+            .disabled(config.written.contains("tint") || config.glass == GlassSetting::none);
+        Picker("Font", choice(model, "font", [](const Config& now) { return now.font; }),
+            [&] {
+                Text("System").tag(std::string());
+                for (const std::string& family : fontFamilies())
+                    Text(family).tag(family);
+                // Fonts are found by some other names too.
+                if (!config.font.empty() && !std::ranges::contains(fontFamilies(), config.font))
+                    Text(config.font).tag(config.font);
+            })
             .pickerStyle(PickerStyle::Menu)
             .disabled(config.written.contains("font"));
     });
     Section("Results", [&] {
-        Picker("Rows at most, from the next start", choice(model, "results", [](const Config& now) { return std::to_string(now.results); }), [] {
-            for (int rows = 4; rows <= 14; ++rows)
-                Text(std::to_string(rows)).tag(std::to_string(rows));
-        })
+        Picker("Rows at most, from the next start",
+            choice(model, "results", [](const Config& now) { return std::to_string(now.results); }),
+            [] {
+                for (int rows = 4; rows <= 14; ++rows)
+                    Text(std::to_string(rows)).tag(std::to_string(rows));
+            })
             .pickerStyle(PickerStyle::Menu)
             .disabled(config.written.contains("results"));
         Toggle(Binding<bool>([on = config.preview] { return on; },
@@ -243,10 +264,9 @@ void SettingsWindow::body() {
                 case Page::aliases: aliases(); break;
                 case Page::extensions: extensions(); break;
                 }
-            })
-                .formStyle(FormStyle::Grouped);
+            }).formStyle(FormStyle::Grouped);
         })
-        .navigationTitle(page.get() == Page::general ? "General"
+        .navigationTitle(page.get() == Page::general   ? "General"
                          : page.get() == Page::look    ? "Appearance"
                          : page.get() == Page::aliases ? "Aliases"
                                                        : "Extensions")

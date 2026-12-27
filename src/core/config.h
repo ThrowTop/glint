@@ -46,6 +46,7 @@ struct Config {
     int results = 8;
     GlassSetting glass = GlassSetting::fixed;
     std::string font; // a family; empty for the system's
+    std::string tint; // of the glass, "#rrggbb"; empty for none
     AppearanceSetting appearance = AppearanceSetting::automatic;
     bool preview = false; // shown from the start
     DisplaySetting display = DisplaySetting::main;

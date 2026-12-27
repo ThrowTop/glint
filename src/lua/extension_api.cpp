@@ -506,10 +506,10 @@ int openSettings(lua_State* state) {
 }
 
 constexpr std::pair<const char*, lua_CFunction> api[] = {{"command", command}, {"item", item}, {"query", query},
-    {"show", show}, {"activity", activity}, {"open", open}, {"run", run}, {"showFile", showFile}, {"copy", copy}, {"paste", paste},
-    {"clipboard", clipboard}, {"processes", processes}, {"endProcess", endProcess}, {"windows", windows},
-    {"showWindow", showWindow}, {"closeWindow", closeWindow}, {"userFolder", userFolder}, {"list", list},
-    {"decode", decode}, {"encode", encode}, {"wait", wait}, {"fetch", fetch}, {"execute", execute},
+    {"show", show}, {"activity", activity}, {"open", open}, {"run", run}, {"showFile", showFile}, {"copy", copy},
+    {"paste", paste}, {"clipboard", clipboard}, {"processes", processes}, {"endProcess", endProcess},
+    {"windows", windows}, {"showWindow", showWindow}, {"closeWindow", closeWindow}, {"userFolder", userFolder},
+    {"list", list}, {"decode", decode}, {"encode", encode}, {"wait", wait}, {"fetch", fetch}, {"execute", execute},
     {"findFiles", findFiles}, {"clipboardHistory", clipboardHistoryOf}, {"restoreClipboard", restoreClipboard},
     {"deleteClipboard", deleteClipboard}, {"notify", notifyOwner}, {"openSettings", openSettings}};
 

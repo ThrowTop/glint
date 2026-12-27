@@ -168,8 +168,9 @@ bool Panel::key(const KeyPress& press) {
         if (press.modifiers == EventModifiers::Control && digit >= '1' && digit <= '9')
             return model->command(std::format("open {}", static_cast<int>(digit - '0')));
         // J, K, N and P as in a shell and in Vim, without leaving the letters.
-        constexpr std::pair<std::string_view, std::string_view> usual[] = {{"ctrl+,", "settings"}, {"ctrl+y", "preview"},
-            {"f1", "preview"}, {"ctrl+j", "down"}, {"ctrl+n", "down"}, {"ctrl+k", "up"}, {"ctrl+p", "up"}};
+        constexpr std::pair<std::string_view, std::string_view> usual[] = {{"ctrl+,", "settings"},
+            {"ctrl+y", "preview"}, {"f1", "preview"}, {"ctrl+j", "down"}, {"ctrl+n", "down"}, {"ctrl+k", "up"},
+            {"ctrl+p", "up"}};
         for (const auto& [name, command] : usual) {
             if (name == shortcut)
                 return model->command(command);
@@ -315,6 +316,7 @@ void Panel::body() {
     const float height =
         layout::listHeight(shown ? model->visibleRows() : std::min(pages.back().rows.size(), model->visibleRows()));
     const bool glass = model->glass() != GlassSetting::none;
+    const std::optional<Color> tint = colorOf(model->config().tint);
     VStack({.spacing = 0},
         [&] {
             field();
@@ -341,7 +343,10 @@ void Panel::body() {
         .padding(Edge::Set::Horizontal, layout::padding)
         .frame({.width = width})
         .background(glass ? ShapeStyle(Color::Clear) : ShapeStyle::Background, RoundedRectangle{panelRadius})
-        .glassEffect(glass ? Glass::Regular : Glass::Identity, RoundedRectangle{panelRadius})
+        .glassEffect(!glass ? Glass::Identity
+                     : tint ? Glass::Regular.tint(tint->withOpacity(0.45f))
+                            : Glass::Regular,
+            RoundedRectangle{panelRadius})
         .animation(Animation::snappy(0.2f), height)
         .animation(Animation::snappy(0.28f), width)
         .scaleEffect(model->settled.get() ? 1.0f : 0.97f, UnitPoint::Top)
