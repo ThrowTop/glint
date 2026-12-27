@@ -530,7 +530,7 @@ void SettingsWindow::option(size_t extension, size_t index) {
         .disabled(written);
 }
 
-void SettingsWindow::extension(size_t index) {
+void SettingsWindow::extension(size_t index, ScrollViewProxy scroll) {
     PanelModel* model = props.model;
     const Session::ExtensionInfo& info = model->extensions()[index];
     const bool open = expanded.get() == info.name;
@@ -590,9 +590,11 @@ void SettingsWindow::extension(size_t index) {
             openInEditor(model->config().editor, {toUtf8(folder.wstring()), toUtf8((folder / L"init.lua").wstring())});
         };
         if (!info.own) {
-            Button("Modify", [this, model, edit, name = info.name] {
+            Button("Modify", [this, model, edit, scroll, name = info.name] {
                 withAnimation(Animation::snappy(0.35f), [&] {
                     extensionProblem = model->modifyExtension(name).value_or("");
+                    // The copy is at the top, among the owner's own.
+                    scroll.scrollTo(name, UnitPoint::Center);
                 });
                 if (extensionProblem.get().empty())
                     edit();
@@ -607,7 +609,7 @@ void SettingsWindow::extension(size_t index) {
     }).padding(Edge::Set::Leading, inset);
 }
 
-void SettingsWindow::extensions() {
+void SettingsWindow::extensions(ScrollViewProxy scroll) {
     PanelModel* model = props.model;
     const std::vector<Session::ExtensionInfo>& all = model->extensions();
     const std::string words = lower(wanted.get());
@@ -627,7 +629,7 @@ void SettingsWindow::extensions() {
             if (shown(all[i], own))
                 found.push_back({all[i].name, i});
         }
-        ForEach(found, [&](const Found& each) { extension(each.index); });
+        ForEach(found, [&](const Found& each) { extension(each.index, scroll); });
     };
     const auto any = [&](bool own) { return std::ranges::any_of(all, [&](const auto& each) { return shown(each, own); }); };
     const std::vector<Activity>& activities = model->session().activities();
@@ -679,16 +681,18 @@ void SettingsWindow::body() {
             }).navigationSplitViewColumnWidth(200);
         },
         [&] {
-            Form([&] {
-                switch (page.get()) {
-                case Page::general: general(); break;
-                case Page::look: look(); break;
-                case Page::shortcuts: shortcuts(); break;
-                case Page::aliases: aliases(); break;
-                case Page::extensions: extensions(); break;
-                }
-            })
-                .formStyle(FormStyle::Grouped);
+            ScrollViewReader([&](ScrollViewProxy scroll) {
+                Form([&] {
+                    switch (page.get()) {
+                    case Page::general: general(); break;
+                    case Page::look: look(); break;
+                    case Page::shortcuts: shortcuts(); break;
+                    case Page::aliases: aliases(); break;
+                    case Page::extensions: extensions(scroll); break;
+                    }
+                })
+                    .formStyle(FormStyle::Grouped);
+            });
         })
         .navigationTitle(page.get() == Page::general     ? "General"
                          : page.get() == Page::look      ? "Appearance"

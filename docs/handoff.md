@@ -14,20 +14,12 @@ What is being worked on, so a new or compacted session can go on. Rewrite it wit
 
 ## Now
 
-Nothing is half done; all is committed. **First: adopt what AUI has built for us** (`docs/aui-changes.md` there, name glint):
-
-1. `scrollTo` for rows of a `Form` (`4e160b11`): after Modify the Extensions page scrolls up to the copy, which is at the top then.
-   In `src/app/settings_window.cpp`: a `ScrollViewReader` around the `Form` in `body`, its proxy handed on to `extension`, and in
-   Modify's `withAnimation`, after `modifyExtension`, `proxy.scrollTo(name, UnitPoint::Center)`. To see it in a trial:
-   `{wheel -5}`, expand a row, click Modify, with `editor = "where.exe"` in the trial's `config.lua` so that no editor opens.
-2. `SyntaxGrammar::lua()` (`bf093ae2`) in place of `src/app/lua_syntax.cpp`, which can go; compare the colors once.
-3. `DisclosureGroup` is there too, but our rows on the Extensions page stay as they are: only its chevron toggles, and its content
-   is one row.
-4. `orderFrontRegardless` is not needed: pills show only while the panel is open, the owner wants it so.
+Nothing is half done; all is committed, and all that AUI has built for us is adopted. Go on with the queue.
 
 Built and seen in trials: settings of extensions (`glint.option`), other keywords, Modify and Revert to Original, pills, Lua with
-colors, labels on tiles (`accessory`), `shots` with month folders, pointing that does not scroll. Not tried: Modify with the owner's
-real editor, and global shortcuts of extensions, which were tested without pressing them.
+colors, labels on tiles (`accessory`), `shots` with month folders, pointing that does not scroll,
+the Extensions page going to the copy after Modify (with `editor = "where.exe"` in the trial's `config.lua` no editor opens).
+Not tried: Modify with the owner's real editor, and global shortcuts of extensions, which were tested without pressing them.
 
 - `play` reads which games are owned from Steam's own files (`extensions/games/licenses.lua`); a new form of them gives no "Owned".
 - A pill for `beam` comes when the owner has changed beam: `beam send` prints its progress only to a terminal (`src/main.cpp` in
@@ -69,4 +61,4 @@ works. **At the end Glint runs again without `GLINT_DATA`.**
 
 ## Waiting for AUI
 
-Nothing; see "Now".
+Nothing that blocks. `searchable` and a `Section` that expands are rows in its `docs/aui-notes.md`.

@@ -2,7 +2,7 @@
 
 #include "app/colors.h"
 #include "app/keys.h"
-#include "app/lua_syntax.h"
+#include "aui_syntax.h"
 
 #include <algorithm>
 #include <format>
@@ -42,6 +42,15 @@ SyntaxTheme codeColors() {
     theme[SyntaxToken::Function] = Color::Cyan;
     return theme;
 }
+
+// Colors for Lua, none for other text.
+struct Code {
+    bool lua;
+    std::uint32_t operator()(Str line, std::uint32_t state, SyntaxLineWriter& out) const {
+        return lua ? SyntaxGrammar::lua()(line, state, out) : 0;
+    }
+    bool operator==(const Code&) const = default;
+};
 
 // Of the selected row.
 Color highlight(const Look& look) { return colorOf(look.highlight).value_or(Color::Primary.withOpacity(0.12f)); }
@@ -500,7 +509,7 @@ void Panel::preview(const Shown& shown, float height) {
                     Text(shown.text)
                         .font(shown.code ? Font::system(11, Font::Weight::Regular, Font::Design::Monospaced)
                                          : face(props.model, 13))
-                        .textDecoration(SyntaxHighlighting(shown.lua ? &luaLine : &plainLine).theme(codeColors()))
+                        .textDecoration(SyntaxHighlighting(Code{shown.lua}).theme(codeColors()))
                         .padding(10)
                         .frame({.maxWidth = infinity, .alignment = Alignment::Leading});
                 })

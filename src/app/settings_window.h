@@ -48,8 +48,8 @@ private:
     void keyButton(const Recording& key, const std::string& title);
     void keys(const std::string& place, const std::string& use, const std::string& title, const std::string& about);
     void aliases();
-    void extensions();
-    void extension(size_t index);
+    void extensions(aui::ScrollViewProxy scroll);
+    void extension(size_t index, aui::ScrollViewProxy scroll);
     void option(size_t extension, size_t index);
     bool record(const aui::KeyPress& press);
     void stopRecording();

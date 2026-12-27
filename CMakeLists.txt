@@ -50,7 +50,7 @@ set(AUI_APP_SYMBOL_LISTS "${CMAKE_CURRENT_SOURCE_DIR}/symbols.txt" CACHE STRING 
 add_subdirectory("${LAUNCHER_AUI_DIR}" AppleUIKit EXCLUDE_FROM_ALL)
 
 add_executable(launcher src/app/main.cpp src/app/panel.cpp src/app/panel_model.cpp src/app/pictures.cpp
-    src/app/colors.cpp src/app/keys.cpp src/app/lua_syntax.cpp
+    src/app/colors.cpp src/app/keys.cpp
     src/app/settings_window.cpp src/app/glint.rc)
 target_link_libraries(launcher PRIVATE launcher_app AppleUIKit::AppleUIKit AppleUIKit::Syntax)
 target_link_options(launcher PRIVATE -Wl,/SUBSYSTEM:WINDOWS -Wl,/ENTRY:mainCRTStartup)
