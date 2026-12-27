@@ -285,6 +285,9 @@ bool Panel::key(const KeyPress& press) {
     return true;
 }
 
+// The selected row stops above the panel's round corners; what is scrolled passes below.
+constexpr auto edgeRoom = [] { Rectangle{}.fill(Color::Clear).frame({.height = Look::padding}); };
+
 void Panel::list(const Session::Page& page, bool top, float height) {
     PanelModel* model = props.model;
     const Look look = model->look();
@@ -320,12 +323,13 @@ void Panel::list(const Session::Page& page, bool top, float height) {
                         .frame({.height = look.rowHeight})
                         .offset(0, static_cast<float>(selected) * (look.rowHeight + Look::rowSpacing))
                         .animation(Animation::snappy(0.14f), selected);
-                VStack({.spacing = Look::rowSpacing}, [&] {
+                LazyVStack({.spacing = Look::rowSpacing}, [&] {
                     ForEach(rows, &RowView::Props::index,
                         [](const RowView::Props& row) { View<RowView>(RowView::Props(row)); });
                 });
-            }).padding(Edge::Set::Bottom, Look::padding);
+            });
         })
+            .safeAreaInset(VerticalEdge::Bottom, {.spacing = 0}, edgeRoom)
             .frame({.height = height})
             .onChange(selected, [proxy](size_t, size_t now) { proxy.scrollTo(now); })
             // The pages below lie to the left, and the top one comes from the right and goes there.
@@ -366,7 +370,7 @@ void Panel::tiles(const Session::Page& page, bool top, float height) {
                     .offset(static_cast<float>(selected % columns) * (width + Look::tileSpacing),
                         static_cast<float>(line) * (tall + Look::tileSpacing))
                     .animation(Animation::snappy(0.14f), selected);
-                VStack({.alignment = HorizontalAlignment::Leading, .spacing = Look::tileSpacing}, [&] {
+                LazyVStack({.alignment = HorizontalAlignment::Leading, .spacing = Look::tileSpacing}, [&] {
                     ForEach(lines, &TileLine::index, [](const TileLine& line) {
                         HStack({.spacing = Look::tileSpacing}, [&] {
                             ForEach(line.tiles, &TileView::Props::index,
@@ -375,9 +379,9 @@ void Panel::tiles(const Session::Page& page, bool top, float height) {
                     });
                 });
             })
-                .frame({.maxWidth = infinity, .alignment = Alignment::Leading})
-                .padding(Edge::Set::Bottom, Look::padding);
+                .frame({.maxWidth = infinity, .alignment = Alignment::Leading});
         })
+            .safeAreaInset(VerticalEdge::Bottom, {.spacing = 0}, edgeRoom)
             .frame({.height = height})
             .onChange(line, [proxy](size_t, size_t now) { proxy.scrollTo(now); })
             .offset(top ? 0 : -(look.inside()))

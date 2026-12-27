@@ -26,7 +26,7 @@ launcher.command("kill", about, function(query)
     table.sort(found, function(a, b) return a.memory > b.memory end)
 
     local rows = {}
-    for i = 1, math.min(#found, 20) do
+    for i = 1, math.min(#found, 100) do
         local process = found[i]
         local row = {
             title = process.name,

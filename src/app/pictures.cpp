@@ -21,10 +21,10 @@ namespace {
 constexpr size_t threadCount = 6;
 
 NSImage iconImage(IconPixels pixels) {
-    auto kept = std::make_unique<const IconPixels>(std::move(pixels));
+    auto* const kept = new IconPixels(std::move(pixels));
     return NSImage(
         kept->data(), IconStore::size, IconStore::size, 2,
-        [](void* kept) { delete static_cast<const IconPixels*>(kept); }, const_cast<IconPixels*>(kept.release()));
+        [](void* kept) { delete static_cast<IconPixels*>(kept); }, kept);
 }
 
 CGImage image(const CGImageSource& source, int size) {
