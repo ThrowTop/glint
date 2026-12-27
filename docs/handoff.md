@@ -55,6 +55,9 @@ rectangle (`.clipped()` in `src/app/panel.cpp`), not to the shape of the glass. 
 
 When the owner says not to stop, go on with the queue without a closing report.
 
+Typing that did not reach the panel is fixed (`docs/plan.md`, Rows and actions). Not tried: a window of an elevated program or a full-screen
+game in front.
+
 Look with `tools/trial-panel.ps1`: a trial copy on a hidden desktop, its data apart, no real keys. A copy with `GLINT_DATA` set
 runs beside the one in use. It opens nothing, only writes `opened.txt` in its data: a browser once
 started on that desktop took all addresses of the PC unseen. Notifications of a trial are real ones and show on the owner's screen.

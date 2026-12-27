@@ -6,7 +6,7 @@
 | --- | --- |
 | `glint.exe` | Starts Glint, or opens it when it is running |
 | `glint.exe --query "c "` | Opens it with this typed |
-| `glint.exe --toggle` | Closes it when it is open, otherwise opens it |
+| `glint.exe --toggle` | Closes it when it is open and has the focus, otherwise opens it or gives it the focus |
 | `glint.exe --toggle --query "c "` | The same with this typed. When it is open with something else typed, this replaces it |
 | `glint.exe --run "Left Half"` | Does what the command or program of this name does without opening Glint, as `glint.hotkey` with `run` in `config.lua` |
 | `glint.exe --pick` | Shows the list on the standard input and writes what is chosen to the standard output: see below |

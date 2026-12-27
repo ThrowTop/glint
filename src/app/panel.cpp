@@ -552,6 +552,7 @@ void Panel::field() {
                 .font(face(props.model, 22))
                 .focused(focused)
                 .onAppear([this] { focused = true; })
+                .onChange(model->asked.get(), [this](int, int) { focused = true; })
                 .onChange(model->written.get(),
                     [this, model](int, int) {
                         const size_t size = model->query.get().size();
@@ -914,6 +915,8 @@ void Panel::body() {
         .frame({.maxWidth = infinity, .maxHeight = infinity, .alignment = Alignment::Top})
         .preferredColorScheme(model->appearance())
         .environment(&EnvironmentValues::accessibilityReduceMotion, !model->config().animations)
+        // Also while it is open typing has no other place to go.
+        .defaultFocus(focused)
         .onChange(appearsActive.get(), [model](bool, bool active) {
             if (!active)
                 model->hide();

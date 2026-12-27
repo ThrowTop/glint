@@ -261,6 +261,8 @@ public:
     aui::ObservationTracked<bool> settled = false;
     // Changes when the launcher and not the owner has written the query: the cursor belongs behind it then.
     aui::ObservationTracked<int> written = 0;
+    // Changes whenever the panel is asked for: typing goes to the field then, wherever it went before.
+    aui::ObservationTracked<int> asked = 0;
     // Then all of it is selected, so typing replaces it.
     bool selectsAll = false;
     // Rows have been awaited for so long that it should show.

@@ -394,19 +394,15 @@ void PanelModel::request(Shortcut::Request what) {
         return;
     }
     const std::string wanted = what.task ? what.text : use.starts_with("query ") ? use.substr(6) : "";
-    // The shortcut that opened it closes it again.
-    if (what.task == Task::toggle ? toggleCloses(shown_, session_.renamed(wanted), session_.query(), session_.depth())
-                                  : !what.task && shown_ && opened_ == what.shortcut)
+    // The shortcut that opened it closes it again, but one that is open without the focus gets that instead.
+    const bool front = shown_ && NSApplication::keyWindow() == window();
+    if (what.task == Task::toggle ? toggleCloses(front, session_.renamed(wanted), session_.query(), session_.depth())
+                                  : !what.task && front && opened_ == what.shortcut)
         return hide();
     opened_ = what.shortcut;
     if (!wanted.empty())
         leftQuery_.clear(); // instead of it
-    // Another program asks, which can have come before an open panel and have no right to pass on.
-    const bool earns = what.task == Task::toggle || (what.task && !wanted.empty());
-    if (earns)
-        earnForeground();
-    if (!shown_ || earns || picking())
-        show();
+    show();
     if (!wanted.empty())
         openWith(wanted);
 }
@@ -447,7 +443,6 @@ void PanelModel::pick(Shortcut::Request& what) {
         }));
     });
     follow(select);
-    earnForeground();
     show();
 }
 
@@ -463,7 +458,8 @@ void PanelModel::show() {
     const auto panel = window();
     if (!panel)
         return;
-    if (!shown_) {
+    const bool opens = !shown_;
+    if (opens) {
         const NSScreen screen = screenFor(session_.config().display);
         const CGRect area = screen.visibleFrame();
         const float width = windowSize().width;
@@ -472,7 +468,7 @@ void PanelModel::show() {
             screen);
     }
     shown_ = true;
-    if (const int seconds = session_.config().remember; seconds && !picking() && !leftQuery_.empty() && query.get().empty() &&
+    if (const int seconds = session_.config().remember; opens && seconds && !picking() && !leftQuery_.empty() && query.get().empty() &&
                                                         std::chrono::steady_clock::now() - leftAt_ < std::chrono::seconds(seconds)) {
         selectsAll = true;
         openWith(leftQuery_);
@@ -481,6 +477,10 @@ void PanelModel::show() {
     GetCursorPos(&pointer);
     pointerX_ = pointer.x;
     pointerY_ = pointer.y;
+    // Whoever asks can have no right to the front to pass on, and the right that came with the shortcut is gone with the next
+    // input elsewhere, before the first picture.
+    earnForeground();
+    asked = asked.get() + 1;
     panel->makeKeyAndOrderFront();
     withAnimation(motion(0.25f), [this] { settled = true; });
     // After the first picture is on its way.

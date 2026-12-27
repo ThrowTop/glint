@@ -45,8 +45,8 @@ private:
     std::thread thread_;
 };
 
-// Lets this program come to the front just after, as if it had been given the last input. Only for one that was asked for
-// by another program: that one often has no such right to pass on.
+// Lets this program come to the front just after, as if it had been given the last input. Only when somebody
+// asked for the panel, who often has no such right to pass on.
 void earnForeground();
 
 } // namespace launcher
