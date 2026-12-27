@@ -90,55 +90,9 @@ Used daily and therefore needed to replace Flow: programs, aliases, ending a pro
 ## Next
 
 1. The owner uses it daily in place of Flow Launcher, says what is missing or feels wrong, and which extensions can go.
-2. An icon of its own for the program, and an installer or a fixed place to run from.
-
+2. An installer or a fixed place to run from.
 
 Not tested yet: run as administrator, other scalings than 100%.
-
-## Opening
-
-1. The shortcut arrives. The panel is laid out already, with the last results or none.
-2. The screen behind the panel is copied, on the graphics card, before the panel shows.
-3. The first picture appears with its glass. Typing works from here; the opening animation runs on top of it.
-4. Only then the index is read again, in the background. That finds new programs without watching any folder.
-
-Measured from asking for the panel to its first picture: about 10 ms. The start of it is `PanelModel::show`.
-
-## Glass
-
-| Setting | How | State |
-| --- | --- | --- |
-| Static | The screen copied once on opening. Glass still bends and moves over it; a video behind it stands still. | Built |
-| None | A plain background. For the least work. | Built |
-| Live | Copied up to 60 times a second while open. | Later |
-
-Live has one problem: a copy of the screen contains the launcher too, so its glass would show itself. Windows can leave a
-window out of copies (`WDA_EXCLUDEFROMCAPTURE`), but then OBS and screenshots miss it as well, which the owner rejects.
-Ideas to try when live's turn comes, neither tested:
-
-- Capture the windows behind the panel one by one (Windows.Graphics.Capture) and put them together ourselves.
-- DWM's private shared visual of several windows, which is said to take a list of windows to leave out. It needs research
-  first, and private functions can change with Windows.
-
-## Better than Flow Launcher
-
-- One alias matches while it is typed. Flow needs one shortcut for every prefix. Built.
-- What was chosen for a query before comes first, recent choices counting more (half after two weeks). Built.
-- Enter goes to the program if it already runs; the actions can start another. Built.
-- Small typing mistakes still match: swapped, missing and extra letters. Built: one from four letters, two from eight,
-  and only when nothing begins like the query.
-- Manuals, websites and uninstallers that come with programs are below the programs. Built.
-
-Used daily and therefore needed to replace Flow: programs, aliases, ending a program, settings pages, a small calculator.
-
-## Next
-
-1. The owner uses it daily in place of Flow Launcher and says what is missing or feels wrong.
-2. Going to a program that already runs, with a modifier to start another.
-3. A settings window, with the choice of the data folder. More extensions (web requests need an API first).
-4. An icon of its own for the program.
-
-Not tested yet: run as administrator, show in folder, copying, other scalings than 100%, the light appearance, `glass = "none"`.
 
 ## Open
 
