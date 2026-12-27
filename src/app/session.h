@@ -91,6 +91,7 @@ public:
         std::function<void()> changed;
         // An extension asks for the settings window.
         std::function<void()> settings;
+        std::function<void()> restart = {}; // the same for starting the launcher anew
         // One opens the launcher with this in the field.
         std::function<void(std::string)> openWith;
         // Or shows what can be done with these files, through showFiles.

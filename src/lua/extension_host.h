@@ -146,6 +146,7 @@ public:
         std::function<void(Activity)> activity;
         // One asks for the settings window.
         std::function<void()> settings;
+        std::function<void()> restart = {}; // the same for starting the launcher anew
         // One opens the launcher with this in the field.
         std::function<void(std::string)> openWith;
         // One shows what can be done with these files.
@@ -203,6 +204,10 @@ public:
     void openSettings() const {
         if (callbacks_.settings)
             callbacks_.settings();
+    }
+    void restart() const {
+        if (callbacks_.restart)
+            callbacks_.restart();
     }
     void openWith(std::string text) const {
         if (callbacks_.openWith)

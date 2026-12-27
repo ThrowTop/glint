@@ -4,6 +4,7 @@
 #include "lua/config_file.h"
 #include "platform/windows_actions.h"
 #include "platform/windows_desktop.h"
+#include "platform/windows_startup.h"
 #include "platform/windows_text.h"
 
 #include <windows.h>
@@ -49,6 +50,7 @@ PanelModel::PanelModel()
           {.post = [](std::function<void()> function) { DispatchQueue::main.async(std::move(function)); },
               .changed = [this] { changed(); },
               .settings = [this] { openSettings(); },
+              .restart = [this] { restart(); },
               .openWith =
                   [this](std::string text) {
                       if (!shown_)
@@ -112,6 +114,13 @@ void PanelModel::listen(bool on) {
         registered_.clear();
     }
     redraw();
+}
+
+void PanelModel::restart() {
+    if (startAgain())
+        NSApplication::terminate();
+    else
+        MessageBeep(MB_ICONWARNING);
 }
 
 void PanelModel::openSettings() {

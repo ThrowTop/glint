@@ -32,6 +32,7 @@ local function item(title, symbol, words, action, subtitle)
 end
 
 item("Glint Settings", "gearshape", "launcher preferences options config", glint.openSettings, "Glint")
+item("Restart Glint", "arrow.clockwise", "reload launcher path environment variables", glint.restart, "Also reads PATH and other variables anew")
 item("Lock", "lock", "lock screen", function() user.LockWorkStation() end)
 item("Sleep", "moon", "standby suspend", function() ffi.load("powrprof").SetSuspendState(0, 0, 0) end)
 item("Restart", "restart", "reboot", run("shutdown", "/r /t 0"))

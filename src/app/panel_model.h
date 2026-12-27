@@ -142,6 +142,8 @@ public:
 
     // For the settings window.
     void openSettings();
+    // With the environment as it is now. Ends what extensions are doing.
+    void restart();
     // The desktop's, for the sample of the panel. Empty until it is read.
     aui::NSImage wallpaper();
     bool chosen(const std::string& name) const { return session_.choices().contains(name); }

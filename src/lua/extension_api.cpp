@@ -372,6 +372,11 @@ int openWith(lua_State* state) {
     return 0;
 }
 
+int restart(lua_State* state) {
+    extensionOf(state).host.restart();
+    return 0;
+}
+
 int openSettings(lua_State* state) {
     extensionOf(state).host.openSettings();
     return 0;
@@ -414,7 +419,7 @@ int ageText(lua_State* state) {
 constexpr ApiFunction api[] = {
     {"size", sizeText}, {"age", ageText}, {"command", command}, {"option", option}, {"item", item}, {"query", query},
     {"show", show}, {"activity", activity}, {"edit", edit}, {"decode", decode}, {"encode", encode},
-    {"notify", notifyOwner}, {"openSettings", openSettings}, {"openWith", openWith}, {"start", start},
+    {"notify", notifyOwner}, {"openSettings", openSettings}, {"restart", restart}, {"openWith", openWith}, {"start", start},
     {"fileActions", fileActions}, {"filesActions", filesActions}, {"home", home}, {"on", on},
     {"commands", ExtensionApi::commands}, {"keys", ExtensionApi::keys}, {"showActions", showActionsOf}};
 

@@ -27,7 +27,7 @@ add_library(launcher_platform STATIC
     src/platform/windows_media.cpp src/platform/windows_screen.cpp src/platform/windows_apps.cpp
     src/platform/control_panel.cpp)
 target_link_libraries(launcher_platform PUBLIC launcher_core PRIVATE ole32 shell32 shlwapi propsys uuid user32 gdi32 advapi32
-    dwmapi winhttp winsqlite3 runtimeobject msi windowscodecs cabinet)
+    dwmapi winhttp winsqlite3 runtimeobject msi windowscodecs cabinet userenv)
 launcher_target(launcher_platform)
 set_source_files_properties(src/platform/windows_winrt.cpp src/platform/windows_media.cpp
     src/platform/windows_screen.cpp src/platform/windows_apps.cpp PROPERTIES COMPILE_OPTIONS "-w") # Windows' headers

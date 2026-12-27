@@ -2,6 +2,7 @@
 #include "app/settings_window.h"
 #include "platform/windows_shortcut.h"
 #include "platform/windows_startup.h"
+#include "platform/windows_winrt.h"
 
 using namespace aui;
 
@@ -27,6 +28,7 @@ struct LauncherApp : App<LauncherApp> {
             Toggle("Open at Login", Binding<bool>([] { return launcher::startsWithWindows(); },
                                         [](bool starts) { launcher::setStartsWithWindows(starts); }));
             Divider();
+            Button("Restart Glint", [] { model->restart(); });
             Button("Quit Glint", [] { NSApplication::terminate(); });
         }).primaryAction([] { model->show(); });
     }
@@ -35,11 +37,17 @@ struct LauncherApp : App<LauncherApp> {
 } // namespace
 
 int main() {
+    const bool restarted = launcher::waitForTheOneBefore();
     if (!launcher::isOnlyLauncher())
         return 0;
     launcher::workInHomeFolder();
     launcher::PanelModel panel;
     model = &panel;
-    DispatchQueue::main.async([] { model->start(); });
+    DispatchQueue::main.async([restarted] {
+        model->start();
+        // Nothing else would tell.
+        if (restarted)
+            launcher::notify("Glint", "Restarted");
+    });
     return LauncherApp::main();
 }

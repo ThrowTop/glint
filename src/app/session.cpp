@@ -204,6 +204,13 @@ void Session::startExtensions() {
                             callbacks_.settings();
                     });
                 },
+            .restart =
+                [this, post] {
+                    post([this] {
+                        if (callbacks_.restart)
+                            callbacks_.restart();
+                    });
+                },
             .openWith =
                 [this, post](std::string text) {
                     post([this, text = std::move(text)]() mutable {
