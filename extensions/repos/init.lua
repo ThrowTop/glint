@@ -39,6 +39,24 @@ local function commits(folder)
     end
 end
 
+-- Everything that is changed becomes one commit; the preview shows what that is.
+local function commit(folder)
+    return function(query)
+        local changes = git(folder, "status", "--short") or ""
+        if changes == "" then return { { title = "Nothing is changed", symbol = "checkmark" } } end
+        return { { title = query ~= "" and "Commit: " .. query or "Type what was done", subtitle = "All changes; nothing is pushed", symbol = "checkmark.circle",
+            preview = { text = changes, code = true }, actionTitle = "Commit", action = query ~= "" and function()
+                launcher.activity { title = "Commit " .. folder:match("[^\\/]+$") }
+                local result = launcher.execute { program = "git", folder = folder, arguments = { "add", "-A" } }
+                if result and result.code == 0 then
+                    result = launcher.execute { program = "git", folder = folder, arguments = { "commit", "-m", query } }
+                end
+                local good = result and result.code == 0
+                launcher.activity { text = good and query or result and (result.errors .. result.output):match("[^\r\n]+") or "git did not start", failed = not good }
+            end or nil } }
+    end
+end
+
 launcher.command("git", { title = "Repositories", subtitle = "What is changed and not pushed", symbol = "folder",
     words = "status projects commit push" }, function(query)
     local found = {}
@@ -57,6 +75,7 @@ launcher.command("git", { title = "Repositories", subtitle = "What is changed an
             { title = "Commits", symbol = "list.bullet", page = commits(each.path) },
             { title = "Open in the Editor", symbol = "chevron.left.forwardslash.chevron.right", shortcut = "ctrl+enter",
                 action = function() launcher.run(editor, { each.path }, true) end },
+            { title = "Commit All", symbol = "checkmark.circle", page = commit(each.path) },
             { title = "Pull", symbol = "arrow.down.circle", action = act("Pull", each.path, "pull", "--ff-only") },
             { title = "Push", symbol = "square.and.arrow.up", action = act("Push", each.path, "push") },
             { title = "Fetch", symbol = "arrow.clockwise", action = act("Fetch", each.path, "fetch", "--all") },
