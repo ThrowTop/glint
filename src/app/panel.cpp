@@ -3,6 +3,7 @@
 #include "app/colors.h"
 #include "app/keys.h"
 #include "aui_syntax.h"
+#include "core/shown_path.h"
 
 #include <algorithm>
 #include <cmath>
@@ -61,6 +62,24 @@ Color highlight(const Look& look) { return colorOf(look.highlight).value_or(Colo
 ShapeStyle text(const Look& look) { return colorOf(look.text).value_or(Color::Primary); }
 ShapeStyle secondary(const Look& look) { return colorOf(look.secondaryText).value_or(Color::Secondary); }
 
+// A text in one line. A path that is too long loses whole folders from its middle: the first one that fits the room is shown.
+void oneLine(const std::string& text, Font font, ShapeStyle style, TextTruncationMode otherwise, bool pathAfter = false) {
+    const std::vector<std::string> shorter = shorterPaths(text, pathAfter);
+    if (shorter.empty()) {
+        Text(text).font(font).foregroundStyle(style).lineLimit(1).truncationMode(otherwise);
+        return;
+    }
+    ViewThatFits(Axis::Horizontal, [&] {
+        Text(text);
+        for (const std::string& each : shorter)
+            Text(each);
+    })
+        .font(font)
+        .foregroundStyle(style)
+        .lineLimit(1)
+        .truncationMode(TextTruncationMode::Middle);
+}
+
 // A picture as part of a row: whole, and never larger than it is.
 struct PictureInRow {
     struct Props {
@@ -113,6 +132,10 @@ struct RowView {
         const auto color = own();
         return color ? ShapeStyle(color->withOpacity(0.7)) : launcher::secondary(props.look);
     }
+    ShapeStyle usualStyle() const {
+        const auto color = own();
+        return color ? ShapeStyle(*color) : text(props.look);
+    }
 
     void body() {
         if (props.content.empty())
@@ -144,13 +167,16 @@ struct RowView {
     void content() {
         const Look& look = props.look;
         const bool picture = !props.content.image.empty(), files = !props.content.files.empty();
-        interactive(HStack({.alignment = files ? VerticalAlignment::Center : picture ? VerticalAlignment::Top : VerticalAlignment::FirstTextBaseline, .spacing = 12},
+        const bool path = !files && !picture && !shorterPaths(props.content.text).empty();
+        interactive(HStack({.alignment = files || path ? VerticalAlignment::Center : picture ? VerticalAlignment::Top : VerticalAlignment::FirstTextBaseline, .spacing = 12},
             [&] {
                 if (files)
                     this->files();
                 else if (picture)
                     View<PictureInRow>(PictureInRow::Props{props.model, props.content.image, props.content.width,
                         props.content.height, look.pictureWidth()});
+                else if (path)
+                    oneLine(props.content.text, face(props.model, look.titleSize), usualStyle(), TextTruncationMode::Tail);
                 else
                     Text(props.content.text).font(face(props.model, look.titleSize)).lineLimit(props.content.lines);
                 Spacer(0);
@@ -169,7 +195,7 @@ struct RowView {
                 if (props.chevron)
                     chevron();
             })
-            .foregroundStyle(own() ? ShapeStyle(*own()) : text(look))
+            .foregroundStyle(usualStyle())
             .padding(Edge::Set::Horizontal, 12)
             .padding(Edge::Set::Vertical, look.contentPadding())
             .frame({.maxWidth = infinity}));
@@ -197,10 +223,10 @@ struct RowView {
         VStack({.alignment = HorizontalAlignment::Leading, .spacing = 2}, [&] {
             Text(props.title)
                 .font(face(props.model, look.titleSize, Font::Weight::Medium))
-                .foregroundStyle(gone ? secondary() : own() ? ShapeStyle(*own()) : text(look))
+                .foregroundStyle(gone ? secondary() : usualStyle())
                 .lineLimit(paths.size() == 1 ? 1 : 2);
             if (!below.empty())
-                Text(below).font(face(props.model, 11)).foregroundStyle(secondary()).lineLimit(1).truncationMode(TextTruncationMode::Middle);
+                oneLine(below, face(props.model, 11), secondary(), TextTruncationMode::Middle, true);
         });
     }
 
@@ -224,7 +250,7 @@ struct RowView {
                     picture(props.image, props.symbol, look.iconSize, secondary());
                 VStack({.alignment = HorizontalAlignment::Leading, .spacing = 1}, [&] {
                     HStack({.alignment = VerticalAlignment::Center, .spacing = 6}, [&] {
-                        Text(props.title).font(face(props.model, look.titleSize, Font::Weight::Medium)).lineLimit(1);
+                        oneLine(props.title, face(props.model, look.titleSize, Font::Weight::Medium), usualStyle(), TextTruncationMode::Tail);
                         // As below an open program in the Dock.
                         if (props.running)
                             Circle{}.fill(secondary()).frame({.width = 4, .height = 4});
@@ -249,18 +275,14 @@ struct RowView {
                 if (props.chevron)
                     chevron();
             })
-            .foregroundStyle(own() ? ShapeStyle(*own()) : text(look))
+            .foregroundStyle(usualStyle())
             .padding(Edge::Set::Horizontal, 10)
             .frame({.maxWidth = infinity})
             .frame({.height = look.rowHeight}));
     }
 
     void subtitle() const {
-        Text(props.subtitle)
-            .font(face(props.model, 11))
-            .foregroundStyle(secondary())
-            .lineLimit(1)
-            .truncationMode(TextTruncationMode::Middle);
+        oneLine(props.subtitle, face(props.model, 11), secondary(), TextTruncationMode::Middle, true);
     }
 };
 

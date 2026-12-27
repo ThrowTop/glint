@@ -1,5 +1,6 @@
 #include "core/calculator.h"
 #include "core/clips.h"
+#include "core/shown_path.h"
 #include "core/shown_text.h"
 #include "core/config.h"
 #include "core/hotkey.h"
@@ -389,7 +390,27 @@ void testShownText() {
     expect(shownText("a" + std::string(798, 'b').append("\xC3\xA4 c"), 1).size() == 799, "but not within a letter");
 }
 
+void testShownPath() {
+    using Shown = std::vector<std::string>;
+    expect(shorterPaths("C:\\custom\\media\\shots\\2026-10\\05_E.png") ==
+               Shown{"C:\\custom\\media\\shots…05_E.png", "C:\\custom\\media…05_E.png", "C:\\custom…05_E.png", "C:\\…05_E.png", "…05_E.png", "05_E.png"},
+        "A path loses the folders before its last part first");
+    expect(shorterPaths("C:\\one.txt") == Shown{"…one.txt", "one.txt"}, "Without folders only the name is left");
+    expect(shorterPaths("\\\\server\\share\\a b\\plan.pdf") ==
+               Shown{"\\\\server\\share…plan.pdf", "\\\\server…plan.pdf", "…plan.pdf", "plan.pdf"}, "A server stays longest");
+    expect(shorterPaths("C:\\a\\b\\last\\") == Shown{"C:\\a…last\\", "C:\\…last\\", "…last\\", "last\\"}, "A slash at the end belongs to the last part");
+    expect(shorterPaths("d:/a/b/c.txt") == Shown{"d:/a…c.txt", "d:/…c.txt", "…c.txt", "c.txt"}, "Forward slashes");
+    expect(shorterPaths("\"C:\\a\\b.txt\"") == Shown{"\"C:\\…b.txt\"", "\"…b.txt\"", "\"b.txt\""}, "In quotes, as Explorer copies it");
+    expect(shorterPaths("C:\\ä\\日本\\ö.txt").front() == "C:\\ä…ö.txt", "Any letters");
+    for (const std::string_view other : {"", "C:\\", "C:", "\\\\", "one two", "a\\b\\c", "https://example.org/a/b", "C:\\a\\b.exe \"C:\\c\"",
+             "C:\\a\\b\nC:\\a\\c", "// a/b", "6 files · C:\\a\\b"})
+        expect(shorterPaths(other).empty(), "Not a path and nothing else");
+    expect(shorterPaths("6 files · C:\\a\\b\\c", true) == Shown{"6 files · C:\\a…c", "6 files · C:\\…c", "6 files · …c", "6 files · c"}, "What is before a path stays");
+    expect(shorterPaths("1 of 2 not found · 2 files · several folders", true).empty(), "No path after it");
+}
+
 int main() {
+    testShownPath();
     testShownText();
     testMatching();
     testWeak();
