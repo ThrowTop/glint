@@ -90,7 +90,7 @@ Used daily and therefore needed to replace Flow: programs, aliases, ending a pro
 ## Next
 
 1. The owner uses it daily in place of Flow Launcher, says what is missing or feels wrong, and which extensions can go.
-2. An installer or a fixed place to run from.
+2. An installer for other PCs; on this one `./dev.ps1 install` does it.
 
 Not tested yet: run as administrator, other scalings than 100%.
 
