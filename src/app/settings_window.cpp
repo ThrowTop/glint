@@ -150,6 +150,47 @@ void SettingsWindow::look() {
     });
 }
 
+void SettingsWindow::aliases() {
+    PanelModel* model = props.model;
+    Section("New", [&] {
+        LabeledContent("Alias", [&] { TextField("vs", alias).frame({.width = 300}); });
+        LabeledContent("For", [&] { TextField("Program, address or file", target).frame({.width = 300}); });
+        LabeledContent("", [&] {
+            Button("Add", [this, model] {
+                model->choose("alias:" + alias.get(), target.get());
+                alias = "";
+                target = "";
+            }).disabled(alias.get().empty() || target.get().empty());
+        });
+    });
+    Section("Aliases", [&] {
+        const std::vector<Alias>& all = model->config().aliases;
+        if (all.empty())
+            Text("None yet. One is found while it is being typed.").foregroundStyle(ShapeStyle::Secondary);
+        for (const Alias& each : all) {
+            LabeledContent(
+                [&] {
+                    // Those of config.lua are changed there.
+                    if (model->chosen("alias:" + each.text))
+                        Button("Remove", [model, name = "alias:" + each.text] { model->choose(name, std::nullopt); });
+                    else
+                        Text("config.lua").foregroundStyle(ShapeStyle::Secondary);
+                },
+                [&] {
+                    Text(each.text);
+                    Text(each.target);
+                });
+        }
+    });
+    Section("Flow Launcher", [&] {
+        LabeledContent([&] { Button("Import", [this, model] { imported = model->importFlow(); }); },
+            [&] {
+                Text("Take over its settings");
+                Text(imported.get().empty() ? "Shortcuts, the font and programs kept on top." : imported.get());
+            });
+    });
+}
+
 void SettingsWindow::extensions() {
     PanelModel* model = props.model;
     Section("Extensions", [&] {
@@ -190,6 +231,7 @@ void SettingsWindow::body() {
             List(page, [] {
                 Label("General", {.systemImage = "gearshape"}).tag(Page::general);
                 Label("Appearance", {.systemImage = "paintbrush"}).tag(Page::look);
+                Label("Aliases", {.systemImage = "tag"}).tag(Page::aliases);
                 Label("Extensions", {.systemImage = "puzzlepiece.extension"}).tag(Page::extensions);
             }).navigationSplitViewColumnWidth(200);
         },
@@ -198,14 +240,16 @@ void SettingsWindow::body() {
                 switch (page.get()) {
                 case Page::general: general(); break;
                 case Page::look: look(); break;
+                case Page::aliases: aliases(); break;
                 case Page::extensions: extensions(); break;
                 }
             })
                 .formStyle(FormStyle::Grouped);
         })
         .navigationTitle(page.get() == Page::general ? "General"
-                         : page.get() == Page::look  ? "Appearance"
-                                                     : "Extensions")
+                         : page.get() == Page::look    ? "Appearance"
+                         : page.get() == Page::aliases ? "Aliases"
+                                                       : "Extensions")
         .preferredColorScheme(model->appearance())
         .onChange(page.get(), [this](Page, Page) { stopRecording(); })
         .onChange(appearsActive.get(), [this](bool, bool) { stopRecording(); })

@@ -75,10 +75,12 @@ public:
 
     // For the settings window.
     void openSettings();
+    bool chosen(const std::string& name) const { return session_.choices().contains(name); }
     void choose(const std::string& name, std::optional<std::string> value);
     const std::vector<Session::ExtensionInfo>& extensions() const { return extensions_; }
     bool extensionOn(size_t index) const { return index < extensions_.size() && extensions_[index].on; }
     void turnExtension(size_t index, bool on);
+    std::string importFlow();
     const std::string& shortcutProblem() const { return shortcutProblem_; }
     // Without the shortcut while another one is typed.
     void listen(bool on);

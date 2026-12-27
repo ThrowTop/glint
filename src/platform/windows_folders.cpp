@@ -44,6 +44,10 @@ Folders launcherFolders() {
     return folders;
 }
 
+std::filesystem::path flowSettingsFolder() {
+    return knownFolder(FOLDERID_RoamingAppData) / L"FlowLauncher" / L"Settings";
+}
+
 std::optional<std::string> setDataFolder(const Folders& now, const std::filesystem::path& folder) {
     if (!folder.is_absolute())
         return "The folder has to be a full path.";

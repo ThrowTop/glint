@@ -93,6 +93,12 @@ void PanelModel::choose(const std::string& name, std::optional<std::string> valu
     redraw();
 }
 
+std::string PanelModel::importFlow() {
+    const std::string result = session_.importFlow();
+    redraw();
+    return result;
+}
+
 void PanelModel::turnExtension(size_t index, bool on) {
     if (index < extensions_.size())
         choose("extension:" + extensions_[index].name, on ? std::nullopt : std::optional<std::string>("false"));

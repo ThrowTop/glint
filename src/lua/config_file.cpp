@@ -111,9 +111,11 @@ void runConfig(Config& config, const std::filesystem::path& file) {
 
 Config loadConfig(const std::filesystem::path& file, const Choices& choices) {
     Config config;
-    constexpr std::string_view ofExtension = "extension:";
+    constexpr std::string_view ofExtension = "extension:", ofAlias = "alias:";
     for (const auto& [name, value] : choices) {
-        if (!name.starts_with(ofExtension))
+        if (name.starts_with(ofAlias))
+            config.aliases.push_back({name.substr(ofAlias.size()), value, ""});
+        else if (!name.starts_with(ofExtension))
             readSetting(config, name, value);
     }
     // What another version of the launcher knew is no mistake of the owner's.

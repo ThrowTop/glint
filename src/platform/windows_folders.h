@@ -18,6 +18,9 @@ struct Folders {
 // The folders of this user, with the data folder chosen by setDataFolder or else %APPDATA%\launcher.
 Folders launcherFolders();
 
+// Where Flow Launcher keeps its settings.
+std::filesystem::path flowSettingsFolder();
+
 // Uses another data folder from the next start. When it has no launcher data yet, the present data is copied there; the
 // old folder is left as it is. Returns what went wrong.
 std::optional<std::string> setDataFolder(const Folders& now, const std::filesystem::path& folder);

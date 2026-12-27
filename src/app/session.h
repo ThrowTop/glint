@@ -112,6 +112,9 @@ public:
     // What the settings window changes, by its name in config.lua; nothing takes back an earlier choice.
     void choose(const std::string& name, std::optional<std::string> value);
 
+    // Takes over aliases, the font and programs kept on top. Says what came of it.
+    std::string importFlow();
+
     struct ExtensionInfo {
         std::string name;
         std::string about; // the comment its init.lua begins with
@@ -119,6 +122,7 @@ public:
     };
     std::vector<ExtensionInfo> extensions() const;
 
+    const Choices& choices() const { return choices_; }
     const Folders& folders() const { return folders_; }
     const IconStore& icons() const { return icons_; }
     size_t itemCount() const { return search_.items().size(); }

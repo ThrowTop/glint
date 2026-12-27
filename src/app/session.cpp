@@ -2,7 +2,9 @@
 
 #include "core/calculator.h"
 #include "core/store.h"
+#include "core/match.h"
 #include "lua/config_file.h"
+#include "lua/flow_import.h"
 #include "platform/windows_actions.h"
 #include "platform/windows_icons.h"
 #include "platform/windows_index.h"
@@ -16,6 +18,7 @@
 #include <chrono>
 #include <format>
 #include <fstream>
+#include <ranges>
 #include <system_error>
 #include <utility>
 
@@ -97,7 +100,7 @@ std::vector<std::string> Session::problems() const {
     for (const std::string& problem : config_.problems)
         all.push_back("config.lua: " + problem);
     for (const std::string& problem : aliasProblems_)
-        all.push_back("config.lua: " + problem);
+        all.push_back(problem);
     all.append_range(extensionProblems_);
     return all;
 }
@@ -114,11 +117,37 @@ void Session::choose(const std::string& name, std::optional<std::string> value) 
         choices_.erase(name);
     if (dataAvailable_)
         saveChoices(folders_.data / L"settings.tsv", choices_);
-    const auto before = config_.extensions;
+    const Config before = config_;
     loadConfiguration();
-    if (config_.extensions != before)
+    if (config_.aliases != before.aliases)
+        setItems(std::move(indexed_));
+    if (config_.extensions != before.extensions)
         startExtensions();
     callbacks_.changed();
+}
+
+std::string Session::importFlow() {
+    const FlowSettings flow = readFlow(flowSettingsFolder());
+    for (const Alias& alias : flow.aliases)
+        choose("alias:" + alias.text, alias.target);
+    if (!flow.font.empty())
+        choose("font", flow.font);
+    const Search search(indexed_);
+    size_t pins = 0;
+    // The one added last comes first.
+    for (const auto& [query, title] : std::views::reverse(flow.pins)) {
+        const Item* const item = search.named(title);
+        if (!item)
+            continue;
+        pins_.add(fold(query).letters, item->id);
+        ++pins;
+    }
+    if (dataAvailable_)
+        savePins(folders_.data / L"pins.tsv", pins_);
+    if (flow.aliases.empty() && flow.font.empty() && !pins)
+        return "Flow Launcher's settings were not found.";
+    return std::format("Taken over: {} aliases, {} of {} programs kept on top{}.", flow.aliases.size(), pins,
+        flow.pins.size(), flow.font.empty() ? "" : ", the font " + flow.font);
 }
 
 std::vector<Session::ExtensionInfo> Session::extensions() const {

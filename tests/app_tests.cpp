@@ -4,6 +4,7 @@
 #include "app/session.h"
 #include "core/store.h"
 #include "lua/config_file.h"
+#include "lua/flow_import.h"
 #include "lua/state.h"
 #include "platform/windows_actions.h"
 
@@ -87,6 +88,22 @@ void testConfig() {
     expect(saveChoices(root / "config" / "settings.tsv", choices) &&
                loadChoices(root / "config" / "settings.tsv") == choices,
         "Choices are kept");
+    expect(loadConfig(file, {{"alias:vs", "Visual Studio"}}).aliases == std::vector<Alias>{{"vs", "Visual Studio", ""}},
+        "An alias can be a choice");
+
+    const auto flow = root / "flow";
+    expect(readFlow(flow).aliases.empty(), "Without Flow there is nothing");
+    replaceFile(flow / "Settings.json", "\xEF\xBB\xBF" R"({"QueryBoxFont": "Arial", "CustomShortcuts": [
+        {"Key": "ex", "Value": "url https://example.org"}, {"Key": "example", "Value": "url https://example.org"},
+        {"Key": "vs", "Value": "visual studio"}, {"Key": "", "Value": "x"}, 5]})");
+    replaceFile(flow / "MultipleTopMostRecord.json", R"({"records": {"cs": [
+        {"Title": "Counter-Strike 2", "PluginID": "791FC278BA414111B8D1886DFE447410"}, {"Title": "Other", "PluginID": "1"}]}})");
+    const FlowSettings taken = readFlow(flow);
+    expect(taken.font == "Arial" && taken.aliases == std::vector<Alias>{{"example", "https://example.org", ""},
+                                                         {"vs", "visual studio", ""}},
+        "Flow's shortcuts, without those for beginnings of words");
+    expect(taken.pins == std::vector<std::pair<std::string, std::string>>{{"cs", "Counter-Strike 2"}},
+        "Flow's programs on top");
 }
 
 void testTimeLimit() {

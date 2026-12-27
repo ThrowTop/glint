@@ -30,7 +30,8 @@ struct Alias {
     bool operator==(const Alias&) const = default;
 };
 
-// What the settings window has changed: names and values as in config.lua, and "extension:emoji" with "false".
+// What the settings window has changed: names and values as in config.lua, "extension:emoji" with "false",
+// and "alias:vs" with its target.
 using Choices = std::map<std::string, std::string>;
 
 struct Config {
