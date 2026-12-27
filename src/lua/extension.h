@@ -55,6 +55,7 @@ public:
     std::vector<int> fileActions;
     std::vector<int> filesActions; // for several at once
     std::vector<int> homes;
+    std::map<std::string, std::vector<int>> hooks; // by event
     std::map<uint64_t, std::vector<int>> functions; // of the rows, by query
     ExtensionTask* running = nullptr;
     LuaWait wait; // set by the function that has just been called and waits

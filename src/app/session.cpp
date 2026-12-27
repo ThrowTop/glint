@@ -664,10 +664,15 @@ std::optional<size_t> Session::back() {
 
 void Session::reset() {
     pages_.resize(1);
-    open_ = false;
     marked_.clear();
-    extensions_->closed();
     setQuery("");
+}
+
+void Session::close() {
+    if (std::exchange(open_, false))
+        extensions_->happened("close");
+    extensions_->closed();
+    reset();
 }
 
 std::optional<size_t> Session::actionWith(size_t row, std::string_view shortcut) const {
@@ -769,6 +774,7 @@ bool Session::perform(const Row& row, const RowAction& action, size_t index) {
         if (!shown && !openItem(row.item.id, mode))
             return false;
         remember(row.item.id);
+        extensions_->happened("choose", row.title);
         return true;
     }
     case ActionKind::openFile: return openItem(row.item.id, OpenMode::normal);
@@ -791,8 +797,10 @@ bool Session::perform(const Row& row, const RowAction& action, size_t index) {
     case ActionKind::command:
     case ActionKind::item: {
         remember(row.item.id);
-        if (action.kind == ActionKind::item)
+        if (action.kind == ActionKind::item) {
+            extensions_->happened("choose", row.title);
             return runCommand(row.item.id);
+        }
         const auto command = std::ranges::find(commands_, row.item.id, idOf);
         if (command == commands_.end())
             return false;
@@ -851,8 +859,11 @@ std::string Session::dataStamp() const {
 }
 
 void Session::refresh() {
-    if (!std::exchange(open_, true) && !depth() && query().empty())
-        ask(top());
+    if (!std::exchange(open_, true)) {
+        extensions_->happened("open");
+        if (!depth() && query().empty())
+            ask(top());
+    }
     if (refreshing_)
         return;
     refreshing_ = true;

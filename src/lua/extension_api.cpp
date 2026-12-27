@@ -135,6 +135,15 @@ int home(lua_State* state) {
     return 0;
 }
 
+int on(lua_State* state) {
+    static const char* const events[] = {"open", "close", "choose", nullptr};
+    const char* const event = events[luaL_checkoption(state, 1, nullptr, events)];
+    luaL_checktype(state, 2, LUA_TFUNCTION);
+    lua_settop(state, 2);
+    extensionOf(state).hooks[event].push_back(luaL_ref(state, LUA_REGISTRYINDEX));
+    return 0;
+}
+
 // The rows of the running query, before it ends.
 int show(lua_State* state) {
     luaL_checktype(state, 1, LUA_TTABLE);
@@ -805,7 +814,7 @@ constexpr std::pair<const char*, lua_CFunction> api[] = {{"command", command}, {
     {"wait", wait}, {"fetch", fetch}, {"database", database}, {"execute", execute}, {"findFiles", findFiles},
     {"clipboardHistory", clipboardHistoryOf}, {"restoreClipboard", restoreClipboard},
     {"deleteClipboard", deleteClipboard}, {"notify", notifyOwner}, {"openSettings", openSettings},
-    {"openWith", openWith}, {"start", start}, {"set", set}, {"fileActions", fileActions}, {"filesActions", filesActions}, {"home", home}, {"commands", ExtensionApi::commands}, {"media", mediaOf}, {"controlMedia", controlMediaOf},
+    {"openWith", openWith}, {"start", start}, {"set", set}, {"fileActions", fileActions}, {"filesActions", filesActions}, {"home", home}, {"on", on}, {"commands", ExtensionApi::commands}, {"media", mediaOf}, {"controlMedia", controlMediaOf},
     {"pickColor", pickColorOf}, {"captureRegion", captureRegionOf}, {"clipboardPicture", clipboardPictureOf},
     {"textInPicture", textInPictureOf}, {"selectedText", selectedTextOf}, {"selectedFiles", selectedFilesOf}, {"showActions", showActionsOf}, {"copyFiles", copyFilesOf},
     {"recycle", recycleOf}, {"move", move}, {"info", info}, {"makeFolder", makeFolder}};

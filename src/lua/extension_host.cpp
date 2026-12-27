@@ -198,6 +198,17 @@ void ExtensionHost::run(const ExtensionCommand& item) {
 
 void ExtensionHost::closed() { files_.forget(); }
 
+void ExtensionHost::happened(std::string event, std::string about) {
+    // Nearly always nobody is interested, and then the thread sleeps on.
+    if (!hooked_)
+        return;
+    {
+        const std::lock_guard lock(mutex_);
+        happened_.emplace_back(std::move(event), std::move(about));
+    }
+    wake_.notify_one();
+}
+
 void ExtensionHost::stop(uint64_t activity) {
     {
         const std::lock_guard lock(mutex_);
@@ -222,16 +233,19 @@ void ExtensionHost::work() {
         std::deque<Event> events;
         std::deque<Run> runs;
         std::vector<uint64_t> stops;
+        std::vector<std::pair<std::string, std::string>> happened;
         std::optional<Query> query;
         {
             std::unique_lock lock(mutex_);
-            wake_.wait(
-                lock, [this] { return stopping_ || next_ || !runs_.empty() || !events_.empty() || !stops_.empty(); });
+            wake_.wait(lock, [this] {
+                return stopping_ || next_ || !runs_.empty() || !events_.empty() || !stops_.empty() || !happened_.empty();
+            });
             if (stopping_)
                 break;
             events.swap(events_);
             runs.swap(runs_);
             stops.swap(stops_);
+            happened.swap(happened_);
             query = std::exchange(next_, std::nullopt);
         }
         for (const uint64_t id : stops) {
@@ -248,6 +262,13 @@ void ExtensionHost::work() {
         // Before the query, which can make their rows old.
         for (const Run& run : runs)
             act(run);
+        for (const auto& [event, about] : happened) {
+            for (const auto& extension : extensions_) {
+                if (const auto hooks = extension->hooks.find(event); hooks != extension->hooks.end())
+                    for (const int function : hooks->second)
+                        start(*extension, function, &about, 0, 0, false);
+            }
+        }
         if (query)
             answer(std::move(*query));
     }
@@ -294,7 +315,8 @@ void ExtensionHost::load(
 
 void ExtensionHost::load() {
     constexpr std::string_view ownCommands[] = {
-        "launcher.command", "launcher.item", "launcher.query", "launcher.fileActions", "launcher.filesActions", "launcher.home"};
+        "launcher.command", "launcher.item", "launcher.query", "launcher.fileActions", "launcher.filesActions", "launcher.home",
+        "launcher.on("};
     std::vector<ExtensionCommand> commands;
     for (const auto& [name, folder] : findExtensions(folders_)) {
         if (stop_)
@@ -307,6 +329,7 @@ void ExtensionHost::load() {
     if (const auto content = readFile(config);
         content && std::ranges::any_of(ownCommands, [&](const auto& name) { return content->contains(name); }))
         load("config", config, commands);
+    hooked_ = std::ranges::any_of(extensions_, [](const auto& extension) { return !extension->hooks.empty(); });
     callbacks_.commands(std::move(commands));
 }
 

@@ -178,6 +178,8 @@ public:
     std::optional<size_t> back();
     // Back to an empty search.
     void reset();
+    // The same because the panel is out of sight. Nothing goes on that is not an action.
+    void close();
 
     // Can take a while, so hide the panel first unless staysOpen. False when it did not work.
     bool act(size_t row, size_t action);

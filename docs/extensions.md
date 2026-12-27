@@ -23,6 +23,8 @@ end)
 - `launcher.home` gives rows for the empty panel. It is asked while the panel is open only, so its rows come a moment later.
 - `launcher.start` does what the launcher finds by a title and `launcher.set` changes its settings, so an item in
   `config.lua` can do several things at once.
+- `launcher.on` is told when the launcher opens or closes and what is chosen, such as another look in the evening. Without
+  such a function in any extension nothing is sent.
 - `config.lua` can use all of these too, for what is not worth a folder of its own.
 - They return rows as data. The launcher draws them, so they all look alike. With `columns` they are tiles, up to 12 beside
   each other; their pictures can be files or https addresses.

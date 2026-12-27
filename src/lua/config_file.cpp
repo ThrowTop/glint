@@ -251,6 +251,11 @@ launcher.settings {
 --     launcher.open("https://github.com")
 -- end }
 
+-- Something at a time of the launcher's own: "open", "close", "choose".
+-- launcher.on("open", function()
+--     launcher.set("tint", tonumber(os.date("%H")) >= 20 and "#a05020" or nil)
+-- end)
+
 -- Keys in the launcher: down, up, page down, page up, actions, back, close, complete, preview, settings,
 -- recall (the query before), mark (a file, for what is done with several), open 1 to open 9.
 -- launcher.key("ctrl+l", "actions")

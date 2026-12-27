@@ -536,6 +536,12 @@ void testPages() {
         end)
         launcher.command("file", { title = "Two" }, function() return { { title = "two", file = "C:\\two.txt" } } end)
         launcher.filesActions(function(paths) return { { title = #paths .. " " .. paths[1], action = function() end } } end)
+        local happened = ""
+        for _, event in ipairs { "open", "close", "choose" } do
+            launcher.on(event, function(title) happened = happened .. event .. title .. " " end)
+        end
+        launcher.command("events", { title = "Events" }, function() return { { title = happened } } end)
+        launcher.item { title = "Nothing Much", action = function() end }
         launcher.fileActions(function(path, folder)
             assert(folder == false)
             return { { title = "Look at " .. path, action = function() end }, { title = "Copy Path", action = function() end } }
@@ -611,8 +617,18 @@ void testPages() {
     session.showMarked(0);
     settle();
     expect(titles() == "2 C:\\two.txt" && !session.marking(), "and something done with all");
-    session.reset();
+    session.close();
     expect(session.marks().empty(), "Then the marks are gone");
+
+    session.refresh();
+    session.setQuery("nothing much");
+    session.act(0, 0);
+    session.close();
+    session.close();
+    session.setQuery("events ");
+    settle();
+    expect(titles() == "open chooseNothing Much close ", "Extensions are told what happens, once");
+    loop.runWhile([&] { return session.refreshing(); });
 }
 
 // Not the drives of this PC: only a folder of its own.

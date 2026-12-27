@@ -152,6 +152,8 @@ public:
     void run(const ExtensionCommand& item);
     // The panel has closed: what was only kept to answer faster can go.
     void closed();
+    // Something extensions can wait for has happened: "open", "close" or "choose" with a title.
+    void happened(std::string event, std::string about = "");
 
     // Does an action of a row that is still in use.
     void run(const ExtensionRow& row, size_t action);
@@ -230,11 +232,13 @@ private:
     std::condition_variable wake_;
     std::optional<Query> next_;
     std::deque<Run> runs_;
+    std::vector<std::pair<std::string, std::string>> happened_;
     std::deque<Event> events_;
     std::vector<uint64_t> stops_;
     bool stopping_ = false;
     std::atomic<uint64_t> newest_ = 0;
     std::atomic<bool> stop_ = false;
+    std::atomic<bool> hooked_ = false; // an extension waits for something that happens
     std::thread thread_; // last, so everything it uses exists
 };
 

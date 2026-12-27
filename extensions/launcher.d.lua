@@ -152,6 +152,12 @@ function launcher.fileActions(handler) end
 ---@param handler fun(paths: string[]): launcher.Rows?
 function launcher.filesActions(handler) end
 
+---Is called when something happens: the launcher has opened (after its first picture) or closed, or a program or an item was
+---chosen, with its title. The launcher waits for none of them.
+---@param event "open"|"close"|"choose"
+---@param handler fun(title: string)
+function launcher.on(event, handler) end
+
 ---Shows rows before the query has ended, in place of those shown before.
 ---@param rows launcher.Rows
 function launcher.show(rows) end

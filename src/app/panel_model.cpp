@@ -233,7 +233,7 @@ void PanelModel::putAway() {
     // Also ends the wait for one that is still being read.
     ++previews_;
     preview_ = {};
-    session_.reset();
+    session_.close();
     follow(0);
 }
 
