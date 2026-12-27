@@ -4,6 +4,8 @@ What is being worked on, so a new or compacted session can go on. Rewrite it wit
 
 ## The owner's orders (night of 2026-12-27, then away; they look in the morning)
 
+- **Never end a turn with a report while they are away.** After a compaction read this file and go on with the queue. An
+  empty queue is filled with new ideas; "nothing half done" is no reason to stop.
 - Work on your own and do not stop. Do not wait for answers. Commit, **do not push**. No attribution lines.
 - Core features first and well made. Then many niche features, rougher, so little is lost if the owner drops one: build
   more different things instead of polishing. "Neovim of launchers", with the core first. Named: the right arrow
@@ -16,16 +18,23 @@ What is being worked on, so a new or compacted session can go on. Rewrite it wit
 
 ## Now
 
-Nothing half done. The review by Gemini Neon of commit 69520bb is worked in.
+Batch 1 of the queue. The API in C++ first, then the extensions that use it.
 
 Trying things out: start with `LAUNCHER_DATA` set to a folder in the scratchpad, so the owner's history stays clean. **At the
 end start it again without the variable.**
 
 ## Queue
 
-1. More rough extensions. The owner has not seen any but `kill`; the newest are `history` (`h`), `qr`, `cheat` and the new
-   `vol` with the devices.
-2. Live glass, once it no longer hides the launcher from OBS and screenshots.
+1. Lua: `launcher.fileActions` (extensions add actions to every row that is a file), playing media, the text in a picture,
+   a color or a region from the screen, the text selected in the window before, files onto the clipboard.
+   Extensions for them: `media`, `screen`, `convert` (ffmpeg), `selection` (Claude, translate), file actions (zip, hash,
+   rename, recycle).
+2. As a Neovim: an extension manager (new from a template, install from git, update, remove), a Lua prompt, commands
+   and items in `config.lua`.
+3. Rows as tiles (emoji, pictures, wallpapers), if AUI has what it takes.
+4. More: text in files, git state of all projects, Steam, translate, time zones, services and startup programs, dark mode,
+   screen recording, large files, packages (npm, crates), regular expressions, JSON, calendar, documentation search.
+5. Live glass, once it no longer hides the launcher from OBS and screenshots.
 
 ## For the owner to decide
 
