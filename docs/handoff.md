@@ -23,7 +23,7 @@ end start it again without the variable.**
 
 ## Queue
 
-1. Ideas: snippets, recent files, importing Flow's settings, a program icon, aliases in the settings window.
+1. Ideas: themes from Lua, a fixed place to run from (installer).
 2. Rough ones in `extensions` that the owner has not seen: all but `kill`.
 
 ## For the owner to decide

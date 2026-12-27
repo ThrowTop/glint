@@ -3,16 +3,20 @@
 #include "core/hotkey.h"
 
 #include <functional>
-#include <optional>
 #include <thread>
+#include <vector>
 
 namespace launcher {
 
-// Receives the shortcut, and what another start of the launcher asks for, on a thread of its own, which sleeps until
+// Receives the shortcuts, and what another start of the launcher asks for, on a thread of its own, which sleeps until
 // Windows has something for it. AppleUIKit's main thread takes no window messages.
 class Shortcut {
 public:
-    enum class Request { toggle, show };
+    struct Request {
+        // Another start of the launcher asks, instead of a shortcut.
+        bool show = false;
+        size_t shortcut = 0; // its place in the list given to set
+    };
 
     // The function is called on that thread.
     explicit Shortcut(std::function<void(Request)> requested);
@@ -20,13 +24,14 @@ public:
     Shortcut(const Shortcut&) = delete;
     Shortcut& operator=(const Shortcut&) = delete;
 
-    // Replaces the one before. False when another program has it; asking again later is allowed.
-    bool set(std::optional<Hotkey> hotkey);
+    // Replaces those before. Says of each whether it works: another program can have it. Asking again later is allowed.
+    std::vector<bool> set(const std::vector<Hotkey>& hotkeys);
 
 private:
     std::function<void(Request)> requested_;
     void* window_ = nullptr;
-    std::optional<Hotkey> registered_;
+    std::vector<Hotkey> registered_; // empty unless all work
+    size_t given_ = 0;
     std::thread thread_;
 };
 

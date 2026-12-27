@@ -95,6 +95,8 @@ public:
     void activate(size_t row, size_t action = 0);
     // False when the selected row has no action with this shortcut.
     bool press(const std::string& shortcut);
+    // Does one of the panelCommands, or puts the text after "query " into the field.
+    bool command(std::string_view name);
     // Lists the selected row's actions. False when there are no others than Enter's.
     bool showActions();
     // Puts a command's word into the field, or lists the actions.
@@ -116,6 +118,7 @@ private:
     void useShortcut();
     // Shows what the session has, after its page or query changed.
     void follow(size_t select);
+    void openWith(std::string text);
     void watchBusy();
     const Row* previewed() const;
 
@@ -125,6 +128,7 @@ private:
     Shown preview_;
     int previews_ = 0;
     bool shown_ = false;
+    size_t opened_ = 0; // by which shortcut
     bool wasRefreshing_ = false;
     std::string shortcutProblem_;
     // Where the pointer was at the last key: rows moving below it do not count as pointing.

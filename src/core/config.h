@@ -5,6 +5,8 @@
 #include <map>
 #include <set>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 namespace launcher {
@@ -20,6 +22,11 @@ constexpr const char* nameOf(AppearanceSetting value) {
 constexpr const char* nameOf(DisplaySetting value) {
     return value == DisplaySetting::pointer ? "pointer" : value == DisplaySetting::activeWindow ? "active" : "main";
 }
+
+// What a key in the panel can do.
+inline constexpr std::string_view panelCommands[] = {"down", "up", "page down", "page up", "actions", "back", "close",
+    "complete", "preview", "settings", "open 1", "open 2", "open 3", "open 4", "open 5", "open 6", "open 7", "open 8",
+    "open 9"};
 
 struct Alias {
     std::string text;
@@ -42,6 +49,10 @@ struct Config {
     AppearanceSetting appearance = AppearanceSetting::automatic;
     bool preview = false; // shown from the start
     DisplaySetting display = DisplaySetting::main;
+    // More shortcuts everywhere in Windows, and what each puts into the field.
+    std::vector<std::pair<std::string, std::string>> hotkeys;
+    // Keys in the panel, each with the name of a command, or "query " and what to put into the field.
+    std::map<std::string, std::string> keys;
     std::vector<Alias> aliases;
     std::set<std::string> written; // the settings that config.lua gives, by name; "extension:emoji" for one of those
     std::map<std::string, std::string> extensions; // what each is given, as JSON; "false" for one that is off

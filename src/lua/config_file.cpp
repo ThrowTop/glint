@@ -4,6 +4,7 @@
 #include "lua/json.h"
 #include "lua/state.h"
 
+#include <algorithm>
 #include <format>
 
 namespace launcher {
@@ -80,6 +81,38 @@ int alias(lua_State* state) {
     return 0;
 }
 
+// In the way the panel names the keys pressed.
+std::string plainShortcut(const char* text) {
+    std::string plain;
+    for (const char* c = text; *c; ++c) {
+        if (*c != ' ')
+            plain += *c >= 'A' && *c <= 'Z' ? static_cast<char>(*c - 'A' + 'a') : *c;
+    }
+    return plain;
+}
+
+int hotkey(lua_State* state) {
+    const char* const shortcut = luaL_checkstring(state, 1);
+    const char* const query = luaL_checkstring(state, 2);
+    luaL_argcheck(state, parseHotkey(shortcut), 1, "is no shortcut");
+    configOf(state).hotkeys.emplace_back(plainShortcut(shortcut), query);
+    return 0;
+}
+
+int key(lua_State* state) {
+    const char* const shortcut = luaL_checkstring(state, 1);
+    if (lua_istable(state, 2)) {
+        lua_getfield(state, 2, "query");
+        luaL_argcheck(state, lua_isstring(state, -1), 2, "needs a query");
+        configOf(state).keys[plainShortcut(shortcut)] = std::string("query ") + lua_tostring(state, -1);
+        return 0;
+    }
+    const char* const command = luaL_checkstring(state, 2);
+    luaL_argcheck(state, std::ranges::contains(panelCommands, std::string_view(command)), 2, "is no command");
+    configOf(state).keys[plainShortcut(shortcut)] = command;
+    return 0;
+}
+
 int extension(lua_State* state) {
     const char* const name = luaL_checkstring(state, 1);
     luaL_argcheck(state, lua_istable(state, 2) || lua_isboolean(state, 2), 2, "has to be a table or false");
@@ -97,7 +130,8 @@ void runConfig(Config& config, const std::filesystem::path& file) {
     LuaState lua(file.parent_path(), [&config](std::string text) { config.problems.push_back(std::move(text)); });
     lua_newtable(lua.get());
     for (const auto& [name, function] :
-        {std::pair<const char*, lua_CFunction>{"settings", settings}, {"alias", alias}, {"extension", extension}}) {
+        {std::pair<const char*, lua_CFunction>{"settings", settings}, {"alias", alias}, {"extension", extension},
+            {"hotkey", hotkey}, {"key", key}}) {
         lua_pushlightuserdata(lua.get(), &config);
         lua_pushcclosure(lua.get(), function, 1);
         lua_setfield(lua.get(), -2, name);
@@ -145,6 +179,13 @@ launcher.settings {
 -- Short names for programs, addresses and files. They match while they are being typed.
 -- launcher.alias("vs", "Visual Studio")
 -- launcher.alias("wiki", "https://en.wikipedia.org", "Wikipedia")
+
+-- More shortcuts that work everywhere, and what they type into the launcher. A space at the end calls the extension.
+-- launcher.hotkey("alt+v", "c ")
+
+-- Keys in the launcher: down, up, page down, page up, actions, back, close, complete, preview, settings, open 1 to open 9.
+-- launcher.key("ctrl+l", "actions")
+-- launcher.key("ctrl+g", { query = "g " })
 
 -- What an extension is told, or false to switch it off.
 -- launcher.extension("youtube", { folder = "D:/Videos" })

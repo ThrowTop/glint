@@ -69,6 +69,15 @@ void testConfig() {
     expect(config.hotkey == "alt+space" && config.results == 8 && config.aliases.size() == 1,
         "Wrong settings keep their defaults and the rest counts");
 
+    replaceFile(file, "launcher.hotkey('Alt + V', 'c ') launcher.key('Ctrl+L', 'actions') "
+                      "launcher.key('ctrl+g', { query = 'g ' }) launcher.key('ctrl+b', 'fly')");
+    config = loadConfig(file);
+    expect(config.problems.size() == 1 && config.hotkeys.size() == 1 && config.hotkeys[0].first == "alt+v" &&
+               config.hotkeys[0].second == "c ",
+        "More shortcuts");
+    expect(config.keys == std::map<std::string, std::string>{{"ctrl+l", "actions"}, {"ctrl+g", "query g "}},
+        "Keys of the panel");
+
     replaceFile(file, "launcher.settings {");
     expect(loadConfig(file).problems.size() == 1, "A file that is not Lua is one problem");
 

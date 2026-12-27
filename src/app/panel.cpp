@@ -159,33 +159,20 @@ bool Panel::key(const KeyPress& press) {
     PanelModel* model = props.model;
     const auto held = [&](EventModifiers modifiers) { return press.modifiers.contains(modifiers); };
     if (const std::string shortcut = shortcutOf(press); !shortcut.empty()) {
+        const auto& own = model->config().keys;
+        if (const auto found = own.find(shortcut); found != own.end())
+            return model->command(found->second);
         if (model->press(shortcut))
             return true;
         const char32_t digit = press.key.character;
-        if (press.modifiers == EventModifiers::Control && digit >= '1' && digit <= '9') {
-            model->activate(digit - '1');
-            return true;
-        }
-        if (press.modifiers == EventModifiers::Control && digit == ',') {
-            model->openSettings();
-            return true;
-        }
-        if (press.modifiers == EventModifiers::Control && digit == 'y') {
-            model->togglePreview();
-            return true;
-        }
-        // As in a shell and in Vim, without leaving the letters.
-        if (press.modifiers == EventModifiers::Control && (digit == 'j' || digit == 'n')) {
-            model->move(1);
-            return true;
-        }
-        if (press.modifiers == EventModifiers::Control && (digit == 'k' || digit == 'p')) {
-            model->move(-1);
-            return true;
-        }
-        if (shortcut == "f1") {
-            model->togglePreview();
-            return true;
+        if (press.modifiers == EventModifiers::Control && digit >= '1' && digit <= '9')
+            return model->command(std::format("open {}", static_cast<int>(digit - '0')));
+        // J, K, N and P as in a shell and in Vim, without leaving the letters.
+        constexpr std::pair<std::string_view, std::string_view> usual[] = {{"ctrl+,", "settings"}, {"ctrl+y", "preview"},
+            {"f1", "preview"}, {"ctrl+j", "down"}, {"ctrl+n", "down"}, {"ctrl+k", "up"}, {"ctrl+p", "up"}};
+        for (const auto& [name, command] : usual) {
+            if (name == shortcut)
+                return model->command(command);
         }
         return false;
     }

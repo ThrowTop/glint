@@ -2,6 +2,7 @@
 
 #include <windows.h>
 
+#include <algorithm>
 #include <semaphore>
 #include <utility>
 
@@ -10,25 +11,25 @@ namespace {
 
 constexpr wchar_t className[] = L"launcher.shortcut";
 constexpr UINT showMessage = WM_APP + 1;
-constexpr UINT setMessage = WM_APP + 2; // to the hotkey the first value points to, or to none
-constexpr int hotkeyId = 1;
+constexpr UINT setMessage = WM_APP + 2; // the first value registers the hotkey at the second, or gives it back without one
 
 LRESULT CALLBACK receive(HWND window, UINT message, WPARAM first, LPARAM second) {
     const auto* requested =
         reinterpret_cast<const std::function<void(Shortcut::Request)>*>(GetWindowLongPtrW(window, GWLP_USERDATA));
     if (requested && message == WM_HOTKEY) {
-        (*requested)(Shortcut::Request::toggle);
+        (*requested)({.shortcut = static_cast<size_t>(first)});
         return 0;
     }
     if (requested && message == showMessage) {
-        (*requested)(Shortcut::Request::show);
+        (*requested)({.show = true});
         return 0;
     }
     // Windows wants this from the thread of the window.
     if (message == setMessage) {
-        UnregisterHotKey(window, hotkeyId);
-        const auto* hotkey = reinterpret_cast<const Hotkey*>(first);
-        return hotkey && RegisterHotKey(window, hotkeyId, hotkey->modifiers | MOD_NOREPEAT, hotkey->key);
+        const auto id = static_cast<int>(first);
+        const auto* hotkey = reinterpret_cast<const Hotkey*>(second);
+        return hotkey ? RegisterHotKey(window, id, hotkey->modifiers | MOD_NOREPEAT, hotkey->key)
+                      : UnregisterHotKey(window, id);
     }
     if (message == WM_DESTROY) {
         PostQuitMessage(0);
@@ -63,13 +64,18 @@ Shortcut::~Shortcut() {
     thread_.join();
 }
 
-bool Shortcut::set(std::optional<Hotkey> hotkey) {
-    if (hotkey == registered_)
-        return true;
-    const WPARAM value = hotkey ? reinterpret_cast<WPARAM>(&*hotkey) : 0;
-    const bool registered = SendMessageW(static_cast<HWND>(window_), setMessage, value, 0);
-    registered_ = registered ? hotkey : std::nullopt;
-    return registered_ == hotkey;
+std::vector<bool> Shortcut::set(const std::vector<Hotkey>& hotkeys) {
+    if (hotkeys == registered_)
+        return std::vector<bool>(hotkeys.size(), true);
+    const HWND window = static_cast<HWND>(window_);
+    for (size_t i = 0; i < given_; ++i)
+        SendMessageW(window, setMessage, i, 0);
+    std::vector<bool> works;
+    for (size_t i = 0; i < hotkeys.size(); ++i)
+        works.push_back(SendMessageW(window, setMessage, i, reinterpret_cast<LPARAM>(&hotkeys[i])));
+    given_ = hotkeys.size();
+    registered_ = std::ranges::contains(works, false) ? std::vector<Hotkey>() : hotkeys;
+    return works;
 }
 
 bool isOnlyLauncher() {

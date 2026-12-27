@@ -64,9 +64,16 @@ void PanelModel::start() {
 void PanelModel::useShortcut() {
     if (!listening_)
         return;
-    const std::string& text = session_.config().hotkey;
-    const bool set = shortcut_.set(parseHotkey(text));
-    shortcutProblem_ = set ? "" : std::format("The shortcut {} is taken by another program.", text);
+    std::vector<std::string> names{session_.config().hotkey};
+    for (const auto& [name, query] : session_.config().hotkeys)
+        names.push_back(name);
+    std::vector<Hotkey> hotkeys;
+    for (const std::string& name : names)
+        hotkeys.push_back(parseHotkey(name).value_or(Hotkey()));
+    shortcutProblem_.clear();
+    const std::vector<bool> works = shortcut_.set(hotkeys);
+    if (const auto taken = std::ranges::find(works, false); taken != works.end())
+        shortcutProblem_ = std::format("The shortcut {} is taken by another program.", names[taken - works.begin()]);
 }
 
 void PanelModel::listen(bool on) {
@@ -74,7 +81,7 @@ void PanelModel::listen(bool on) {
     if (on)
         useShortcut();
     else
-        shortcut_.set(std::nullopt);
+        shortcut_.set({});
     redraw();
 }
 
@@ -105,10 +112,23 @@ void PanelModel::turnExtension(size_t index, bool on) {
 }
 
 void PanelModel::request(Shortcut::Request what) {
-    if (what == Shortcut::Request::toggle && shown_)
-        hide();
-    else
+    const auto& more = session_.config().hotkeys;
+    const std::string wanted = what.shortcut && what.shortcut <= more.size() ? more[what.shortcut - 1].second : "";
+    // The shortcut that opened it closes it again.
+    if (!what.show && shown_ && opened_ == what.shortcut)
+        return hide();
+    opened_ = what.shortcut;
+    if (!shown_)
         show();
+    if (!wanted.empty())
+        openWith(wanted);
+}
+
+void PanelModel::openWith(std::string text) {
+    session_.reset();
+    session_.setQuery(std::move(text));
+    // Also puts the cursor behind it.
+    follow(0);
 }
 
 void PanelModel::show() {
@@ -145,6 +165,7 @@ void PanelModel::hide() {
     if (!shown_)
         return;
     shown_ = false;
+    opened_ = 0;
     if (const auto panel = window())
         panel->orderOut();
     // Now, so the next opening finds it ready.
@@ -390,6 +411,7 @@ void PanelModel::activate(size_t row, size_t action) {
     }
     // Out of sight first: opening a program can take a while. The rows are needed until it is done.
     shown_ = false;
+    opened_ = 0;
     if (const auto panel = window())
         panel->orderOut();
     if (!session_.act(row, action))
@@ -405,6 +427,37 @@ bool PanelModel::press(const std::string& shortcut) {
     if (!action)
         return false;
     activate(row, *action);
+    return true;
+}
+
+bool PanelModel::command(std::string_view name) {
+    const int page = maximumRows_;
+    if (name == "down")
+        move(1);
+    else if (name == "up")
+        move(-1);
+    else if (name == "page down")
+        move(page);
+    else if (name == "page up")
+        move(-page);
+    else if (name == "actions")
+        showActions();
+    else if (name == "back")
+        back();
+    else if (name == "close")
+        hide();
+    else if (name == "complete")
+        complete();
+    else if (name == "preview")
+        togglePreview();
+    else if (name == "settings")
+        openSettings();
+    else if (name.starts_with("open "))
+        activate(static_cast<size_t>(name.back() - '1'));
+    else if (name.starts_with("query "))
+        openWith(std::string(name.substr(6)));
+    else
+        return false;
     return true;
 }
 
