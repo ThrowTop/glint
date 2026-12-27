@@ -1,4 +1,5 @@
--- "screen" changes the resolution and the refresh rate of the main monitor; also dark mode, and turning the screen off.
+-- "screen" changes the resolution and the refresh rate of the main monitor; also dark mode.
+-- "bright 40" sets how bright the monitors are, "bright" shows each.
 
 local ffi = require("ffi")
 ffi.cdef [[
@@ -76,8 +77,95 @@ launcher.item { title = "Dark or Light Mode", subtitle = "For Windows and progra
         user32.SendMessageTimeoutW(ffi.cast("void*", 0xFFFF), 0x1A, 0, words, 2, 200, nil) -- WM_SETTINGCHANGE, to all
     end }
 
-launcher.item { title = "Turn Off Screen", subtitle = "Until the mouse or a key is used", symbol = "display", words = "monitor sleep black",
-    action = function()
-        launcher.wait(0.6) -- the key that chose this would wake it
-        user32.PostMessageW(user32.GetDesktopWindow(), 0x112, 0xF170, 2) -- WM_SYSCOMMAND, SC_MONITORPOWER
-    end }
+ffi.cdef [[
+typedef struct { void* handle; uint16_t name[128]; } launcher_monitor;
+typedef int (__stdcall *launcher_each)(void* monitor, void* dc, void* rect, intptr_t data);
+int EnumDisplayMonitors(void* dc, const void* clip, launcher_each each, intptr_t data);
+int GetNumberOfPhysicalMonitorsFromHMONITOR(void* monitor, uint32_t* count);
+int GetPhysicalMonitorsFromHMONITOR(void* monitor, uint32_t count, launcher_monitor* all);
+int DestroyPhysicalMonitors(uint32_t count, launcher_monitor* all);
+int GetMonitorBrightness(void* monitor, uint32_t* least, uint32_t* now, uint32_t* most);
+int SetMonitorBrightness(void* monitor, uint32_t to);
+]]
+
+-- Over the monitor's cable (DDC/CI), which takes about 50 ms for each question. Some monitors have it switched off.
+local function eachMonitor(work)
+    local dxva, screens = ffi.load("dxva2"), {}
+    local each = ffi.cast("launcher_each", function(monitor)
+        screens[#screens + 1] = monitor
+        return 1
+    end)
+    user32.EnumDisplayMonitors(nil, nil, each, 0)
+    each:free()
+    local number = 0
+    for _, screen in ipairs(screens) do
+        local count = ffi.new("uint32_t[1]")
+        if dxva.GetNumberOfPhysicalMonitorsFromHMONITOR(screen, count) ~= 0 and count[0] > 0 then
+            local all = ffi.new("launcher_monitor[?]", count[0])
+            if dxva.GetPhysicalMonitorsFromHMONITOR(screen, count[0], all) ~= 0 then
+                for i = 0, count[0] - 1 do
+                    number = number + 1
+                    work(number, all[i].handle, dxva)
+                end
+                dxva.DestroyPhysicalMonitors(count[0], all)
+            end
+        end
+    end
+end
+jit.off(eachMonitor) -- Windows calls back into Lua
+
+local levels, read = {}, 0
+local function readLevels()
+    if os.time() - read < 10 then return end
+    levels, read = {}, os.time()
+    eachMonitor(function(number, handle, dxva)
+        local least, now, most = ffi.new("uint32_t[1]"), ffi.new("uint32_t[1]"), ffi.new("uint32_t[1]")
+        if dxva.GetMonitorBrightness(handle, least, now, most) ~= 0 and most[0] > least[0] then
+            levels[number] = math.floor((now[0] - least[0]) / (most[0] - least[0]) * 100 + 0.5)
+        else
+            levels[number] = false
+        end
+    end)
+end
+
+-- Of one monitor, or of all without a number.
+local function brighten(only, change)
+    return function()
+        readLevels()
+        eachMonitor(function(number, handle, dxva)
+            if levels[number] and (not only or number == only) then
+                local least, now, most = ffi.new("uint32_t[1]"), ffi.new("uint32_t[1]"), ffi.new("uint32_t[1]")
+                if dxva.GetMonitorBrightness(handle, least, now, most) ~= 0 then
+                    levels[number] = math.max(0, math.min(100, change(levels[number])))
+                    dxva.SetMonitorBrightness(handle, math.floor(least[0] + (most[0] - least[0]) * levels[number] / 100 + 0.5))
+                end
+            end
+        end)
+        read = os.time()
+    end
+end
+
+launcher.command("bright", { title = "Brightness", subtitle = "Of the monitors", symbol = "sun.max", words = "monitor dim display light" },
+    function(query)
+        readLevels()
+        local wanted = tonumber(query:match("^%s*(%d+)%s*$"))
+        local rows = {}
+        if wanted then
+            wanted = math.min(wanted, 100)
+            rows[1] = { title = ("Set to %d%%"):format(wanted), subtitle = "All monitors", symbol = "sun.max",
+                action = brighten(nil, function() return wanted end) }
+        end
+        for number, level in ipairs(levels) do
+            local function to(title, symbol, change, shortcut)
+                return { title = title, symbol = symbol, shortcut = shortcut, keepOpen = true, action = brighten(number, change) }
+            end
+            rows[#rows + 1] = not level and { title = "Monitor " .. number, subtitle = "Does not take it over its cable (DDC/CI)", symbol = "display" }
+                or { title = "Monitor " .. number, subtitle = level .. "%", progress = level / 100, symbol = "display", actions = {
+                    wanted and to(("Set to %d%%"):format(wanted), "sun.max", function() return wanted end)
+                        or to(level > 50 and "Dim to 20%" or "Full Brightness", "sun.max", function() return level > 50 and 20 or 100 end),
+                    to("Brighter", "plus", function(now) return now + 10 end, "ctrl+up"),
+                    to("Darker", "minus", function(now) return now - 10 end, "ctrl+down") } }
+        end
+        if #rows == 0 then rows[1] = { title = "No monitor answers", symbol = "display" } end
+        return rows
+    end)

@@ -1,4 +1,5 @@
 -- "vol 30" sets the volume, "vol" also lists where sound comes out and goes in: Enter switches to one.
+-- "mix" sets the volume of single programs: "mix discord 30".
 
 local ffi = require("ffi")
 ffi.cdef [[
@@ -170,6 +171,101 @@ launcher.command("vol", about, function(query)
         if row.title:lower():find(query:lower(), 1, true) then found[#found + 1] = row end
     end
     return found
+end)
+
+local managerId, controlId, simpleId = guid("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F"),
+    guid("BFB7FF88-7239-4FC9-8FA2-07C950BE9C6D"), guid("87CE5498-68D6-44E5-9215-6DA47EF883D8")
+local function as(object, id)
+    local out = ffi.new("void*[1]")
+    call(object, 0, ", const launcher_guid*, void**", id, out)
+    return owned(out)
+end
+
+-- The programs that can make sound now, each with all its streams: { name, path, streams, level, muted }.
+local function programs()
+    local device = standard(made(enumeratorClass, enumeratorId), 0)
+    if not device then return {} end
+    local out, count = ffi.new("void*[1]"), ffi.new("int[1]")
+    call(device, 3, ", const launcher_guid*, uint32_t, void*, void**", managerId, 23, nil, out)
+    local manager = owned(out)
+    if not manager then return {} end
+    out = ffi.new("void*[1]")
+    call(manager, 5, ", void**", out)
+    local sessions = owned(out)
+    if not sessions then return {} end
+    call(sessions, 3, ", int*", count)
+    local running, found, list = {}, {}, {}
+    for _, process in ipairs(launcher.processes()) do running[process.id] = process end
+    for i = 0, count[0] - 1 do
+        out = ffi.new("void*[1]")
+        call(sessions, 4, ", int, void**", i, out)
+        local session = owned(out)
+        local control, stream = session and as(session, controlId), session and as(session, simpleId)
+        if control and stream then
+            local id = ffi.new("uint32_t[1]")
+            call(control, 14, ", uint32_t*", id)
+            local process = running[id[0]]
+            local own = call(control, 15, "") == 0
+            local name = own and "System Sounds" or process and process.name:gsub("%.[eE][xX][eE]$", "")
+            if name then
+                local program = found[name]
+                if not program then
+                    local level, muted = ffi.new("float[1]"), ffi.new("int[1]")
+                    call(stream, 4, ", float*", level)
+                    call(stream, 6, ", int*", muted)
+                    program = { name = name, path = not own and process.path or nil, streams = {}, level = math.floor(level[0] * 100 + 0.5),
+                        muted = muted[0] ~= 0 }
+                    found[name] = program
+                    list[#list + 1] = program
+                end
+                table.insert(program.streams, stream)
+            end
+        end
+    end
+    table.sort(list, function(a, b) return a.name:lower() < b.name:lower() end)
+    return list
+end
+
+local function setProgram(name, change)
+    return function()
+        for _, program in ipairs(programs()) do
+            if program.name == name then
+                local level, muted = change(program)
+                for _, stream in ipairs(program.streams) do
+                    call(stream, 3, ", float, void*", math.max(0, math.min(100, level)) / 100, nil)
+                    call(stream, 5, ", int, void*", muted and 1 or 0, nil)
+                end
+            end
+        end
+    end
+end
+
+launcher.command("mix", { title = "Volume of Programs", subtitle = "Each one by itself", symbol = "slider.horizontal.3",
+    words = "mixer sound audio mute app" }, function(query)
+    local name, wanted = query:lower():match("^(.-)%s*(%d*)%s*$")
+    wanted = tonumber(wanted)
+    if wanted and wanted > 100 then wanted = 100 end
+    local rows = {}
+    for _, program in ipairs(programs()) do
+        if program.name:lower():find(name, 1, true) then
+            local by = function(step) return setProgram(program.name, function(now) return now.level + step, false end) end
+            local mute = { title = program.muted and "Unmute" or "Mute", symbol = "speaker.slash", keepOpen = true,
+                action = setProgram(program.name, function(now) return now.level, not now.muted end) }
+            local row = { title = program.name, iconOf = program.path, symbol = not program.path and "speaker.wave.2" or nil,
+                subtitle = program.muted and "Muted" or program.level .. "%", progress = program.muted and 0 or program.level / 100,
+                actions = { mute,
+                    { title = "Louder", symbol = "plus", shortcut = "ctrl+up", keepOpen = true, action = by(5) },
+                    { title = "Quieter", symbol = "minus", shortcut = "ctrl+down", keepOpen = true, action = by(-5) } } }
+            if wanted then
+                row.accessory = "to " .. wanted .. "%"
+                table.insert(row.actions, 1, { title = ("Set to %d%%"):format(wanted), symbol = "speaker.wave.2",
+                    action = setProgram(program.name, function() return wanted, false end) })
+            end
+            rows[#rows + 1] = row
+        end
+    end
+    if #rows == 0 then rows[1] = { title = "No program makes sound now", symbol = "speaker.slash" } end
+    return rows
 end)
 
 launcher.item { title = "Mute or Unmute Microphone", subtitle = "Sound", symbol = "mic.slash", words = "mic mute input",

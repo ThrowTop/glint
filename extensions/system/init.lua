@@ -67,3 +67,22 @@ item("Next Track", "music.note", "music media skip", key(0xB0), "Media")
 item("Previous Track", "music.note", "music media back", key(0xB1), "Media")
 item("Mute", "speaker.slash", "sound volume unmute", key(0xAD), "Media")
 item("Flush DNS", "network", "ipconfig cache", run("ipconfig", "/flushdns"))
+
+ffi.cdef "uint32_t SetThreadExecutionState(uint32_t state);"
+launcher.command("awake", { title = "Keep Awake", subtitle = "The PC and its screens, until it is stopped", symbol = "cup.and.saucer",
+    words = "caffeine sleep insomnia screen on" }, function(query)
+    local count, unit = query:match("^%s*([%d.]+)%s*([hm]?)")
+    local minutes = tonumber(count) and tonumber(count) * (unit == "h" and 60 or 1)
+    local for_ = minutes and (minutes >= 60 and ("%g h"):format(math.floor(minutes / 6 + 0.5) / 10) or ("%g min"):format(minutes))
+    return { { title = "Keep Awake" .. (for_ and " for " .. for_ or ""), subtitle = for_ and "Stopping the activity ends it sooner" or "Until the activity is stopped; \"awake 2h\" for a time",
+        symbol = "cup.and.saucer", action = function()
+            local ends = minutes and os.time() + minutes * 60
+            launcher.activity { title = "Keep awake", text = ends and "Until " .. os.date("%H:%M", ends) or "Enter stops it" }
+            repeat
+                -- Counts as if a key was pressed just now: ES_SYSTEM_REQUIRED and ES_DISPLAY_REQUIRED.
+                ffi.C.SetThreadExecutionState(3)
+                launcher.wait(ends and math.max(0, math.min(50, ends - os.time())) or 50)
+            until ends and os.time() >= ends
+            launcher.activity { gone = true }
+        end } }
+end)

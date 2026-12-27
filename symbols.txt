@@ -25,6 +25,7 @@ cloud
 cpu
 creditcard
 cube
+cup.and.saucer
 curlybraces
 display
 doc
