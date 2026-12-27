@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <stop_token>
 #include <string>
 #include <string_view>
@@ -11,31 +12,33 @@
 namespace launcher {
 
 // The names of all files below one folder, usually a drive, without what Windows and programs keep for themselves.
+// Tight, because a PC can have millions of them.
 struct FileNames {
     struct Entry {
+        uint64_t size = 0;   // of a folder: the number the drive has for it
         uint32_t parent = 0; // the entry of its folder, which comes before it; its own number for the root
         uint32_t name = 0;   // where it begins in the text
-        uint16_t length = 0;
-        bool folder = false;
-        uint64_t size = 0; // of a folder: the number the drive has for it
-        int64_t time = 0;  // of the last change, in seconds since 1970
+        uint32_t time = 0;   // of the last change, in seconds since 1970
+        uint32_t length : 15 = 0;
+        uint32_t small : 15 = 0; // the length in small letters; none when that is the same text
+        uint32_t folder : 1 = 0;
     };
     std::vector<Entry> entries;
-    std::wstring text;  // all names, one after the other
-    std::wstring lower; // the same in small letters
+    std::string text; // all names in UTF-8, one after the other, each with its small letters behind it when they differ
 
     // Which changes of the drive are in here already. No journal: the drive has none, so nothing can be brought up to date.
     uint64_t journal = 0;
     int64_t next = 0;
 
-    std::wstring_view name(const Entry& entry) const {
-        return std::wstring_view(text).substr(entry.name, entry.length);
+    std::string_view name(const Entry& entry) const { return std::string_view(text).substr(entry.name, entry.length); }
+    std::string_view small(const Entry& entry) const {
+        return entry.small ? std::string_view(text).substr(size_t(entry.name) + entry.length, entry.small) : name(entry);
     }
-    std::wstring_view small(const Entry& entry) const {
-        return std::wstring_view(lower).substr(entry.name, entry.length);
-    }
-    std::wstring path(uint32_t index) const;
-    uint32_t add(uint32_t parent, std::wstring_view name, bool folder, uint64_t size, int64_t time);
+    std::string path(uint32_t index, bool small = false) const;
+    // Without a parent it is the root.
+    uint32_t add(std::optional<uint32_t> parent, std::wstring_view name, bool folder, uint64_t size, int64_t time);
+    // One of another list, as it is there.
+    uint32_t add(std::optional<uint32_t> parent, const FileNames& from, const Entry& entry);
 };
 
 std::vector<std::wstring> fixedDrives();

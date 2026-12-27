@@ -10,6 +10,7 @@
 
 #include <objbase.h>
 
+#include <algorithm>
 #include <format>
 #include <optional>
 #include <span>
@@ -22,6 +23,7 @@ namespace {
 
 constexpr size_t threadCount = 6;
 constexpr size_t seenCount = 64; // more than the rows that a list keeps ready
+constexpr size_t keptCount = 256; // small ones while the panel is closed, 16 KB each and as much for the graphics card
 
 NSImage iconImage(IconPixels pixels) {
     auto* const kept = new IconPixels(std::move(pixels));
@@ -72,8 +74,9 @@ NSImage Pictures::find(Source source, const std::string& of, int size) {
     if (source == Source::seen)
         use(key);
     const auto [found, added] = images_.try_emplace(key);
+    found->second.used = ++uses_;
     if (!added)
-        return found->second;
+        return found->second.image;
     const std::lock_guard lock(work_->mutex);
     Wanted wanted{std::move(key), source, of, size};
     if (source == Source::seen)
@@ -148,7 +151,7 @@ void Pictures::take() {
     for (Work::Read& each : done) {
         // Not one that was forgotten meanwhile.
         if (const auto found = images_.find(each.key); found != images_.end())
-            found->second = each.icon ? iconImage(std::move(*each.icon)) : NSImage(std::move(each.image));
+            found->second.image = each.icon ? iconImage(std::move(*each.icon)) : NSImage(std::move(each.image));
     }
     changed_();
 }
@@ -163,8 +166,16 @@ void Pictures::closed() {
     std::erase_if(images_, [](const auto& each) {
         // Also those that could not be read, which can be different the next time. The size is between the colons of the
         // key.
-        return !each.second || std::atoi(each.first.c_str() + 2) > IconStore::size;
+        return !each.second.image || std::atoi(each.first.c_str() + 2) > IconStore::size;
     });
+    if (images_.size() <= keptCount)
+        return;
+    std::vector<uint64_t> uses;
+    for (const auto& [key, kept] : images_)
+        uses.push_back(kept.used);
+    const auto oldest = uses.end() - keptCount;
+    std::ranges::nth_element(uses, oldest);
+    std::erase_if(images_, [limit = *oldest](const auto& each) { return each.second.used < limit; });
 }
 
 } // namespace launcher

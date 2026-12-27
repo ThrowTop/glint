@@ -1048,9 +1048,9 @@ void testSavedNames() {
     for (int i = 0; i < 200; ++i)
         replaceFile(top / std::format("a{}", i % 5) / std::format("b{}", i % 20) / std::format("Ünï {}.txt", i), "x");
     const auto paths = [](const FileNames& names) {
-        std::vector<std::wstring> all;
+        std::vector<std::string> all;
         for (uint32_t i = 0; i < names.entries.size(); ++i)
-            all.push_back(std::format(L"{} {} {}", names.path(i), names.entries[i].size, names.entries[i].time));
+            all.push_back(std::format("{} {} {} {}", names.path(i), names.path(i, true), names.entries[i].size, names.entries[i].time));
         std::ranges::sort(all);
         return all;
     };
@@ -1078,7 +1078,7 @@ void testSavedNames() {
     const ReadNames later = readNames(top.wstring(), saved, {});
     expect(same(later) && later.folders < 20, "Only what changed is read, and it is right");
     expect(saveNames(saved, *later.names) && same(readNames(top.wstring(), saved, {})), "also after saving it again");
-    const auto deep = std::ranges::count_if(paths(*later.names), [](const auto& path) { return path.contains(L"er\\new.txt"); });
+    const auto deep = std::ranges::count_if(paths(*later.names), [](const auto& path) { return path.contains("er\\new.txt"); });
     expect(deep == 1, "New folders are read to the bottom");
 
     std::string content = *readFile(saved);

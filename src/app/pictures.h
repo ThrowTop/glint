@@ -31,7 +31,7 @@ public:
     // Empty until it is read, and for what cannot be read. The size is that of the longer side in pixels; icons have
     // their own.
     aui::NSImage find(Source source, const std::string& of, int size);
-    // Not what is still to be read, nor the large ones.
+    // Keeps the small ones used last, so the next opening has them at once: not all, because each file shown has its own.
     void closed();
 
 private:
@@ -46,10 +46,16 @@ private:
     static void read(const std::shared_ptr<Work>& work);
     void take();
 
+    struct Kept {
+        aui::NSImage image; // empty while it is read, and when it cannot be
+        uint64_t used = 0;  // the larger, the later
+    };
+
     void use(const std::string& key);
 
     std::function<void()> changed_;
-    std::unordered_map<std::string, aui::NSImage> images_;
+    std::unordered_map<std::string, Kept> images_;
+    uint64_t uses_ = 0;
     std::vector<std::string> seen_; // keys, the one asked for last at the end
     std::shared_ptr<Work> work_;
 };

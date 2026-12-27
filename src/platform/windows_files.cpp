@@ -11,7 +11,6 @@
 #include <functional>
 #include <map>
 #include <set>
-#include <span>
 #include <thread>
 #include <utility>
 
@@ -19,7 +18,16 @@ namespace launcher {
 
 namespace {
 
-bool isLetter(wchar_t c) { return IsCharAlphaNumericW(c); }
+// Whether the UTF-8 text ends with a letter or digit.
+bool endsWithLetter(std::string_view text) {
+    if (static_cast<uint8_t>(text.back()) < 128)
+        return IsCharAlphaNumericA(text.back());
+    size_t begin = text.size() - 1;
+    while (begin && (text[begin] & 0xC0) == 0x80)
+        --begin;
+    const std::wstring last = toWide(text.substr(begin));
+    return !last.empty() && IsCharAlphaNumericW(last.back());
+}
 
 // Such as of a drive that is gone. One that is still used is only read anew.
 void removeOld(const std::filesystem::path& folder) {
@@ -104,24 +112,24 @@ std::vector<FoundFile> FileSearch::find(
     if (names.empty() || stop.stop_requested())
         return {};
 
-    std::vector<std::wstring> words, places;
-    const std::wstring wanted = smallLetters(toWide(text));
+    std::vector<std::string> words, places;
+    const std::string wanted = toUtf8(smallLetters(toWide(text)));
     for (size_t begin = 0; begin < wanted.size();) {
-        const size_t end = std::min(wanted.find(L' ', begin), wanted.size());
+        const size_t end = std::min(wanted.find(' ', begin), wanted.size());
         if (end > begin) {
-            std::wstring word = wanted.substr(begin, end - begin);
-            std::ranges::replace(word, L'/', L'\\');
-            (word.contains(L'\\') ? places : words).push_back(std::move(word));
+            std::string word = wanted.substr(begin, end - begin);
+            std::ranges::replace(word, '/', '\\');
+            (word.contains('\\') ? places : words).push_back(std::move(word));
         }
         begin = end + 1;
     }
-    const std::wstring whole = words.empty() ? L"" : wanted;
+    const std::string whole = words.empty() ? "" : wanted;
 
-    std::map<std::wstring, int64_t> usedPaths;
-    std::set<std::wstring, std::less<>> usedNames; // to put together the path of few
+    std::map<std::string, int64_t> usedPaths;
+    std::set<std::string, std::less<>> usedNames; // to put together the path of few
     for (const auto& [path, more] : used) {
-        const std::wstring small = smallLetters(toWide(path));
-        usedNames.insert(small.substr(small.rfind(L'\\') + 1));
+        const std::string small = toUtf8(smallLetters(toWide(path)));
+        usedNames.insert(small.substr(small.rfind('\\') + 1));
         usedPaths[small] = more;
     }
 
@@ -130,58 +138,69 @@ std::vector<FoundFile> FileSearch::find(
         const FileNames* names = nullptr;
         uint32_t index = 0;
     };
+    // Only as many as are wanted, the worst of them in front: a letter or two can match a million files.
     std::vector<Match> found;
-    int64_t newest = 0;
+    const auto keep = [&](const Match& match) {
+        if (!count || (found.size() == count && match.score <= found.front().score))
+            return;
+        if (found.size() == count) {
+            std::ranges::pop_heap(found, std::ranges::greater(), &Match::score);
+            found.pop_back();
+        }
+        found.push_back(match);
+        std::ranges::push_heap(found, std::ranges::greater(), &Match::score);
+    };
+    uint32_t newest = 0;
     for (const auto& drive : names)
         for (const FileNames::Entry& entry : drive->entries)
             newest = std::max(newest, entry.time);
     const auto look = [&](const FileNames& drive, uint32_t i) {
         const FileNames::Entry& entry = drive.entries[i];
-        const std::wstring_view name = drive.small(entry);
+        const std::string_view name = drive.small(entry);
         int64_t score = 0;
         bool all = true;
-        for (const std::wstring& word : words) {
+        for (const std::string& word : words) {
             const size_t at = name.find(word);
-            if (at == std::wstring_view::npos) {
+            if (at == std::string_view::npos) {
                 all = false;
                 break;
             }
-            score += at == 0 ? 60 : !isLetter(name[at - 1]) ? 40 : 0;
+            score += at == 0 ? 60 : !endsWithLetter(name.substr(0, at)) ? 40 : 0;
         }
         if (!all)
             return;
         if (!places.empty()) {
-            const std::wstring path = smallLetters(drive.path(i));
-            if (!std::ranges::all_of(places, [&](const std::wstring& place) { return path.contains(place); }))
+            const std::string path = drive.path(i, true);
+            if (!std::ranges::all_of(places, [&](const std::string& place) { return path.contains(place); }))
                 return;
         }
         if (words.empty()) {
             if (!entry.folder)
-                found.push_back({entry.time, &drive, i});
+                keep({entry.time, &drive, i});
             return;
         }
-        if (name == whole || (name.starts_with(whole) && name.find(L'.', whole.size()) == whole.size()))
+        if (name == whole || (name.starts_with(whole) && name.find('.', whole.size()) == whole.size()))
             score += 100;
         score += entry.folder ? 15 : 0;
-        score -= std::min<int64_t>(entry.length, 60) / 2;
+        // Letters, not bytes.
+        score -= std::min<int64_t>(std::ranges::count_if(name, [](char c) { return (c & 0xC0) != 0x80; }), 60) / 2;
         // What was changed lately is wanted more often.
-        const int64_t days = std::max<int64_t>(newest - entry.time, 0) / 86400;
+        const uint32_t days = (newest - entry.time) / 86400;
         score += days < 2 ? 25 : days < 14 ? 15 : days < 90 ? 8 : 0;
         if (!usedNames.empty() && usedNames.contains(name)) {
-            if (const auto known = usedPaths.find(smallLetters(drive.path(i))); known != usedPaths.end())
+            if (const auto known = usedPaths.find(drive.path(i, true)); known != usedPaths.end())
                 score += known->second;
         }
-        found.push_back({score, &drive, i});
+        keep({score, &drive, i});
     };
     for (const auto& drive : names)
         for (uint32_t i = 0; i < drive->entries.size(); ++i)
             look(*drive, i);
-    count = std::min(count, found.size());
-    std::ranges::partial_sort(found, found.begin() + static_cast<ptrdiff_t>(count), std::ranges::greater(), &Match::score);
+    std::ranges::sort_heap(found, std::ranges::greater(), &Match::score);
     std::vector<FoundFile> files;
-    for (const Match& match : std::span(found).first(count)) {
+    for (const Match& match : found) {
         const FileNames::Entry& entry = match.names->entries[match.index];
-        files.push_back({toUtf8(match.names->path(match.index)), entry.folder, entry.folder ? 0 : entry.size, entry.time});
+        files.push_back({match.names->path(match.index), entry.folder != 0, entry.folder ? 0 : entry.size, entry.time});
     }
     return files;
 }

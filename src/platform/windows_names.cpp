@@ -1,6 +1,7 @@
 #include "platform/windows_names.h"
 
 #include "core/store.h"
+#include "platform/windows_text.h"
 
 #include <windows.h>
 
@@ -23,8 +24,9 @@ namespace launcher {
 namespace {
 
 // Another one when the form of the file or what is left out changes.
-constexpr std::string_view header = "launcher files 1\n";
+constexpr std::string_view header = "launcher files 2\n";
 constexpr uint32_t none = UINT32_MAX;
+constexpr size_t longest = (1 << 15) - 1; // name, in bytes
 // So the file stays below some tens of megabytes.
 constexpr size_t mostEntries = 3'000'000;
 // The journal is 32 MB on most drives. The file is written anew when this much of it had to be read.
@@ -63,6 +65,8 @@ HANDLE openFolder(const std::wstring& path, DWORD access) {
     return CreateFileW(path.c_str(), access, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
         FILE_FLAG_BACKUP_SEMANTICS, nullptr);
 }
+
+uint32_t shortTime(int64_t time) { return static_cast<uint32_t>(std::clamp<int64_t>(time, 0, UINT32_MAX)); }
 
 int64_t seconds(int64_t ticks) { return ticks / 10'000'000 - 11'644'473'600; }
 
@@ -210,7 +214,7 @@ std::shared_ptr<FileNames> renew(
     std::vector<int64_t> times(changed.size());
     std::atomic<size_t> following = 0;
     // By number, because a folder above can have another name now. One that is gone has nothing in it.
-    const std::wstring root = old.path(0);
+    const std::wstring root = toWide(old.path(0));
     const Handle drive(openFolder(root, FILE_READ_ATTRIBUTES));
     const auto open = [&](uint64_t number) {
         FILE_ID_DESCRIPTOR id{.dwSize = sizeof(id), .Type = FileIdType};
@@ -236,19 +240,19 @@ std::shared_ptr<FileNames> renew(
 
     auto names = std::make_shared<FileNames>();
     names->entries.reserve(old.entries.size() + 1000);
-    names->text.reserve(old.text.size() + 20'000);
+    names->text.reserve(old.text.size() + 40'000);
     std::vector<uint32_t> now(old.entries.size(), none);
     for (uint32_t i = 0; i < old.entries.size(); ++i) {
         const FileNames::Entry& entry = old.entries[i];
         if (entry.parent == i) {
-            now[i] = names->add(none, old.name(entry), true, entry.size, entry.time);
+            now[i] = names->add(std::nullopt, old, entry);
             continue;
         }
         if (now[entry.parent] == none)
             continue;
         const auto parent = place.empty() || !old.entries[entry.parent].folder ? place.end() : place.find(entry.parent);
         if (parent == place.end()) {
-            now[i] = names->add(now[entry.parent], old.name(entry), entry.folder, entry.size, entry.time);
+            now[i] = names->add(now[entry.parent], old, entry);
             continue;
         }
         // Its files are added below. A folder that is still there keeps what it has, also with another name.
@@ -267,13 +271,13 @@ std::shared_ptr<FileNames> renew(
         if (parent == none)
             continue;
         if (times[i] && names->entries[parent].parent != parent)
-            names->entries[parent].time = times[i];
+            names->entries[parent].time = shortTime(times[i]);
         for (const Found& entry : found[i]) {
             if (entry.folder && !still.contains(entry.size))
                 continue;
             const uint32_t index = names->add(parent, entry.name, entry.folder, entry.size, entry.time);
             if (entry.folder)
-                fresh.push_back({index, names->path(index)});
+                fresh.push_back({index, toWide(names->path(index))});
         }
     }
     folders = changed.size() + readBelow(*names, std::move(fresh), stop);
@@ -321,44 +325,75 @@ std::shared_ptr<FileNames> load(const std::filesystem::path& file) {
     std::string_view rest = content;
     auto names = std::make_shared<FileNames>();
     const auto journal = number(rest), next = number(rest), count = number(rest), letters = number(rest);
-    if (!letters || *count > mostEntries || *letters > rest.size() / sizeof(wchar_t))
+    if (!letters || *count > mostEntries || *letters > rest.size())
         return nullptr;
     names->journal = *journal;
     names->next = static_cast<int64_t>(*next);
-    names->text.resize(*letters);
-    std::memcpy(names->text.data(), rest.data(), *letters * sizeof(wchar_t));
-    rest.remove_prefix(*letters * sizeof(wchar_t));
+    names->text = rest.substr(0, *letters);
+    rest.remove_prefix(*letters);
     names->entries.reserve(*count);
     uint64_t at = 0;
     for (uint32_t i = 0; i < *count; ++i) {
-        const auto above = number(rest), length = number(rest), size = number(rest), time = number(rest);
+        const auto above = number(rest), length = number(rest), small = number(rest), size = number(rest), time = number(rest);
         // The lowest bit of the length tells a folder.
-        if (!time || *above > i || (!*above && i) || *length >> 1 > UINT16_MAX || at + (*length >> 1) > *letters)
+        if (!time || *above > i || (!*above && i) || *length >> 1 > longest || *small > longest || *time > UINT32_MAX ||
+            at + (*length >> 1) + *small > *letters)
             return nullptr;
-        names->entries.push_back({i - static_cast<uint32_t>(*above), static_cast<uint32_t>(at),
-            static_cast<uint16_t>(*length >> 1), (*length & 1) != 0, *size, static_cast<int64_t>(*time)});
-        at += *length >> 1;
+        names->entries.push_back({.size = *size, .parent = i - static_cast<uint32_t>(*above), .name = static_cast<uint32_t>(at),
+            .time = static_cast<uint32_t>(*time), .length = static_cast<uint32_t>(*length >> 1), .small = static_cast<uint32_t>(*small),
+            .folder = static_cast<uint32_t>(*length & 1)});
+        at += (*length >> 1) + *small;
     }
     return names->entries.empty() ? nullptr : names;
 }
 
 } // namespace
 
-std::wstring FileNames::path(uint32_t index) const {
+std::string FileNames::path(uint32_t index, bool inSmall) const {
     const Entry& entry = entries[index];
+    const std::string_view own = inSmall ? small(entry) : name(entry);
     if (entry.parent == index)
-        return std::wstring(name(entry));
-    std::wstring above = path(entry.parent);
-    if (!above.ends_with(L'\\'))
-        above += L'\\';
-    return above.append(name(entry));
+        return std::string(own);
+    std::string above = path(entry.parent, inSmall);
+    if (!above.ends_with('\\'))
+        above += '\\';
+    return above.append(own);
 }
 
-uint32_t FileNames::add(uint32_t parent, std::wstring_view name, bool folder, uint64_t size, int64_t time) {
+uint32_t FileNames::add(std::optional<uint32_t> parent, std::wstring_view name, bool folder, uint64_t size, int64_t time) {
     const auto index = static_cast<uint32_t>(entries.size());
-    entries.push_back({parent == none ? index : parent, static_cast<uint32_t>(text.size()),
-        static_cast<uint16_t>(name.size()), folder, size, time});
-    text += name;
+    const size_t begin = text.size();
+    size_t length = name.size(), small = 0;
+    if (std::ranges::all_of(name, [](wchar_t c) { return c < 128; })) {
+        length = std::min(length, longest);
+        const auto letters = name.substr(0, length);
+        for (const wchar_t c : letters)
+            text += static_cast<char>(c);
+        if (std::ranges::any_of(letters, [](wchar_t c) { return c >= 'A' && c <= 'Z'; })) {
+            for (const wchar_t c : letters)
+                text += static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
+            small = length;
+        }
+    } else {
+        const std::string own = toUtf8(name).substr(0, longest), lower = toUtf8(smallLetters(std::wstring(name))).substr(0, longest);
+        length = own.size();
+        text += own;
+        if (lower != own) {
+            text += lower;
+            small = lower.size();
+        }
+    }
+    entries.push_back({.size = size, .parent = parent.value_or(index), .name = static_cast<uint32_t>(begin), .time = shortTime(time),
+        .length = static_cast<uint32_t>(length), .small = static_cast<uint32_t>(small), .folder = folder});
+    return index;
+}
+
+uint32_t FileNames::add(std::optional<uint32_t> parent, const FileNames& from, const Entry& entry) {
+    const auto index = static_cast<uint32_t>(entries.size());
+    entries.push_back(entry);
+    entries.back().parent = parent.value_or(index);
+    entries.back().name = static_cast<uint32_t>(text.size());
+    text.append(from.text, entry.name, size_t(entry.length) + entry.small);
     return index;
 }
 
@@ -385,7 +420,7 @@ ReadNames readNames(const std::wstring& root, const std::filesystem::path& file,
     ReadNames result;
     std::shared_ptr<FileNames> names = file.empty() || !journal.id || !top ? nullptr : load(file);
     if (names && names->journal == journal.id && names->next <= journal.next && names->entries[0].size == top &&
-        names->name(names->entries[0]) == root) {
+        names->name(names->entries[0]) == toUtf8(root)) {
         if (const auto folders = journal.since(names->next)) {
             result.save = journal.next - names->next > farBehind;
             std::vector<uint32_t> changed;
@@ -403,15 +438,17 @@ ReadNames readNames(const std::wstring& root, const std::filesystem::path& file,
     }
     if (!names && !stop.stop_requested()) {
         names = std::make_shared<FileNames>();
-        const uint32_t first = names->add(none, root, true, top, 0);
+        const uint32_t first = names->add(std::nullopt, root, true, top, 0);
         result.folders = readBelow(*names, {{first, root}}, stop);
         result.save = true;
+        // They have grown step by step, up to half more than is used.
+        names->entries.shrink_to_fit();
+        names->text.shrink_to_fit();
     }
     if (stop.stop_requested())
         return {};
     names->journal = journal.id;
     names->next = journal.next;
-    names->lower = smallLetters(names->text);
     result.names = std::move(names);
     return result;
 }
@@ -420,18 +457,19 @@ bool saveNames(const std::filesystem::path& file, const FileNames& names) {
     if (!names.journal || names.entries.size() > mostEntries)
         return false;
     std::string content;
-    content.reserve(names.text.size() * sizeof(wchar_t) + names.entries.size() * 12);
+    content.reserve(names.text.size() + names.entries.size() * 13);
     append(content, names.journal);
     append(content, static_cast<uint64_t>(names.next));
     append(content, names.entries.size());
     append(content, names.text.size());
-    content.append(reinterpret_cast<const char*>(names.text.data()), names.text.size() * sizeof(wchar_t));
+    content += names.text;
     for (uint32_t i = 0; i < names.entries.size(); ++i) {
         const FileNames::Entry& entry = names.entries[i];
         append(content, i - entry.parent);
-        append(content, uint64_t(entry.length) << 1 | (entry.folder ? 1 : 0));
+        append(content, uint64_t(entry.length) << 1 | entry.folder);
+        append(content, entry.small);
         append(content, entry.size);
-        append(content, static_cast<uint64_t>(std::max<int64_t>(entry.time, 0)));
+        append(content, entry.time);
     }
     COMPRESSOR_HANDLE packer = nullptr;
     if (!CreateCompressor(COMPRESS_ALGORITHM_XPRESS_HUFF, nullptr, &packer))
