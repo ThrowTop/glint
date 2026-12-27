@@ -4,6 +4,10 @@
 #include "platform/windows_startup.h"
 #include "platform/windows_winrt.h"
 
+#include <windows.h>
+
+#include <string>
+
 using namespace aui;
 
 namespace {
@@ -38,13 +42,16 @@ struct LauncherApp : App<LauncherApp> {
 
 int main() {
     const bool restarted = launcher::waitForTheOneBefore();
-    if (!launcher::isOnlyLauncher())
+    const std::string query = launcher::queryOf(GetCommandLineW());
+    if (!launcher::isOnlyLauncher(query))
         return 0;
     launcher::workInHomeFolder();
     launcher::PanelModel panel;
     model = &panel;
-    DispatchQueue::main.async([restarted] {
+    DispatchQueue::main.async([restarted, query] {
         model->start();
+        if (!query.empty())
+            model->request({.show = true, .query = query});
         // Nothing else would tell.
         if (restarted)
             launcher::notify("Glint", "Restarted");

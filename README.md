@@ -39,6 +39,8 @@ the documentation, `play` the games, `theme` changes the look, "Left Half" moves
 Each is an extension in Lua and can be switched off in the settings (Ctrl+, then Extensions). `ext new name` begins one of your own;
 `docs/extensions.md` says how they work.
 
+Another program can open Glint with something typed: `glint.exe --query "c "`.
+
 ## config.lua
 
 In the data folder (Settings, General, Open). Everything in it is optional:

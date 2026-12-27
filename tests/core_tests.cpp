@@ -1,10 +1,12 @@
 #include "core/calculator.h"
+#include "core/clips.h"
 #include "core/config.h"
 #include "core/hotkey.h"
 #include "core/icon_store.h"
 #include "core/search.h"
 #include "core/store.h"
 
+#include <algorithm>
 #include <chrono>
 #include <filesystem>
 #include <format>
@@ -292,6 +294,60 @@ void testHotkeys() {
         "Keys of the panel are what types nothing");
 }
 
+void testClips() {
+    const auto clip = [](std::string text, uint64_t bytes = 0) {
+        Clip made{.bytes = bytes ? bytes : text.size(), .hash = clipHash(text)};
+        made.text = std::move(text);
+        return made;
+    };
+    const auto texts = [](const Clips& clips) {
+        std::string all;
+        for (const Clip& each : clips.all)
+            all += each.text + (each.pinned ? "* " : " ");
+        return all;
+    };
+    const ClipLimits three{.count = 3, .bytes = 100};
+    Clips clips;
+    clips.add(clip("a"), three);
+    const uint64_t b = clips.add(clip("b"), three).id;
+    clips.add(clip("c"), three);
+    expect(texts(clips) == "c b a ", "The latest is first");
+    const Clips::Added again = clips.add(clip("a"), three);
+    expect(again.known && again.id == 1 && again.dropped.empty() && texts(clips) == "a c b ", "The same again only moves to the top");
+    expect(clips.pin(b, true) && !clips.pin(99, true), "One can be pinned");
+    clips.add(clip("d"), three);
+    expect(texts(clips) == "d a c b* ", "A pinned one does not count");
+    const Clips::Added fifth = clips.add(clip("e"), three);
+    expect(texts(clips) == "e d a b* " && fifth.dropped.size() == 1 && fifth.dropped[0].text == "c", "and stays when the oldest goes");
+    clips.add(clip("b"), three);
+    expect(texts(clips) == "b* e d a ", "Copied again it is still pinned");
+
+    clips.add(clip("large", 99), three);
+    expect(texts(clips) == "large b* e ", "The size counts too");
+    expect(clips.add(clip("larger", 101), three).id == 0 && texts(clips) == "large b* e ", "What is larger than all may be is not kept");
+    clips.pin(b, false);
+    expect(clips.add(clip("f"), {.count = 1, .bytes = 100}).dropped.size() == 3 && texts(clips) == "f ", "Smaller limits count at once");
+
+    clips.add(clip("two\nlines\t\u00E9 1 2 3\n"), three);
+    clips.add(clip(""), three);
+    clips.all[0].picture = clips.all[0].apart = true;
+    clips.pin(clips.all[1].id, true);
+    const std::string written = writeClips(clips);
+    const auto read = readClips(written);
+    expect(read && read->all == clips.all && read->last == clips.last, "They are read back as they were");
+    expect(readClips(writeClips({})) && !readClips("") && !readClips("launcher clips 9 1\n") && !readClips(written + "x"),
+        "Anything else is not read");
+    for (size_t length = 0; length < written.size(); ++length) {
+        const auto part = readClips(written.substr(0, length));
+        expect(!part || part->all.size() < clips.all.size(), "nor half of one");
+    }
+
+    expect(clips.clear().size() == 2 && clips.all.size() == 1 && clips.all[0].pinned, "Clearing leaves the pinned ones");
+    const uint64_t left = clips.all[0].id;
+    expect(clips.remove(left).has_value() && !clips.remove(left) && clips.all.empty(), "One can be removed");
+    expect(clips.add(clip("new"), three).id > left, "A number is used once");
+}
+
 // Typing waits for the search, so a query over far more items than Windows has must stay well inside one picture.
 void testSpeed() {
     std::vector<Item> many;
@@ -327,6 +383,7 @@ int main() {
     testAliases();
     testCalculator();
     testHotkeys();
+    testClips();
     testSpeed();
     std::println("{}", failures ? std::format("{} failed", failures) : "All passed");
     return failures ? 1 : 0;

@@ -1,12 +1,15 @@
 #include "platform/windows_preview.h"
 
+#include "platform/windows_clipboard.h"
 #include "platform/windows_text.h"
 
 #include <windows.h>
 
 #include <objbase.h>
 #include <shellapi.h>
+#include <shlwapi.h>
 #include <shobjidl_core.h>
+#include <wincodec.h>
 #include <wrl/client.h>
 
 #include <algorithm>
@@ -54,6 +57,36 @@ std::shared_ptr<const Picture> pictureOf(const std::wstring& path, int size, SII
         for (size_t color = i; color < i + 3; ++color)
             pixels[color] = std::min(pixels[color], pixels[i + 3]);
     }
+    return picture;
+}
+
+// The same from the content of an image file.
+std::shared_ptr<const Picture> pictureIn(std::string_view content, int size) {
+    using Microsoft::WRL::ComPtr;
+    ComPtr<IWICImagingFactory> factory;
+    ComPtr<IStream> stream;
+    ComPtr<IWICBitmapDecoder> decoder;
+    ComPtr<IWICBitmapFrameDecode> frame;
+    ComPtr<IWICBitmapScaler> scaler;
+    ComPtr<IWICBitmapSource> pixels;
+    UINT width = 0, height = 0;
+    stream.Attach(SHCreateMemStream(reinterpret_cast<const BYTE*>(content.data()), static_cast<UINT>(content.size())));
+    if (!stream || FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&factory))) ||
+        FAILED(factory->CreateDecoderFromStream(stream.Get(), nullptr, WICDecodeMetadataCacheOnDemand, &decoder)) ||
+        FAILED(decoder->GetFrame(0, &frame)) || FAILED(frame->GetSize(&width, &height)) || !width || !height)
+        return nullptr;
+    const double scale = std::min(1.0, static_cast<double>(size) / std::max(width, height));
+    width = std::max(1u, static_cast<UINT>(width * scale));
+    height = std::max(1u, static_cast<UINT>(height * scale));
+    auto picture = std::make_shared<Picture>();
+    picture->width = static_cast<int>(width);
+    picture->height = static_cast<int>(height);
+    picture->pixels.resize(static_cast<size_t>(width) * height * 4);
+    if (FAILED(factory->CreateBitmapScaler(&scaler)) ||
+        FAILED(scaler->Initialize(frame.Get(), width, height, WICBitmapInterpolationModeFant)) ||
+        FAILED(WICConvertBitmapSource(GUID_WICPixelFormat32bppPBGRA, scaler.Get(), &pixels)) ||
+        FAILED(pixels->CopyPixels(nullptr, width * 4, static_cast<UINT>(picture->pixels.size()), picture->pixels.data())))
+        return nullptr;
     return picture;
 }
 
@@ -136,6 +169,14 @@ FilePreview previewFile(const std::string& path, int size) {
     FilePreview preview;
     const std::wstring wide = toWide(path);
     const std::filesystem::path file(wide);
+    // Of the clipboard history. Windows cannot read these.
+    if (isProtected(file)) {
+        if (const auto content = readProtected(file)) {
+            preview.picture = pictureIn(*content, size);
+            preview.facts = {{"Kind", "Picture"}, {"Size", sizeText(content->size())}};
+        }
+        return preview;
+    }
     std::error_code error;
     const bool folder = std::filesystem::is_directory(file, error);
     if (!folder)

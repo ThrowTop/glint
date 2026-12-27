@@ -3,11 +3,12 @@
 #include "core/store.h"
 #include "platform/windows_actions.h"
 #include "platform/windows_apps.h"
+#include "platform/windows_clipboard.h"
 #include "platform/windows_desktop.h"
 #include "platform/windows_program.h"
-#include "platform/windows_winrt.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <optional>
 
 namespace launcher {
@@ -239,16 +240,41 @@ int copyPictureOf(lua_State* state) {
     return 1;
 }
 
+// The number of an entry of the clipboard history, as clipboardHistory gives it.
+uint64_t entryId(lua_State* state) { return std::strtoull(luaL_checkstring(state, 1), nullptr, 10); }
+
 int restoreClipboard(lua_State* state) {
-    luaL_checkstring(state, 1);
-    lua_pushboolean(state, restoreClipboardEntry(text(state, 1)));
+    const uint64_t id = entryId(state);
+    const auto& history = extensionOf(state).clipboard();
+    lua_pushboolean(state, history && history->copy(id));
     return 1;
 }
 
 int deleteClipboard(lua_State* state) {
-    luaL_checkstring(state, 1);
-    lua_pushboolean(state, deleteClipboardEntry(text(state, 1)));
+    const uint64_t id = entryId(state);
+    const auto& history = extensionOf(state).clipboard();
+    lua_pushboolean(state, history && history->remove(id));
     return 1;
+}
+
+int pinClipboard(lua_State* state) {
+    const uint64_t id = entryId(state);
+    const auto& history = extensionOf(state).clipboard();
+    lua_pushboolean(state, history && history->pin(id, lua_toboolean(state, 2)));
+    return 1;
+}
+
+int clearClipboard(lua_State* state) {
+    const auto& history = extensionOf(state).clipboard();
+    lua_pushboolean(state, history && history->clear());
+    return 1;
+}
+
+int recordClipboardOf(lua_State* state) {
+    const double count = luaL_checknumber(state, 1), megabytes = luaL_checknumber(state, 2);
+    extensionOf(state).recordClipboard({.count = static_cast<size_t>(std::clamp(count, 1.0, 5000.0)),
+        .bytes = static_cast<uint64_t>(std::clamp(megabytes, 1.0, 10000.0) * 1024 * 1024)});
+    return 0;
 }
 
 constexpr ApiFunction functions[] = {
@@ -256,7 +282,8 @@ constexpr ApiFunction functions[] = {
     {"copy", copy}, {"clipboard", clipboard}, {"processes", processes}, {"endProcess", endProcess}, {"apps", apps},
     {"uninstall", uninstall}, {"windows", windows}, {"showWindow", showWindow}, {"closeWindow", closeWindow},
     {"userFolder", userFolder}, {"list", list}, {"restoreClipboard", restoreClipboard},
-    {"deleteClipboard", deleteClipboard}, {"copyFiles", copyFilesOf}, {"copyPicture", copyPictureOf},
+    {"deleteClipboard", deleteClipboard}, {"pinClipboard", pinClipboard}, {"clearClipboard", clearClipboard},
+    {"recordClipboard", recordClipboardOf}, {"copyFiles", copyFilesOf}, {"copyPicture", copyPictureOf},
     {"recycle", recycleOf}, {"move", move}, {"info", info}, {"makeFolder", makeFolder}};
 
 } // namespace

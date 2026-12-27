@@ -82,6 +82,9 @@ struct ClipboardPart {
 
 // The same thing in several forms.
 bool putOnClipboard(std::initializer_list<ClipboardPart> parts) {
+    // The clipboard is the same on every desktop, so that of a trial would be the owner's.
+    if (GetEnvironmentVariableW(L"GLINT_DATA", nullptr, 0))
+        return true;
     // Another program can have the clipboard open for a moment.
     bool open = false;
     for (int attempt = 0; attempt < 10 && !(open = OpenClipboard(nullptr)); ++attempt)
@@ -110,16 +113,17 @@ bool putOnClipboard(UINT format, const void* content, size_t bytes) {
 }
 
 // The rows of a picture as the clipboard has them (CF_DIB), or nothing.
-std::string readBitmap(const std::string& path) {
+std::string readBitmap(std::string_view content) {
     using Microsoft::WRL::ComPtr;
     ComPtr<IWICImagingFactory> factory;
+    ComPtr<IStream> stream;
     ComPtr<IWICBitmapDecoder> decoder;
     ComPtr<IWICBitmapFrameDecode> frame;
     ComPtr<IWICBitmapSource> pixels;
     UINT width = 0, height = 0;
-    if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&factory))) ||
-        FAILED(factory->CreateDecoderFromFilename(
-            toWide(path).c_str(), nullptr, GENERIC_READ, WICDecodeMetadataCacheOnDemand, &decoder)) ||
+    stream.Attach(SHCreateMemStream(reinterpret_cast<const BYTE*>(content.data()), static_cast<UINT>(content.size())));
+    if (!stream || FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&factory))) ||
+        FAILED(factory->CreateDecoderFromStream(stream.Get(), nullptr, WICDecodeMetadataCacheOnDemand, &decoder)) ||
         FAILED(decoder->GetFrame(0, &frame)) ||
         FAILED(WICConvertBitmapSource(GUID_WICPixelFormat32bppBGRA, frame.Get(), &pixels)) ||
         FAILED(pixels->GetSize(&width, &height)) || !width || !height || uint64_t(width) * height > 250'000'000)
@@ -226,18 +230,21 @@ bool copyFiles(const std::vector<std::string>& paths) {
 }
 
 bool copyPicture(const std::string& path) {
+    const auto content = readFile(std::filesystem::path(toWide(path)));
+    return content && copyPictureContent(*content);
+}
+
+bool copyPictureContent(std::string_view content) {
     const HRESULT com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-    const std::string bitmap = readBitmap(path);
+    const std::string bitmap = readBitmap(content);
     if (SUCCEEDED(com))
         CoUninitialize();
     if (bitmap.empty())
         return false;
     // Transparent parts are only kept in a PNG.
-    const std::filesystem::path file = toWide(path);
-    if (_wcsicmp(file.extension().c_str(), L".png") == 0) {
+    if (content.starts_with("\x89PNG")) {
         static const UINT png = RegisterClipboardFormatW(L"PNG");
-        if (const auto content = readFile(file))
-            return putOnClipboard({{png, *content}, {CF_DIB, bitmap}});
+        return putOnClipboard({{png, content}, {CF_DIB, bitmap}});
     }
     return putOnClipboard(CF_DIB, bitmap.data(), bitmap.size());
 }

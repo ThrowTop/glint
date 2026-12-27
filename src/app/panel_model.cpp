@@ -63,7 +63,8 @@ PanelModel::PanelModel()
                           show();
                       session_.showFiles(std::move(files));
                       follow(0);
-                  }}),
+                  },
+              .listensToClipboard = !GetEnvironmentVariableW(L"GLINT_DATA", nullptr, 0)}),
       size_(windowSize()),
       shortcut_([this, alive = std::weak_ptr(alive_)](Shortcut::Request what) {
           DispatchQueue::main.async(guard(alive, [this, what] { request(what); }));
@@ -368,14 +369,15 @@ void PanelModel::request(Shortcut::Request what) {
             MessageBeep(MB_ICONWARNING);
         return;
     }
-    const std::string wanted = use.starts_with("query ") ? use.substr(6) : "";
+    const std::string wanted = what.show ? what.query : use.starts_with("query ") ? use.substr(6) : "";
     // The shortcut that opened it closes it again.
     if (!what.show && shown_ && opened_ == what.shortcut)
         return hide();
     opened_ = what.shortcut;
     if (!wanted.empty())
         leftQuery_.clear(); // instead of it
-    if (!shown_)
+    // Another program that asks can have come before an open one.
+    if (!shown_ || !what.query.empty())
         show();
     if (!wanted.empty())
         openWith(wanted);

@@ -8,11 +8,14 @@
 #include "lua/state.h"
 #include "platform/windows_actions.h"
 #include "platform/windows_apps.h"
+#include "platform/windows_clipboard.h"
 #include "platform/windows_database.h"
 #include "platform/windows_environment.h"
 #include "platform/windows_files.h"
 #include "platform/windows_names.h"
+#include "platform/windows_preview.h"
 #include "platform/windows_program.h"
+#include "platform/windows_shortcut.h"
 
 #include <windows.h>
 
@@ -22,6 +25,7 @@
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <cstring>
 #include <deque>
 #include <filesystem>
 #include <format>
@@ -1358,6 +1362,301 @@ void testBundled() {
     expect(options > 25, std::format("There are {} settings", options));
 }
 
+void testStart() {
+    expect(queryOf(LR"("C:\Program Files\Glint\glint.exe" --query "c ")") == "c ", "What to type, with its space");
+    expect(queryOf(L"glint.exe --query c") == "c" && queryOf(L"glint.exe --query \"say \\\"hi\\\" \u0416\"") == "say \"hi\" \u0416",
+        "Quotes and any letter");
+    expect(queryOf(L"glint.exe --query \"one\ntwo\"") == "one two", "One line");
+    for (const wchar_t* const line : {L"glint.exe", L"glint.exe --query", L"glint.exe --query \"\"", L"glint.exe c",
+             L"glint.exe --restarted 12", L"\"C:\\a --query b\\glint.exe\""})
+        expect(queryOf(line).empty(), "Nothing to type: " + toUtf8Text(line));
+}
+
+std::string stationName(HWINSTA station) {
+    wchar_t name[256] = L"";
+    DWORD bytes = 0;
+    GetUserObjectInformationW(station, UOI_NAME, name, sizeof(name), &bytes);
+    return toUtf8Text(name);
+}
+
+// Runs this part again in a window station of its own, because each has its own clipboard and that of the owner is not
+// for tests: neither to read nor to write.
+void runElsewhere() {
+    const HWINSTA own = GetProcessWindowStation();
+    const HWINSTA station = CreateWindowStationW(nullptr, 0, WINSTA_ALL_ACCESS | GENERIC_READ | GENERIC_WRITE, nullptr);
+    if (!station || !SetProcessWindowStation(station)) {
+        expect(false, std::format("A window station can be made, error {}", GetLastError()));
+        return;
+    }
+    const HDESK desktop = CreateDesktopW(L"glint-tests", nullptr, nullptr, 0, GENERIC_ALL, nullptr);
+    SetProcessWindowStation(own);
+    std::wstring place = std::filesystem::path(stationName(station)).wstring() + L"\\glint-tests";
+    std::wstring line = std::wstring(GetCommandLineW());
+    STARTUPINFOW start{.cb = sizeof(start), .lpDesktop = place.data(), .dwFlags = STARTF_USESTDHANDLES,
+        .hStdInput = GetStdHandle(STD_INPUT_HANDLE), .hStdOutput = GetStdHandle(STD_OUTPUT_HANDLE), .hStdError = GetStdHandle(STD_ERROR_HANDLE)};
+    PROCESS_INFORMATION process{};
+    DWORD code = 1;
+    if (desktop && CreateProcessW(nullptr, line.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr, nullptr, &start, &process)) {
+        WaitForSingleObject(process.hProcess, 15000);
+        GetExitCodeProcess(process.hProcess, &code);
+        TerminateProcess(process.hProcess, 1);
+        CloseHandle(process.hThread);
+        CloseHandle(process.hProcess);
+    }
+    expect(code == 0, std::format("The clipboard part in {} ended with {}", stationName(station), code));
+    CloseDesktop(desktop);
+    CloseWindowStation(station);
+}
+
+struct Format {
+    UINT id;
+    std::string content;
+};
+Format unicodeText(std::wstring_view text) {
+    std::wstring ended(text);
+    return {CF_UNICODETEXT, std::string(reinterpret_cast<const char*>(ended.c_str()), (ended.size() + 1) * sizeof(wchar_t))};
+}
+Format named(const wchar_t* name, std::string content) { return {RegisterClipboardFormatW(name), std::move(content)}; }
+
+// As another program copies.
+void copyAs(const std::vector<Format>& formats) {
+    const HWND window = CreateWindowExW(0, L"STATIC", nullptr, 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, nullptr, nullptr);
+    bool open = false;
+    for (int i = 0; i < 100 && !(open = OpenClipboard(window)); ++i)
+        Sleep(10);
+    expect(open, "The test can copy");
+    EmptyClipboard();
+    for (const Format& format : formats) {
+        const HGLOBAL memory = GlobalAlloc(GMEM_MOVEABLE, format.content.size());
+        std::memcpy(GlobalLock(memory), format.content.data(), format.content.size());
+        GlobalUnlock(memory);
+        SetClipboardData(format.id, memory);
+    }
+    CloseClipboard();
+    DestroyWindow(window);
+}
+
+// Rows of points as programs copy them.
+Format bitmapOf(int width, int height, uint32_t color) {
+    BITMAPINFOHEADER header{.biSize = sizeof(header), .biWidth = width, .biHeight = height, .biPlanes = 1, .biBitCount = 32};
+    std::string content(reinterpret_cast<const char*>(&header), sizeof(header));
+    for (int i = 0; i < width * height; ++i) {
+        const uint32_t point = color + static_cast<uint32_t>(i % 200);
+        content.append(reinterpret_cast<const char*>(&point), sizeof(point));
+    }
+    return {CF_DIB, content};
+}
+
+size_t filesIn(const std::filesystem::path& folder) {
+    std::error_code error;
+    size_t count = 0;
+    for (const auto& file : std::filesystem::directory_iterator(folder, error))
+        count += file.is_regular_file();
+    return count;
+}
+
+void testClipboard() {
+    if (stationName(GetProcessWindowStation()) == "WinSta0")
+        return runElsewhere();
+    const auto folder = root / "clipboard";
+    const auto texts = [](ClipboardHistory& history, std::string_view wanted = "", size_t count = 300) {
+        std::string all;
+        const auto found = history.find(wanted, count);
+        if (!found)
+            return std::string("unreadable");
+        for (const ClipboardHistory::Entry& entry : *found)
+            all += (entry.picture.empty() ? entry.text.substr(0, 20) : "[" + entry.text + "]") + (entry.pinned ? "*|" : "|");
+        return all;
+    };
+
+    // The store by itself.
+    const std::string longer = "Long " + std::string(5000, 'x') + " \u00C9nd";
+    {
+        ClipboardHistory history(folder);
+        expect(texts(history).empty() && !std::filesystem::exists(folder), "It begins empty and makes nothing");
+        expect(history.add("first secret", false, 1) && history.add(longer, false, 2) && history.add("third", false, 3), "Texts are kept");
+        expect(texts(history) == "third|" + longer.substr(0, 20) + "|first secret|", "the latest first: " + texts(history));
+        expect(texts(history, "\u00E9ND") == longer.substr(0, 20) + "|" && texts(history, "SECRET") == "first secret|" &&
+                   texts(history, "none").empty(),
+            "Search finds the end of long ones, and small and large letters");
+        expect(history.find("", 1)->size() == 1, "Only as many as wanted");
+        expect(history.find(longer.substr(0, 50), 9)->at(0).text == longer, "A long one is whole");
+        expect(history.pin(1, true) && !history.pin(9, true), "One is pinned");
+        expect(history.find("", 1)->size() == 2, "Pinned ones are always shown");
+    }
+    for (const auto& file : std::filesystem::directory_iterator(folder)) {
+        const std::string content = readFile(file.path()).value_or("");
+        expect(!content.contains("secret") && !content.contains("xxxx"), "Nothing readable is on the disk");
+    }
+    expect(filesIn(folder) == 2, "The long one has a file");
+    {
+        ClipboardHistory history(folder);
+        expect(texts(history).ends_with("first secret*|") && history.find("", 9)->size() == 3, "All is there after a restart");
+        history.limit({.count = 1, .bytes = 1000000});
+        history.add("fourth", false, 4);
+        expect(texts(history) == "fourth|first secret*|" && filesIn(folder) == 1, "What is too much goes, with its file");
+        history.forget();
+        expect(history.remove(1) && texts(history) == "fourth|", "One is removed");
+        history.add(longer, false, 5);
+        expect(!history.add(std::string(1000001, 'y'), false, 6) && filesIn(folder) == 2, "One that is too large is not kept");
+        expect(history.clear() && texts(history).empty() && filesIn(folder) == 1, "All are removed, with their files");
+        history.add("kept", false, 7);
+    }
+    {
+        const HANDLE held = CreateFileW(
+            (folder / "index.bin").c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        ClipboardHistory history(folder);
+        expect(!history.find("", 9) && !history.add("lost", false, 8), "While its file is held nothing is written over it");
+        CloseHandle(held);
+        expect(texts(history) == "kept|", "and then it is there again");
+    }
+    replaceFile(folder / "index.bin", "damaged");
+    {
+        ClipboardHistory history(folder);
+        expect(texts(history).empty() && history.add("new", false, 9) && std::filesystem::exists(root / "clipboard.damaged"),
+            "A damaged one is kept aside");
+        expect(history.clear() && !std::filesystem::exists(root / "clipboard.damaged"), "until all is cleared");
+    }
+
+    // What the clipboard says.
+    ClipboardHistory history(folder);
+    const auto records = [&](const std::vector<Format>& formats) {
+        copyAs(formats);
+        return recordClipboard(history);
+    };
+    const DWORD no = 0, yes = 1;
+    const std::string off(reinterpret_cast<const char*>(&no), 4), on(reinterpret_cast<const char*>(&yes), 4);
+    expect(!records({unicodeText(L"password"), named(L"ExcludeClipboardContentFromMonitorProcessing", "x")}), "Private: excluded");
+    expect(!records({unicodeText(L"password"), named(L"CanIncludeInClipboardHistory", off)}), "Private: not for the history");
+    expect(!records({unicodeText(L"password"), named(L"Clipboard Viewer Ignore", "x")}), "Private: ignored");
+    expect(!records({unicodeText(L"password"), named(L"CanIncludeInClipboardHistory", "x")}), "Private: not to be understood");
+    expect(!records({unicodeText(L"")}) && !records({}) && !records({{CF_HDROP, std::string(20, '\0')}}), "Nothing to keep");
+    expect(texts(history).empty(), "None of it is there: " + texts(history));
+    expect(records({unicodeText(L"plain \u0416"), named(L"CanIncludeInClipboardHistory", on)}) && texts(history) == "plain \u0416|",
+        "A text is recorded");
+    expect(records({unicodeText(L"cells"), bitmapOf(4, 4, 0)}) && texts(history, "cells") == "cells|", "A text comes before a picture");
+
+    auto start = std::chrono::steady_clock::now();
+    expect(records({bitmapOf(300, 200, 0x102030)}), "A picture is recorded");
+    std::println("A small picture took {:.0f} ms", seconds(start) * 1000);
+    expect(texts(history).starts_with("[300 \u00D7 200]|cells|"), "with its size: " + texts(history));
+    const ClipboardHistory::Entry picture = history.find("picture", 9)->at(0);
+    const std::filesystem::path file = std::u8string(picture.picture.begin(), picture.picture.end());
+    const auto content = readProtected(file);
+    expect(content && content->starts_with("\x89PNG") && !readFile(file)->contains("PNG"), "It is a PNG, encrypted");
+    const FilePreview shown = previewFile(picture.picture, 150);
+    expect(shown.picture && shown.picture->width == 150 && shown.picture->height == 100 && shown.picture->pixels[3] == 255, "It can be shown");
+    expect(!readProtected(folder.parent_path() / "other.txt"), "Other files are not read as one");
+
+    copyAs({unicodeText(L"between")});
+    expect(history.copy(picture.id) && recordClipboard(history) && history.find("picture", 9)->size() == 1 &&
+               texts(history).starts_with("["),
+        "Copied from the history it is the same one again");
+    expect(records({bitmapOf(300, 200, 0x102030)}) && history.find("picture", 9)->size() == 1, "and so is the first copy");
+    const uint64_t cells = history.find("cells", 9)->at(0).id;
+    expect(history.copy(cells) && recordClipboard(history) && texts(history).starts_with("cells|["), "The same for a text");
+
+    start = std::chrono::steady_clock::now();
+    expect(records({bitmapOf(3840, 2160, 0x405060)}), "A large picture is recorded");
+    std::println("3840 x 2160 took {:.0f} ms", seconds(start) * 1000);
+
+    // Another program has it open.
+    copyAs({unicodeText(L"locked")});
+    const auto hold = [](std::chrono::milliseconds time, std::atomic<bool>& held) {
+        return std::thread([time, &held] {
+            // One without a window would not keep out another without one.
+            const HWND window = CreateWindowExW(0, L"STATIC", nullptr, 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, nullptr, nullptr);
+            OpenClipboard(window);
+            held = true;
+            std::this_thread::sleep_for(time);
+            CloseClipboard();
+            DestroyWindow(window);
+        });
+    };
+    for (const auto time : {100ms, 1500ms}) {
+        std::atomic<bool> held = false;
+        std::thread holder = hold(time, held);
+        while (!held)
+            Sleep(1);
+        start = std::chrono::steady_clock::now();
+        expect(recordClipboard(history) == (time == 100ms) && seconds(start) < 1.2, "It is tried again, but not for long");
+        holder.join();
+    }
+
+    // Windows' notification, through the extension.
+    const auto within = [](const auto& done) {
+        for (int i = 0; i < 300 && !done(); ++i)
+            Sleep(10);
+        return done();
+    };
+    Folders folders = {root / "cache", root / "data", root / "bundled", root / "recorded"};
+    std::filesystem::create_directories(folders.extensions);
+    std::filesystem::copy(std::filesystem::path(LAUNCHER_EXTENSIONS) / "clipboard", folders.extensions / "clipboard");
+    Loop loop;
+    Session::Callbacks callbacks{
+        .post = [&loop](std::function<void()> function) { loop.post(std::move(function)); }, .changed = [] {}, .listensToClipboard = true};
+    {
+        Session session(folders, callbacks);
+        const auto settle = [&] { loop.runWhile([&] { return session.loadsExtensions() || session.waitingForExtensions(); }); };
+        ClipboardHistory recorded(folders.clipboard);
+        const auto has = [&](std::string_view text) {
+            recorded.forget();
+            return texts(recorded, text) == std::string(text) + "|";
+        };
+        settle();
+        Sleep(100); // until it listens
+        copyAs({unicodeText(L"heard")});
+        expect(within([&] { return has("heard"); }), "What is copied is recorded");
+        {
+            const ClipboardAside aside;
+            copyAs({unicodeText(L"own use")});
+        }
+        Sleep(200);
+        expect(!has("own use"), "but not what Glint uses it for");
+        copyAs({unicodeText(L"https://aui.test/x")});
+        expect(within([&] { return has("https://aui.test/x"); }), "and it goes on");
+
+        session.setQuery("c ");
+        settle();
+        expect(session.rows().size() == 2 && session.rows()[0].title == "https://aui.test/x" && session.rows()[1].title == "heard",
+            "The extension shows it");
+        const auto pin = session.actionNamed(1, "Pin");
+        expect(pin && session.staysOpen(1, *pin) && session.act(1, *pin), "and pins it");
+        loop.runWhile([&] { return session.rows().size() != 2 || !session.rows()[1].accessory.starts_with("Pinned"); });
+        session.setQuery("c hea");
+        settle();
+        expect(session.rows().size() == 1, "and searches");
+
+        session.choose("option:clipboard:record", "false");
+        settle();
+        copyAs({unicodeText(L"unheard")});
+        Sleep(300);
+        expect(!has("unheard"), "Off, nothing is recorded");
+        session.choose("option:clipboard:record", std::nullopt);
+        settle();
+        Sleep(100);
+        copyAs({unicodeText(L"heard again")});
+        expect(within([&] { return has("heard again"); }), "and on again it is");
+        session.choose("extension:clipboard", "false");
+        settle();
+        copyAs({unicodeText(L"unheard")});
+        Sleep(300);
+        expect(!has("unheard"), "nor without the extension");
+        for (const std::string& problem : session.problems())
+            expect(false, problem);
+        start = std::chrono::steady_clock::now();
+    }
+    expect(seconds(start) < 1, "It ends at once");
+    folders.clipboard = root / "never";
+    callbacks.listensToClipboard = false;
+    Session session(folders, callbacks);
+    session.choose("extension:clipboard", std::nullopt);
+    loop.runWhile([&] { return session.loadsExtensions(); });
+    copyAs({unicodeText(L"trial")});
+    Sleep(200);
+    expect(!std::filesystem::exists(folders.clipboard), "A trial records nothing");
+}
+
 } // namespace
 
 int main(int count, char** arguments) {
@@ -1365,7 +1664,7 @@ int main(int count, char** arguments) {
         {"extensions", testExtensions}, {"waiting", testWaiting}, {"session", testSession}, {"ranking", testRanking}, {"pages", testPages}, {"keys", testKeys},
         {"options", testOptions}, {"bundled", testBundled},
         {"files", testFiles}, {"names", testSavedNames}, {"command", testCommandLine}, {"database", testDatabase}, {"processes", testProcesses}, {"apps", testApps},
-        {"kill", testKill}, {"folder", testDataFolder}, {"windows", testWindows}};
+        {"kill", testKill}, {"folder", testDataFolder}, {"windows", testWindows}, {"clipboard", testClipboard}, {"start", testStart}};
     const std::string_view name = count == 2 ? arguments[1] : "";
     // What the kill part starts and ends.
     if (name == "wait") {
@@ -1387,7 +1686,7 @@ int main(int count, char** arguments) {
     const auto part = std::ranges::find(parts, name, &std::pair<std::string_view, void (*)()>::first);
     if (part == std::end(parts)) {
         std::println(
-            "Name a part: config, environment, limit, extensions, waiting, session, ranking, pages, processes, kill, folder, windows");
+            "Name a part: config, environment, limit, extensions, waiting, session, ranking, pages, processes, kill, folder, windows, clipboard, start");
         return 2;
     }
     if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED)))

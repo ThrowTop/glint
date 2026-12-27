@@ -1,6 +1,7 @@
 #include "platform/windows_desktop.h"
 
 #include "platform/windows_actions.h"
+#include "platform/windows_clipboard.h"
 #include "platform/windows_text.h"
 
 #include <windows.h>
@@ -139,6 +140,7 @@ namespace {
 // Copies what is selected in the window the owner was in, reads it, and puts back the text or files that were there.
 template <typename Read>
 auto copySelection(std::stop_token stop, const Read& read) -> decltype(read()) {
+    const ClipboardAside aside;
     const std::string text = clipboardText();
     const std::vector<std::string> files = clipboardFiles();
     const DWORD number = GetClipboardSequenceNumber();

@@ -31,7 +31,8 @@ int64_t now() {
 } // namespace
 
 Session::Session(Folders folders, Callbacks callbacks)
-    : folders_(std::move(folders)), callbacks_(std::move(callbacks)), self_(std::make_shared<Session*>(this)) {
+    : folders_(std::move(folders)), callbacks_(std::move(callbacks)), self_(std::make_shared<Session*>(this)),
+      clipboard_(folders_.clipboard.empty() ? nullptr : std::make_shared<ClipboardHistory>(folders_.clipboard)) {
     readData();
     icons_ = loadIcons(folders_.cache / L"icons.bin");
     loadConfiguration();
@@ -164,10 +165,14 @@ void Session::startExtensions() {
                         if (const std::string item = std::exchange(chosenMeanwhile_, {}); !item.empty())
                             runCommand(item);
                         setItems(std::move(indexed_));
-                        // Until now the search did not know them.
-                        if (again && !query().empty() && !depth()) {
+                        // Until now the search did not know them, nor that the query calls one.
+                        const std::string keyword = splitCommand(query()).first;
+                        const bool calls = !keyword.empty() && std::ranges::contains(commands_, keyword, &ExtensionCommand::keyword);
+                        if ((again || calls) && !query().empty() && !depth()) {
                             top().own.clear();
                             fillSearch(top());
+                            if (calls)
+                                top().held = false;
                             arrange(top());
                         }
                         callbacks_.changed();
@@ -248,6 +253,19 @@ void Session::startExtensions() {
                         openInEditor(editor.empty() ? config_.editor : editor, paths, line);
                     });
                 },
+            .recordClipboard =
+                [this, post](std::optional<ClipLimits> limits) {
+                    post([this, limits] {
+                        if (!clipboard_ || !callbacks_.listensToClipboard)
+                            return;
+                        if (limits)
+                            clipboard_->limit(*limits);
+                        if (!limits)
+                            recorder_.reset();
+                        else if (!recorder_)
+                            recorder_ = std::make_unique<ClipboardRecorder>(clipboard_);
+                    });
+                },
             .report =
                 [this, post](std::string text) {
                     post([this, text = std::move(text)] {
@@ -259,7 +277,7 @@ void Session::startExtensions() {
                     });
                 },
         },
-        settingsOf(config_), folders_.cache / L"files");
+        settingsOf(config_), folders_.cache / L"files", clipboard_);
     tellSettings();
     ask(top());
 }

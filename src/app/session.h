@@ -7,6 +7,7 @@
 #include "core/pins.h"
 #include "core/search.h"
 #include "lua/extension_host.h"
+#include "platform/windows_clipboard.h"
 #include "platform/windows_desktop.h"
 #include "platform/windows_folders.h"
 #include "platform/windows_text.h"
@@ -96,6 +97,8 @@ public:
         std::function<void(std::string)> openWith;
         // Or shows what can be done with these files, through showFiles.
         std::function<void(std::vector<std::string>)> filesChosen;
+        // What is copied goes into the history, when the extension for it asks. Not for a trial or test: it is the owner's.
+        bool listensToClipboard = false;
     };
 
     struct Page {
@@ -338,6 +341,8 @@ private:
     std::shared_ptr<Session*> self_;
     std::atomic<bool> stopping_ = false;
     std::thread refresher_;
+    const std::shared_ptr<ClipboardHistory> clipboard_; // none without a folder for it
+    std::unique_ptr<ClipboardRecorder> recorder_;       // only while it is wanted
     std::unique_ptr<ExtensionHost> extensions_; // last, so it stops first
 };
 

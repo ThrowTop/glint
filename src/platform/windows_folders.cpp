@@ -39,6 +39,7 @@ Folders launcherFolders() {
     // For trying things out without touching the owner's history.
     if (wchar_t trial[MAX_PATH] = L""; GetEnvironmentVariableW(L"GLINT_DATA", trial, MAX_PATH))
         folders.data = trial;
+    folders.clipboard = (GetEnvironmentVariableW(L"GLINT_DATA", nullptr, 0) ? folders.data : folders.cache) / L"clipboard";
     std::wstring program(32768, L'\0');
     program.resize(GetModuleFileNameW(nullptr, program.data(), static_cast<DWORD>(program.size())));
     folders.extensions = std::filesystem::path(program).parent_path() / L"extensions";

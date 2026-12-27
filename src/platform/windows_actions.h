@@ -30,6 +30,7 @@ bool copyFiles(const std::vector<std::string>& paths);
 
 // What is in an image file, for any program that takes pictures.
 bool copyPicture(const std::string& path);
+bool copyPictureContent(std::string_view content);
 
 struct Process {
     uint32_t id = 0;

@@ -15,7 +15,8 @@ compacted, and keep them current, without history.
 
 - Opening is instant. This matters most: no feature, animation or extension may delay the first picture or typing.
 - It costs nothing while it is closed: no timers, polling, file watchers, keyboard hooks or drawing. Accepted: the memory
-  of a ready AUI window, and the graphics driver's own thread (`docs/measurements.md`).
+  of a ready AUI window, and the graphics driver's own thread (`docs/measurements.md`). One exception: the clipboard history
+  records each copy when Windows tells of it (`AddClipboardFormatListener`), on a thread of its own, and not at all when it is off.
 - It looks and moves like macOS, with AUI's Liquid Glass and animations.
 - The glass behind the panel is a setting: static, live or none. Static comes first. Live is about 60 pictures a second,
   never more, and is not built while it would hide the launcher from OBS and screenshots.

@@ -2,6 +2,7 @@
 
 #include "core/store.h"
 #include "platform/windows_actions.h"
+#include "platform/windows_clipboard.h"
 #include "platform/windows_text.h"
 #include "platform/windows_winrt_thread.h"
 
@@ -61,35 +62,6 @@ void runMessages(const bool& over, std::stop_token stop) {
     }
 }
 
-// The bytes of a clipboard format, with the clipboard open.
-std::string clipboardBytes(UINT format) {
-    std::string bytes;
-    if (const HANDLE data = GetClipboardData(format)) {
-        if (const auto content = static_cast<const char*>(GlobalLock(data))) {
-            bytes.assign(content, GlobalSize(data));
-            GlobalUnlock(data);
-        }
-    }
-    return bytes;
-}
-
-// A BMP file is the clipboard's picture with a header before it.
-std::string withFileHeader(const std::string& bitmap) {
-    BITMAPINFOHEADER info;
-    if (bitmap.size() < sizeof(info))
-        return "";
-    std::memcpy(&info, bitmap.data(), sizeof(info));
-    size_t colors = info.biClrUsed ? info.biClrUsed : info.biBitCount <= 8 ? size_t(1) << info.biBitCount : 0;
-    if (info.biSize == sizeof(info) && info.biCompression == BI_BITFIELDS)
-        colors += 3;
-    BITMAPFILEHEADER header{.bfType = 0x4D42};
-    header.bfOffBits = static_cast<DWORD>(sizeof(header) + info.biSize + colors * 4);
-    header.bfSize = static_cast<DWORD>(sizeof(header) + bitmap.size());
-    std::string file(sizeof(header), '\0');
-    std::memcpy(file.data(), &header, sizeof(header));
-    return file + bitmap;
-}
-
 } // namespace
 
 std::optional<std::string> pickColor(std::stop_token stop) {
@@ -135,13 +107,9 @@ std::optional<std::string> clipboardPicture(const std::string& folder) {
         Sleep(10);
     if (!open)
         return std::nullopt;
-    const char* ending = ".png";
-    std::string bytes = clipboardBytes(RegisterClipboardFormatW(L"PNG"));
-    if (!bytes.starts_with("\x89PNG")) {
-        ending = ".bmp";
-        bytes = withFileHeader(clipboardBytes(CF_DIB));
-    }
+    const std::string bytes = pictureOfClipboard();
     CloseClipboard();
+    const char* const ending = bytes.starts_with("BM") ? ".bmp" : ".png";
     if (bytes.empty())
         return std::nullopt;
     SYSTEMTIME time;

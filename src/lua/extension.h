@@ -33,6 +33,8 @@ public:
     const ExtensionHost::Settings& settings() const { return host.settings_; }
     FileSearch& files() const { return host.files_; }
     const UsedFiles& usedFiles() const { return host.used_; }
+    const std::shared_ptr<ClipboardHistory>& clipboard() const { return host.clipboard_; }
+    void recordClipboard(ClipLimits limits) const { host.recorded_ = limits; }
     const ExtensionHost::Callbacks& callbacks() const { return host.callbacks_; }
     void report(std::string_view text) const { host.callbacks_.report(name + ": " + std::string(text)); }
 

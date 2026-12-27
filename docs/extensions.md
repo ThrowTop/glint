@@ -62,7 +62,8 @@ end)
 - What `glint.activity` tells shows as a pill above the panel, with its progress and a button that stops it. Opened, it shows `details`; `open = true` opens it at once, best with `keepOpen` in the item. Its `copy` is a text
   such as a link, which Enter copies. `beam` is an example: a program that writes a line of JSON for each step. A click opens it;
   Ctrl+T lists them all.
-- Nothing runs while the launcher is closed, except an action that the owner started and that is not done.
+- Nothing runs while the launcher is closed, except an action that the owner started and that is not done, and the recording of
+  what is copied, which only `clipboard` asks for (`glint.recordClipboard`).
 - Limits: 5 s of Lua to load, 1 s to answer and 10 s for an action, each time without waiting. LuaJIT is built with
   `LUAJIT_ENABLE_CHECKHOOK`, so they also stop loops it has compiled. Nothing can stop a C function called through FFI; the
   others then wait for it.

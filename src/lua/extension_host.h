@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/clips.h"
 #include "core/config.h"
 #include "platform/windows_files.h"
 
@@ -23,6 +24,7 @@
 
 namespace launcher {
 
+class ClipboardHistory;
 class Extension;
 struct ExtensionTask;
 
@@ -158,6 +160,8 @@ public:
         std::function<void(std::string name, std::optional<std::string> value)> choose;
         // One opens files in the owner's editor, or in the one it names.
         std::function<void(std::vector<std::string> paths, int line, std::string editor)> edit;
+        // What was copied is to be recorded with these limits, or not at all. After loading.
+        std::function<void(std::optional<ClipLimits>)> recordClipboard = {};
         // An error or printed text of an extension.
         std::function<void(std::string text)> report;
     };
@@ -168,7 +172,8 @@ public:
     // Every folder in these with an init.lua is an extension; a later one replaces an earlier one of the same name. The
     // storage folder is for what they save, the cache for the names of files. The config.lua beside it is an extension too when it has commands.
     ExtensionHost(std::vector<std::filesystem::path> folders, std::filesystem::path storage, Settings settings,
-        Callbacks callbacks, Settings launcherSettings = {}, std::filesystem::path cache = {});
+        Callbacks callbacks, Settings launcherSettings = {}, std::filesystem::path cache = {},
+        std::shared_ptr<ClipboardHistory> clipboard = {});
     // Ends what is running and waits for it.
     ~ExtensionHost();
 
@@ -282,6 +287,7 @@ private:
     Settings settings_;
     FileSearch files_;
     Callbacks callbacks_;
+    const std::shared_ptr<ClipboardHistory> clipboard_; // can be none
 
     // Only on the thread.
     std::vector<std::unique_ptr<Extension>> extensions_;
@@ -290,6 +296,7 @@ private:
     uint64_t current_ = 0;                   // the query being answered
     uint64_t nextTask_ = 0;
     UsedFiles used_; // of that query
+    std::optional<ClipLimits> recorded_; // as an extension asked while it was loaded
 
     std::mutex mutex_;
     Settings launcherSettings_;

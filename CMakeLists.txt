@@ -14,7 +14,7 @@ endfunction()
 # What to find and in which order, without anything of Windows or AppleUIKit.
 add_library(launcher_core STATIC
     src/core/match.cpp src/core/history.cpp src/core/search.cpp src/core/store.cpp src/core/config.cpp
-    src/core/hotkey.cpp src/core/calculator.cpp src/core/icon_store.cpp)
+    src/core/hotkey.cpp src/core/calculator.cpp src/core/icon_store.cpp src/core/clips.cpp)
 target_include_directories(launcher_core PUBLIC src)
 launcher_target(launcher_core)
 
@@ -25,9 +25,9 @@ add_library(launcher_platform STATIC
     src/platform/windows_program.cpp src/platform/windows_preview.cpp src/platform/windows_files.cpp
     src/platform/windows_names.cpp src/platform/windows_winrt.cpp src/platform/windows_web.cpp src/platform/windows_database.cpp
     src/platform/windows_media.cpp src/platform/windows_screen.cpp src/platform/windows_apps.cpp
-    src/platform/control_panel.cpp)
+    src/platform/control_panel.cpp src/platform/windows_clipboard.cpp)
 target_link_libraries(launcher_platform PUBLIC launcher_core PRIVATE ole32 shell32 shlwapi propsys uuid user32 gdi32 advapi32
-    dwmapi winhttp winsqlite3 runtimeobject msi windowscodecs cabinet userenv)
+    dwmapi winhttp winsqlite3 runtimeobject msi windowscodecs cabinet userenv crypt32)
 launcher_target(launcher_platform)
 set_source_files_properties(src/platform/windows_winrt.cpp src/platform/windows_media.cpp
     src/platform/windows_screen.cpp src/platform/windows_apps.cpp PROPERTIES COMPILE_OPTIONS "-w") # Windows' headers
@@ -82,7 +82,7 @@ target_compile_definitions(launcher-app-tests PRIVATE LAUNCHER_EXTENSIONS="${CMA
 add_test(NAME core COMMAND launcher-core-tests)
 set_tests_properties(core PROPERTIES TIMEOUT 20)
 # Each part in a process of its own, so ctest runs them at the same time.
-foreach(part config environment limit extensions waiting session ranking pages keys options bundled files names command database processes apps kill folder windows)
+foreach(part config environment limit extensions waiting session ranking pages keys options bundled files names command database processes apps kill folder windows clipboard start)
     add_test(NAME ${part} COMMAND launcher-app-tests ${part})
     set_tests_properties(${part} PROPERTIES TIMEOUT 20)
 endforeach()

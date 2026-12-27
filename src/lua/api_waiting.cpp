@@ -1,13 +1,13 @@
 #include "lua/api.h"
 
 #include "platform/windows_actions.h"
+#include "platform/windows_clipboard.h"
 #include "platform/windows_database.h"
 #include "platform/windows_desktop.h"
 #include "platform/windows_media.h"
 #include "platform/windows_program.h"
 #include "platform/windows_screen.h"
 #include "platform/windows_web.h"
-#include "platform/windows_winrt.h"
 
 #include <algorithm>
 #include <chrono>
@@ -31,6 +31,7 @@ int waiting(lua_State* state, LuaWait wait) {
     return 0;
 }
 
+constexpr size_t shownEntries = 300; // a list has no more rows
 constexpr char onlyInHandlers[] = "can only be used in a query or an action";
 
 int wait(lua_State* state) {
@@ -224,32 +225,34 @@ int findFiles(lua_State* state) {
     return lua_yield(state, 0);
 }
 
-// Gives nothing while Windows keeps no history.
+// Gives nothing when it cannot be read.
 int clipboardHistoryOf(lua_State* state) {
+    luaL_optstring(state, 1, "");
     if (!canWait(state))
         return luaL_error(state, onlyInHandlers);
-    std::error_code error;
-    const std::string folder = toUtf8Text(std::filesystem::temp_directory_path(error) / "launcher-clipboard");
-    waiting(state, [folder](std::stop_token, const auto&) -> LuaResults {
-        return [history = clipboardHistory(folder)](lua_State* state) {
-            if (!history.enabled)
-                return 0;
-            lua_createtable(state, static_cast<int>(history.entries.size()), 0);
-            int position = 0;
-            for (const ClipboardEntry& entry : history.entries) {
-                lua_createtable(state, 0, 4);
-                setField(state, "id", entry.id);
-                if (!entry.text.empty())
+    waiting(state,
+        [history = extensionOf(state).clipboard(), wanted = lua_isnoneornil(state, 1) ? std::string() : text(state, 1)](
+            std::stop_token, const auto&) -> LuaResults {
+            return [found = history ? history->find(wanted, shownEntries) : std::nullopt](lua_State* state) {
+                if (!found)
+                    return 0;
+                lua_createtable(state, static_cast<int>(found->size()), 0);
+                int position = 0;
+                for (const ClipboardHistory::Entry& entry : *found) {
+                    lua_createtable(state, 0, 5);
+                    setField(state, "id", std::to_string(entry.id));
                     setField(state, "text", entry.text);
-                else
-                    setField(state, "image", entry.image);
-                lua_pushnumber(state, static_cast<double>(entry.time));
-                lua_setfield(state, -2, "time");
-                lua_rawseti(state, -2, ++position);
-            }
-            return 1;
-        };
-    });
+                    if (!entry.picture.empty())
+                        setField(state, "image", entry.picture);
+                    lua_pushboolean(state, entry.pinned);
+                    lua_setfield(state, -2, "pinned");
+                    lua_pushnumber(state, static_cast<double>(entry.time));
+                    lua_setfield(state, -2, "time");
+                    lua_rawseti(state, -2, ++position);
+                }
+                return 1;
+            };
+        });
     return lua_yield(state, 0);
 }
 

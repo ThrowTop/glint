@@ -3,6 +3,7 @@
 #include "core/hotkey.h"
 
 #include <functional>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -15,6 +16,7 @@ public:
     struct Request {
         // Another start of the launcher asks, instead of a shortcut.
         bool show = false;
+        std::string query{}; // to put into the field then
         size_t shortcut = 0; // its place in the list given to set
     };
 
@@ -35,7 +37,11 @@ private:
     std::thread thread_;
 };
 
-// True for the only launcher of this user. Otherwise the one that runs opens its panel, and this one should end.
-bool isOnlyLauncher();
+// What another program wants typed: "glint.exe --query text". Empty without that.
+std::string queryOf(const std::wstring& commandLine);
+
+// True for the only launcher of this user. Otherwise the one that runs opens its panel, with the query if there is one,
+// and this one should end.
+bool isOnlyLauncher(const std::string& query);
 
 } // namespace launcher

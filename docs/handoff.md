@@ -39,6 +39,8 @@ Not tried: Modify with the owner's real editor, and global shortcuts of extensio
   a click with Ctrl does what Ctrl+Enter does, in every list. That click was not tried.
 - `beam` sends and makes links in pills, with `beam --json` (0.1.4, its `docs/json.md`); an older beam opens its window. Tried with two
   copies of beam on this PC (`--home`), not with the laptop, nor somebody downloading from a link.
+- `c` is Glint's own clipboard history now. Not tried on the real desktop: recording what real programs copy, pasting from it, and whether
+  the panel gets the focus when another program runs `glint.exe --query "c "`.
 - Emoji are drawn in color again. The extension leaves out those that Windows' font does not have yet (`inFont` in its `init.lua`).
 - The owner deletes `C:\custom\code\launcher` and the T3 project "launcher" after the next restart.
 

@@ -92,10 +92,11 @@
 ---@field program string Its path.
 ---@field minimized boolean
 
----@class glint.ClipboardEntry With a text or an image.
+---@class glint.ClipboardEntry A text or a picture.
 ---@field id string
----@field text? string
----@field image? string An image file.
+---@field text string Of a picture its size, "1920 × 1080".
+---@field image? string Of a picture: only for `icon` and `preview`, because the file is encrypted.
+---@field pinned boolean
 ---@field time number As os.time.
 
 ---@class glint.Answer
@@ -414,10 +415,13 @@ function glint.paste(text) end
 ---@return string
 function glint.clipboard() end
 
----Waits. What Windows keeps (Win+V), the latest first; nil when that is off.
+---Waits. What was copied, the latest first: 300 at most, and all that are pinned. With a text only those that have it
+---somewhere. nil when the history cannot be read.
+---@param text? string
 ---@return glint.ClipboardEntry[]?
-function glint.clipboardHistory() end
+function glint.clipboardHistory(text) end
 
+---Puts an entry onto the clipboard again, which also makes it the latest.
 ---@param id string
 ---@return boolean
 function glint.restoreClipboard(id) end
@@ -425,6 +429,21 @@ function glint.restoreClipboard(id) end
 ---@param id string
 ---@return boolean
 function glint.deleteClipboard(id) end
+
+---Pinned entries stay whatever the limits are.
+---@param id string
+---@param pinned boolean
+---@return boolean
+function glint.pinClipboard(id, pinned) end
+
+---Removes all that are not pinned.
+---@return boolean
+function glint.clearClipboard() end
+
+---Has Glint keep what is copied, also while it is closed. Only while init.lua runs; without this nothing is kept.
+---@param count integer Entries at most.
+---@param megabytes number At most, all together.
+function glint.recordClipboard(count, megabytes) end
 
 ---Copies what is in an image file, as a screenshot is copied.
 ---@param path string

@@ -3,6 +3,7 @@
 #include "core/hotkey.h"
 #include "core/store.h"
 #include "lua/config_file.h"
+#include "platform/windows_clipboard.h"
 
 #include <windows.h>
 
@@ -194,12 +195,13 @@ std::pair<std::string, std::string> splitCommand(std::string_view text) {
 
 ExtensionHost::ExtensionHost(
     std::vector<std::filesystem::path> folders, std::filesystem::path storage, Settings settings, Callbacks callbacks,
-    Settings launcherSettings, std::filesystem::path cache)
+    Settings launcherSettings, std::filesystem::path cache, std::shared_ptr<ClipboardHistory> clipboard)
     : folders_(std::move(folders)),
       storage_(std::move(storage)),
       settings_(std::move(settings)),
       files_(std::move(cache)),
       callbacks_(std::move(callbacks)),
+      clipboard_(std::move(clipboard)),
       launcherSettings_(std::move(launcherSettings)),
       thread_([this] { work(); }) {}
 
@@ -244,7 +246,11 @@ void ExtensionHost::run(const ExtensionOption& button) {
     run(ExtensionCommand{.function = button.function, .index = button.index});
 }
 
-void ExtensionHost::closed() { files_.forget(); }
+void ExtensionHost::closed() {
+    files_.forget();
+    if (clipboard_)
+        clipboard_->forget();
+}
 
 void ExtensionHost::happened(std::string event, std::string about) {
     // Nearly always nobody is interested, and then the thread sleeps on.
@@ -392,6 +398,8 @@ void ExtensionHost::load() {
         content && std::ranges::any_of(ownCommands, [&](const auto& name) { return content->contains(name); }))
         load("config", config, commands, options);
     hooked_ = std::ranges::any_of(extensions_, [](const auto& extension) { return !extension->hooks.empty(); });
+    if (callbacks_.recordClipboard)
+        callbacks_.recordClipboard(recorded_);
     if (callbacks_.options)
         callbacks_.options(std::move(options));
     callbacks_.commands(std::move(commands));

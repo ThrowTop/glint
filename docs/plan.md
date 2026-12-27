@@ -53,6 +53,8 @@ Enter does a row's first action; the right arrow, with the cursor at the end of 
 - The settings window writes `settings.lua` beside it, with the calls of `config.lua` and what is not chosen as comments, so
   lines can be copied over. `config.lua` counts first, and what it sets is gray in the window. An edit of `settings.lua` counts
   too, until the window writes the file again.
+- What was copied is in `%LOCALAPPDATA%\glint\clipboard`, never in the data folder, which can be synced, nor in its export. Encrypted for the
+  user (DPAPI): an index with short texts, and a file for each picture and long text. Nothing is kept of what a program marks as private.
 - With the environment variable `GLINT_DATA` another data folder is used, to try things without the owner's history.
 
 ## Shape
@@ -70,6 +72,8 @@ One program, not elevated, that starts with Windows and stays running.
 | Preview | Opens by its key, in lists of files (or text, a setting) or always. Never by itself in the normal search. Its key counts until the panel closes. |
 | Search | Matching and ranking, on the main thread: a few hundred items. |
 | Extensions | LuaJIT on a thread of its own. |
+| Clipboard history | A thread that sleeps until Windows tells of a copy; it exists only while the extension `clipboard` asks for it (`windows_clipboard.h`). Texts and pictures, no formatting and no files. In memory only while it is looked at. Usual limits: 500 entries and 200 MB, pinned ones not counted. About 25 ms for a copy with 500 entries, 120 ms for a picture of 3840 x 2160. A trial (`GLINT_DATA`) neither records nor writes the clipboard. |
+| `glint.exe --query "c "` | For other programs: hands the text to the running Glint, which opens with it in front, and ends; without one it starts and opens so. The new process passes on its right to the foreground, so it needs one: Windows gives it to what is started by the program that got the last key. |
 
 It stays running because a new graphics device takes about 100 ms, too slow to make on opening.
 

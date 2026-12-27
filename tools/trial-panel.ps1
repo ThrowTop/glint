@@ -21,10 +21,15 @@ Saves 8 pictures one after the other, about 30 ms apart, right after the key: pa
 Pictures of the settings window instead, at this size. {click 90,120} clicks in it, {point 90,120} only moves
 there. In the panel that counts only when the real pointer has moved too, because it asks Windows where that is. {wheel -5} scrolls down.
 {environment} tells it, and nobody else, that the environment variables have changed.
+
+.EXAMPLE
+./tools/trial-panel.ps1 -Out C:/temp/panel -Steps '{start --query "c "}'
+Starts it once more while it runs, as another program would. -Arguments are for the first start, but what that opens closes at
+once, because no window here can have the focus. The clipboard is neither read nor written.
 #>
 param([Parameter(Mandatory)][string]$Out, [string[]]$Steps = @(), [int]$Wait = 500,
     [ValidateSet('panel', 'settings')][string]$Window = 'panel', [int[]]$Size,
-    [string]$Data = (Join-Path $env:TEMP 'glint-trial'), [string]$Program)
+    [string]$Data = (Join-Path $env:TEMP 'glint-trial'), [string]$Program, [string]$Arguments)
 
 $ErrorActionPreference = 'Stop'
 $Out = [IO.Path]::GetFullPath($Out)
@@ -95,25 +100,25 @@ public static class Trial {
         {"right", 0x27}, {"enter", 0x0D}, {"esc", 0x1B}, {"back", 0x08}, {"tab", 0x09}, {"f1", 0x70}, {"home", 0x24},
         {"end", 0x23}, {"pageup", 0x21}, {"pagedown", 0x22} };
 
-    public static string Run(string program, string folder, string output, string[] steps, int wait, bool settings, int[] size) {
+    public static string Run(string program, string arguments, string folder, string output, string[] steps, int wait, bool settings, int[] size) {
         SetProcessDpiAwarenessContext(new IntPtr(-4));
         string failed = null;
         // Only a thread without windows can go to another desktop.
         var thread = new Thread(() => {
-            try { Work(program, folder, output, steps, wait, settings, size); } catch (Exception error) { failed = error.Message; }
+            try { Work(program, arguments, folder, output, steps, wait, settings, size); } catch (Exception error) { failed = error.Message; }
         });
         thread.Start();
         thread.Join();
         return failed;
     }
 
-    static void Work(string program, string folder, string output, string[] steps, int wait, bool settings, int[] size) {
+    static void Work(string program, string arguments, string folder, string output, string[] steps, int wait, bool settings, int[] size) {
         IntPtr desktop = CreateDesktopW("glint-trial", IntPtr.Zero, IntPtr.Zero, 0, 0x10000000, IntPtr.Zero);
         if (desktop == IntPtr.Zero || !SetThreadDesktop(desktop)) throw new Exception("No desktop: " + Marshal.GetLastWin32Error());
         var start = new STARTUPINFO { desktop = "glint-trial" };
         start.size = Marshal.SizeOf(typeof(STARTUPINFO));
         PROCESS made;
-        if (!CreateProcessW(program, new StringBuilder("\"" + program + "\""), IntPtr.Zero, IntPtr.Zero, false, 0, IntPtr.Zero, folder, ref start, out made))
+        if (!CreateProcessW(program, new StringBuilder("\"" + program + "\" " + arguments), IntPtr.Zero, IntPtr.Zero, false, 0, IntPtr.Zero, folder, ref start, out made))
             throw new Exception("It did not start: " + Marshal.GetLastWin32Error());
         try {
             IntPtr window = IntPtr.Zero, other = IntPtr.Zero, receiver = IntPtr.Zero;
@@ -152,6 +157,17 @@ public static class Trial {
                 if (burst.Success) step = step.Substring(burst.Length);
                 Match pause = Regex.Match(step, @"^\{wait (\d+)\}$");
                 if (pause.Success) { Thread.Sleep(int.Parse(pause.Groups[1].Value)); continue; }
+                Match again = Regex.Match(step, @"^\{start ?(.*)\}$");
+                if (again.Success) {
+                    var time = System.Diagnostics.Stopwatch.StartNew();
+                    PROCESS second;
+                    if (!CreateProcessW(program, new StringBuilder("\"" + program + "\" " + again.Groups[1].Value), IntPtr.Zero, IntPtr.Zero, false, 0, IntPtr.Zero, folder, ref start, out second))
+                        throw new Exception("It did not start again: " + Marshal.GetLastWin32Error());
+                    uint ended = WaitForSingleObject(second.process, 5000);
+                    Console.WriteLine("The second one " + (ended == 0 ? "ended after " + time.ElapsedMilliseconds + " ms" : "did not end"));
+                    if (ended != 0) TerminateProcess(second.process, 0);
+                    step = "";
+                }
                 foreach (Match part in Regex.Matches(step, @"\{([^}]+)\}|[^{]")) {
                     string name = part.Groups[1].Value;
                     if (name == "") PostMessageW(window, 0x0102, (IntPtr)part.Value[0], (IntPtr)1);
@@ -219,6 +235,6 @@ public static class Trial {
 '@
 $before = $env:GLINT_DATA
 $env:GLINT_DATA = [IO.Path]::GetFullPath($Data)
-try { $failed = [Trial]::Run($Program, (Split-Path $Program), $Out, $Steps, $Wait, $Window -eq 'settings', $Size) }
+try { $failed = [Trial]::Run($Program, $Arguments, (Split-Path $Program), $Out, $Steps, $Wait, $Window -eq 'settings', $Size) }
 finally { $env:GLINT_DATA = $before }
 if ($failed) { throw $failed }

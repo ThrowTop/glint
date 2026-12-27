@@ -13,6 +13,8 @@ struct Folders {
     std::filesystem::path data;
     // Came with the launcher.
     std::filesystem::path extensions;
+    // What was copied. Never in the data folder that the owner chooses, which can be synced. Empty for no history of it.
+    std::filesystem::path clipboard{};
 };
 
 // The folders of this user, with the data folder chosen by setDataFolder or else %APPDATA%\glint.

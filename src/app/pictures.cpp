@@ -1,7 +1,9 @@
 #include "app/pictures.h"
 
 #include "core/icon_store.h"
+#include "platform/windows_clipboard.h"
 #include "platform/windows_icons.h"
+#include "platform/windows_text.h"
 #include "platform/windows_web.h"
 
 #include <windows.h>
@@ -30,6 +32,10 @@ NSImage iconImage(IconPixels pixels) {
 CGImage image(const CGImageSource& source, int size) {
     return source.createThumbnailAtIndex(
         0, {.thumbnailMaxPixelSize = size, .createThumbnailFromImageAlways = true, .createThumbnailWithTransform = true});
+}
+
+CGImage image(const std::string& content, int size) {
+    return image(CGImageSource(std::span(reinterpret_cast<const uint8_t*>(content.data()), content.size())), size);
 }
 
 } // namespace
@@ -88,9 +94,10 @@ void Pictures::read(const std::shared_ptr<Work>& work) {
         } else if (next.of.starts_with("https://") || next.of.starts_with("http://")) {
             const WebAnswer answer = fetch({.address = next.of}, stop);
             if (answer.status == 200)
-                made.image = image(CGImageSource(std::span(
-                                 reinterpret_cast<const uint8_t*>(answer.body.data()), answer.body.size())),
-                    next.size);
+                made.image = image(answer.body, next.size);
+        } else if (isProtected(toWide(next.of))) {
+            if (const auto content = readProtected(toWide(next.of)))
+                made.image = image(*content, next.size);
         } else {
             made.image = image(CGImageSource(URL::fileURLWithPath(next.of)), next.size);
         }
