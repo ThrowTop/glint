@@ -3,7 +3,6 @@
 #include "app/colors.h"
 #include "app/keys.h"
 #include "app/panel.h"
-#include "core/emoji_font.h"
 #include "core/hotkey.h"
 #include "platform/windows_actions.h"
 #include "platform/windows_startup.h"
@@ -345,26 +344,6 @@ void SettingsWindow::look() {
                 })
                 .popover(choosingFont, {.arrowEdges = Edge::Trailing, .excludePresenter = true}, [this] { fonts(); });
         }).disabled(config.written.contains("font"));
-        LabeledContent(
-            [&] {
-                HStack({.spacing = 8}, [&] {
-                    if (model->chosen("emojiFont") && !config.emojiFont.empty())
-                        Button("Reset", [model] { model->choose("emojiFont", std::nullopt); });
-                    Button("Choose…", [this] { choosingEmoji = true; });
-                });
-            },
-            [&] {
-                Text("Emoji");
-                Text(config.emojiFont.empty() ? std::string("Windows' own, or a font file of yours.")
-                     : emojiProblem.get().empty()
-                         ? toUtf8(std::filesystem::path(toWide(config.emojiFont)).make_preferred().wstring())
-                         : emojiProblem.get() + " Windows' own emoji are used: " + config.emojiFont);
-            })
-            .disabled(config.written.contains("emojiFont"))
-            .onChange(config.emojiFont, {.initial = true}, [this, model] {
-                const std::string& file = model->config().emojiFont;
-                emojiProblem = file.empty() ? "" : readEmojiFont(toWide(file)).problem;
-            });
     });
     Section("Colors", [&] {
         if (config.glass != GlassSetting::none)
@@ -860,10 +839,6 @@ void SettingsWindow::body() {
         .onChange(appearsActive.get(), [this](bool, bool) { stopRecording(); })
         .fileImporter(choosingPlace, {UTType::Folder}, choosePlace)
         .fileImporter(choosingFile, {UTType::Item}, choosePlace)
-        .fileImporter(choosingEmoji, {UTType::Item}, [model](const aui::Result<URL>& result) {
-            if (const URL* const chosen = result.success())
-                model->choose("emojiFont", std::string(chosen->path()));
-        })
         .fileImporter(choosingFolder, {UTType::Folder}, [this, model](const aui::Result<URL>& result) {
             const URL* const folder = result.success();
             if (!folder)
