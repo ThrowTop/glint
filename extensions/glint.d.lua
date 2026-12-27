@@ -198,7 +198,7 @@ function glint.option(name, option) end
 ---@field secondaryText string|nil
 ---@field border string|nil
 ---@field font string|nil
----@field emojiFont string|nil The path of a font file; Windows' own without it. No effect yet.
+---@field emojiFont string|nil The path of a font file; Windows' own without it.
 ---@field width integer|nil 480 to 1000
 ---@field density "compact"|"normal"|"large"|nil
 ---@field radius integer|nil 0 to 24

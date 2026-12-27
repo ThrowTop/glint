@@ -92,9 +92,5 @@ works. **At the end Glint runs again without `GLINT_DATA`.**
 
 ## Waiting for AUI
 
-- An emoji font from a file (last row under `glint` in `aui-notes.md`; its session builds it now). Ready here: `emojiFont` in `config.lua` and
-  `settings.lua`, which has no effect yet, and the check of the file. When it lands: `git revert` the commit "The emoji font's row in the settings waits for
-  AppleUIKit" (branch `t3/custom-emoji-font`), give the path to AUI at the start and after a change, look at the picker with `C:/seguiemj-apple.ttf`, measure
-  memory and opening, then choose that file in the owner's `settings.lua`. Its pictures never go into a repository.
 - Not blocking: a `Section` that expands. `searchable` is built now (AUI 3a474cc2); the settings' Extensions page still has a search
   field of its own in the toolbar, which could become one.

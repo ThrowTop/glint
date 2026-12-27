@@ -1,6 +1,7 @@
 #include "app/panel_model.h"
 
 #include "app/keys.h"
+#include "core/emoji_font.h"
 #include "lua/config_file.h"
 #include "platform/windows_actions.h"
 #include "platform/windows_desktop.h"
@@ -69,7 +70,26 @@ PanelModel::PanelModel()
       shortcut_([this, alive = std::weak_ptr(alive_)](Shortcut::Request what) {
           DispatchQueue::main.async(guard(alive, [this, what] { request(what); }));
       }) {
+    useEmojiFont();
     session_.setQuery("");
+}
+
+// Only names the file: AUI opens it when it draws the first emoji.
+void PanelModel::useEmojiFont() {
+    const std::string& file = session_.config().emojiFont;
+    if (file == emojiFont_)
+        return;
+    emojiFont_ = file;
+    NSFontManager::shared().setEmojiFont(file.empty() ? URL() : URL::fileURLWithPath(file));
+}
+
+std::string PanelModel::emojiProblem() const {
+    if (emojiFont_.empty())
+        return "";
+    std::string problem = readEmojiFont(toWide(emojiFont_)).problem;
+    if (problem.empty() && !NSFontManager::shared().emojiFontIsUsable())
+        problem = "The emoji of this font cannot be drawn.";
+    return problem;
 }
 
 void PanelModel::start(bool quietly) {
@@ -534,6 +554,7 @@ void PanelModel::putAway() {
 }
 
 void PanelModel::changed() {
+    useEmojiFont();
     if (const CGSize size = windowSize(); size.width != size_.width || size.height != size_.height) {
         size_ = size;
         if (const auto panel = window())

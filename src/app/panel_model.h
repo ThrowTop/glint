@@ -173,6 +173,8 @@ public:
     void restart();
     // The desktop's, for the sample of the panel. Empty until it is read.
     aui::NSImage wallpaper();
+    // What is wrong with the owner's file for the emoji, to read. Opens it.
+    std::string emojiProblem() const;
     bool chosen(const std::string& name) const { return session_.choices().contains(name); }
     void choose(const std::string& name, std::optional<std::string> value);
     const std::vector<Session::ExtensionInfo>& extensions() const { return extensions_; }
@@ -336,6 +338,8 @@ private:
         aui::NSImage image;
     };
     std::unordered_map<std::string, CachedIcon> storeIcons_;
+    void useEmojiFont();
+    std::string emojiFont_; // that AUI was given
     std::string wallpaperFile_;
     aui::NSImage wallpaper_; // the pictures forget large ones when the panel closes
     Pictures pictures_{[this] { redraw(); }};
