@@ -49,6 +49,9 @@ Not tried: Modify with the owner's real editor, and global shortcuts of extensio
   (`glint.emojiCharacters`).
 - The owner deletes `C:\custom\code\launcher` and the T3 project "launcher" after the next restart.
 
+Seen while filming: as the panel grows or shrinks, the list sticks out a few points at the round lower corners, because it is cut to a
+rectangle (`.clipped()` in `src/app/panel.cpp`), not to the shape of the glass. Not fixed.
+
 When the owner says not to stop, go on with the queue without a closing report.
 
 Look with `tools/trial-panel.ps1`: a trial copy on a hidden desktop, its data apart, no real keys. A copy with `GLINT_DATA` set
@@ -70,8 +73,8 @@ works. **At the end Glint runs again without `GLINT_DATA`.**
 
 ## Waiting for the owner
 
-- Not now, and do not ask: the owner says when to publish. Before that a better README and a short video or GIF of the best features
-  (they bring that up too). Making the repository public, then the first release: `gh workflow run release.yml`. Private until the owner says so; AUI stays private.
+- Not now, and do not ask: the owner says when to publish. The README, its pictures and a film are made; the film
+  and how to make all of it again: `C:\custom\media\editing\projects\glint-release` (the owner has not seen them yet). Making the repository public, then the first release: `gh workflow run release.yml`. Private until the owner says so; AUI stays private.
   The whole workflow has passed with `-f publish=false` (30e235a). What came later is not pushed, and `aui.rev` names a commit of
   AUI that is not on GitHub: both have to be pushed first, with the owner's leave.
 
