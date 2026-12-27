@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 4.3)
-project(launcher LANGUAGES C CXX)
+project(launcher LANGUAGES C CXX RC)
 
 set(CMAKE_CXX_EXTENSIONS OFF)
 enable_testing()
@@ -49,7 +49,7 @@ set(AUI_APP_SYMBOL_LISTS "${CMAKE_CURRENT_SOURCE_DIR}/symbols.txt" CACHE STRING 
 add_subdirectory("${LAUNCHER_AUI_DIR}" AppleUIKit EXCLUDE_FROM_ALL)
 
 add_executable(launcher src/app/main.cpp src/app/panel.cpp src/app/panel_model.cpp src/app/keys.cpp
-    src/app/settings_window.cpp)
+    src/app/settings_window.cpp src/app/launcher.rc)
 target_link_libraries(launcher PRIVATE launcher_app AppleUIKit::AppleUIKit)
 target_link_options(launcher PRIVATE -Wl,/SUBSYSTEM:WINDOWS -Wl,/ENTRY:mainCRTStartup)
 launcher_target(launcher)
