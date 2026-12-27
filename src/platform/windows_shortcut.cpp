@@ -9,7 +9,9 @@
 namespace launcher {
 namespace {
 
-constexpr wchar_t className[] = L"glint.shortcut";
+// One for trying things out stands beside the one in use.
+const bool trial = GetEnvironmentVariableW(L"GLINT_DATA", nullptr, 0) > 0;
+const wchar_t* const className = trial ? L"glint.trial.shortcut" : L"glint.shortcut";
 constexpr UINT showMessage = WM_APP + 1;
 constexpr UINT setMessage =
     WM_APP + 2; // the first value registers the hotkey at the second, or gives it back without one
@@ -81,7 +83,7 @@ std::vector<bool> Shortcut::set(const std::vector<Hotkey>& hotkeys) {
 
 bool isOnlyLauncher() {
     // Held until the process ends.
-    const HANDLE running = CreateMutexW(nullptr, FALSE, L"Local\\glint.running");
+    const HANDLE running = CreateMutexW(nullptr, FALSE, trial ? L"Local\\glint.trial.running" : L"Local\\glint.running");
     bool asked = false;
     // The other one can still be starting, or just be ending: then its window can still be there, but this one gets its
     // place soon after asking.

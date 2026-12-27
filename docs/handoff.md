@@ -14,20 +14,19 @@ What is being worked on, so a new or compacted session can go on. Rewrite it wit
 
 ## Now
 
-The repository was moved here by a copy of `C:\custom\code\launcher` (all but `build`). First: look
-that its last commit (`e2e22ab`) is in the history here and nothing there is uncommitted, then delete that folder and its T3
-project "launcher" (the owner asked for it), and take this paragraph out.
+Left of the move from `C:\custom\code\launcher`: its T3 project "launcher" (`mcp:80d181ef-607d-467c-9bde-fed581c244a9`) holds the
+threads "Launcher project setup" and "Panel rows clipped on resize", which would go with it. The owner is asked. An empty
+folder of that name can be left, held by the last session that began there: delete it.
 
 The queue, from the top. Everything up to the core customization (sizes, hotkeys that run, recall, `?`) is built.
 
-Asked of AUI, first: rows lose their left edge while the panel gets narrower (row "Animated geometry" in its `aui-notes.md`).
-Adopt the fix when `aui-changes.md` names glint, and look at `gl` typed after a list with a preview.
+Look with `tools/trial-panel.ps1`: a trial copy on a hidden desktop, its data apart, no real keys. A copy with `GLINT_DATA` set
+runs beside the one in use. Notifications of a trial are real ones and show on the owner's screen.
 
-Not seen in the real window yet: the settings' Extensions page (search in the toolbar, names as "files (f)"), its smallest
-size, and the list of `beam`; no file was sent with `beam`.
+No file was sent with `beam` yet; its list is right.
 
-**Send keys only while a window of ours is in front** (one Escape too many went to the owner's Paint). Trying things out: start with `GLINT_DATA` set to a folder in the scratchpad, so the owner's history stays clean. **At the
-end start it again without the variable.**
+**Real keys only while a window of ours is in front** (one Escape too many went to the owner's Paint), and not while the owner
+works. **At the end Glint runs again without `GLINT_DATA`.**
 
 ## Decided by the owner
 
@@ -38,8 +37,7 @@ end start it again without the variable.**
 ## Queue
 
 1. Try what was built but never tried: setting a wallpaper, resolution, dark mode, services, removing a startup program (all of them
-   change the owner's PC, so rather with them), installing and updating an extension from GitHub, Search Selected Text, winget
-   install, run as administrator.
+   change the owner's PC, so rather with them), Search Selected Text, winget install, run as administrator.
 2. What the owner finds while using it: this goes first.
 3. More ideas of its own.
 4. Live glass, once it no longer hides the launcher from OBS and screenshots.
@@ -57,4 +55,7 @@ end start it again without the variable.**
 
 ## Waiting for AUI
 
-Nothing.
+Two rows in its `aui-notes.md`, neither blocking:
+
+- "Animated geometry": typing on while the panel still gets narrower puts new icons and subtitles beside their rows for a moment.
+- "List selection": in the settings' sidebar the selected page has no icon after the second click.
