@@ -1,23 +1,19 @@
 # Plan
 
-Updated 2026-12-26. Numbers are in `measurements.md`.
+Updated 2026-12-27. Numbers are in `measurements.md`.
 
 ## State
 
-| Part | State |
-| --- | --- |
-| Index of programs and settings pages, with icons | Built |
-| Search: matching, typing mistakes, history, pins, aliases | Built |
-| Actions of a row | Built |
-| `config.lua`, extensions, the `kill` extension, sums | Built |
-| Shortcut, panel with static or no glass, tray icon, Open at Login | Built |
+Built: the index of programs and settings pages; search with history, pins and aliases; actions, pages of extensions, preview;
+going to a program's window instead of starting it again; `config.lua`, the settings window, extensions; shortcut, tray icon,
+Open at Login; static or no glass.
 
 | Folder | Holds |
 | --- | --- |
 | `src/core` | What is found and in which order, and the files. Nothing of Windows |
 | `src/platform` | What Windows is asked and told |
 | `src/lua` | The configuration and the extensions |
-| `src/app` | `Session`: the rows, actions and settings without the window. `PanelModel`: opening, keys, selection. `Panel`: the views |
+| `src/app` | `Session`: the rows, actions and settings without the window. `PanelModel`: opening, keys, selection. `Panel` and `SettingsWindow`: the views |
 | `tools/test-panel.ps1` | Pictures of the panel after given keys, and the time it takes to open |
 | `extensions` | Come with the launcher; `launcher.d.lua` describes what they can call |
 
@@ -25,7 +21,7 @@ Updated 2026-12-26. Numbers are in `measurements.md`.
 
 Enter does a row's first action; the right arrow, with the cursor at the end of the text, shows them all.
 
-- A program: open, run as administrator (where Windows can), show in folder, copy path, keep on top.
+- A program: go to its window or open, open another, run as administrator (where Windows can), show in folder, copy path, keep on top.
 - Keep on Top is for the query typed: that row then comes first for it, above what was chosen before. Several are possible,
   the latest first. With nothing typed it keeps a row on the empty panel.
 - Settings pages and games have fewer; an extension names its own.
@@ -35,9 +31,11 @@ Enter does a row's first action; the right arrow, with the cursor at the end of 
 - `%LOCALAPPDATA%\launcher`: the index and icons, which can be read again, and `data-folder.txt`.
 - The data folder: `config.lua`, `extensions`, history and pins. `%APPDATA%\launcher`, or any folder the owner chooses,
   also a synced one: `setDataFolder` copies the data there unless the folder already has some, and leaves the old one. It
-  applies from the next start. The settings window is to offer it.
+  applies from the next start. The settings window offers it.
 - If the chosen folder is not there, the launcher works and saves nothing, instead of beginning anew elsewhere.
 - `config.lua` is the owner's to write; the launcher only makes the first one. It is read again on opening after a change.
+- The settings window writes `settings.tsv` beside it. `config.lua` counts first, and what it sets is gray in the window.
+- With the environment variable `LAUNCHER_DATA` another data folder is used, to try things without the owner's history.
 
 ## Shape
 
@@ -82,7 +80,51 @@ Ideas to try when live's turn comes, neither tested:
 
 - One alias matches while it is typed. Flow needs one shortcut for every prefix. Built.
 - What was chosen for a query before comes first, recent choices counting more (half after two weeks). Built.
-- Enter goes to the program if it already runs; with a modifier it starts another.
+- Enter goes to the program if it already runs; the actions can start another. Built.
+- Small typing mistakes still match: swapped, missing and extra letters. Built: one from four letters, two from eight,
+  and only when nothing begins like the query.
+- Manuals, websites and uninstallers that come with programs are below the programs. Built.
+
+Used daily and therefore needed to replace Flow: programs, aliases, ending a program, settings pages, a small calculator.
+
+## Next
+
+1. The owner uses it daily in place of Flow Launcher, says what is missing or feels wrong, and which extensions can go.
+2. An icon of its own for the program, and an installer or a fixed place to run from.
+3. Aliases in the settings window. Themes, and keys of the panel, from Lua.
+
+Not tested yet: run as administrator, other scalings than 100%.
+
+## Opening
+
+1. The shortcut arrives. The panel is laid out already, with the last results or none.
+2. The screen behind the panel is copied, on the graphics card, before the panel shows.
+3. The first picture appears with its glass. Typing works from here; the opening animation runs on top of it.
+4. Only then the index is read again, in the background. That finds new programs without watching any folder.
+
+Measured from asking for the panel to its first picture: about 10 ms. The start of it is `PanelModel::show`.
+
+## Glass
+
+| Setting | How | State |
+| --- | --- | --- |
+| Static | The screen copied once on opening. Glass still bends and moves over it; a video behind it stands still. | Built |
+| None | A plain background. For the least work. | Built |
+| Live | Copied up to 60 times a second while open. | Later |
+
+Live has one problem: a copy of the screen contains the launcher too, so its glass would show itself. Windows can leave a
+window out of copies (`WDA_EXCLUDEFROMCAPTURE`), but then OBS and screenshots miss it as well, which the owner rejects.
+Ideas to try when live's turn comes, neither tested:
+
+- Capture the windows behind the panel one by one (Windows.Graphics.Capture) and put them together ourselves.
+- DWM's private shared visual of several windows, which is said to take a list of windows to leave out. It needs research
+  first, and private functions can change with Windows.
+
+## Better than Flow Launcher
+
+- One alias matches while it is typed. Flow needs one shortcut for every prefix. Built.
+- What was chosen for a query before comes first, recent choices counting more (half after two weeks). Built.
+- Enter goes to the program if it already runs; the actions can start another. Built.
 - Small typing mistakes still match: swapped, missing and extra letters. Built: one from four letters, two from eight,
   and only when nothing begins like the query.
 - Manuals, websites and uninstallers that come with programs are below the programs. Built.

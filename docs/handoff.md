@@ -16,20 +16,22 @@ What is being worked on, so a new or compacted session can go on. Rewrite it wit
 
 ## Now
 
-Core: animations (list, actions), going to a running program, look (font, size, appearance), settings window.
+More features (queue 1), then a review of all new code by Gemini, then a last run of all tests.
+
+Trying things out: start with `LAUNCHER_DATA` set to a folder in the scratchpad, so the owner's history stays clean. **At the
+end start it again without the variable.**
 
 ## Queue
 
-1. Core: the above, then file search and a preview of files and images.
-2. What the owner used in Flow: colors, currency, environment variables, YouTube downloads (yt-dlp and ffmpeg are installed).
-3. Lua: web requests, programs with output, JSON, storage, clipboard, previews, lists within lists, keys, themes.
-4. Niche: open windows, system commands, clipboard history (Windows keeps one, so nothing of ours runs while closed; it is
-   on for the owner), units, emoji, web searches, snippets, folders by path, a command line, timers, notes.
+1. Ideas: snippets, recent files, importing Flow's settings, a program icon, aliases in the settings window.
+2. Rough ones in `extensions` that the owner has not seen: all but `kill`.
+
+## For the owner to decide
+
+- Emoji have one color, and newer ones are wrong, in every AUI app: this Windows lacks the value `Segoe UI Emoji (TrueType)` in
+  its font registry. The command that puts it back is in AUI's `docs/status/handoff.md`, "Known failures". Nobody has run it.
 
 ## Waiting for AUI
 
-See `launcher` in AUI's `docs/aui-notes.md`.
-
-## Known
-
-- `tools/test-panel.ps1` leaves the launcher restarted, because of the row about pictured windows.
+Rows of `launcher` in AUI's `docs/aui-notes.md`: the height of a Toggle's row (long descriptions of extensions overlap), and
+resizing a window (a new number of rows counts from the next start).

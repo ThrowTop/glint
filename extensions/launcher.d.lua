@@ -1,21 +1,92 @@
 ---@meta
 -- What extensions can call, for editors with the Lua language server. The launcher does not load this file.
+-- Functions marked "waits" let the other extensions go on, and work only in a query or an action, not while init.lua
+-- runs.
 
----@class launcher.Action
----@field title string
----@field action fun()
+---@class launcher.Action One of `action`, `page` and `query`.
+---@field title? string In `actions` only.
+---@field action? fun()
+---@field page? fun(query: string): launcher.Row[]? Opens a page of its own, which this function answers.
+---@field query? string Puts this into the field.
+---@field keepOpen? boolean The panel stays, and asks again when the action has ended.
+---@field symbol? string An SF Symbol of the launcher's symbols.txt.
+---@field shortcut? string "ctrl+d", "ctrl+shift+enter", "f2"
 
----@class launcher.Row
+---@class launcher.Preview
+---@field file? string A file, shown as what it is.
+---@field text? string
+---@field code? boolean The text in a font with equal widths.
+
+---@class launcher.Row: launcher.Action What the row itself says of an action is what Enter does.
 ---@field title string
 ---@field subtitle? string
----@field icon? string An image file in the extension's folder.
----@field action? fun() What Enter does.
----@field actions? launcher.Action[] More, on the right arrow. Without `action`, Enter does the first.
+---@field actionTitle? string What Enter does, in the list of actions; otherwise "Open".
+---@field actions? launcher.Action[] More, on the right arrow. Without one in the row, Enter does the first.
+---@field icon? string An image file, from the extension's folder or a whole path.
+---@field iconOf? string A file or program, shown with its own icon.
+---@field symbol? string An SF Symbol of the launcher's symbols.txt, or an emoji.
+---@field color? string "#rrggbb", shown in place of the icon.
+---@field accessory? string At the right end.
+---@field progress? number 0 to 1
+---@field preview? string|launcher.Preview Beside the rows.
+
+---@class launcher.Item Found by the search like a program.
+---@field title string
+---@field action fun()
+---@field subtitle? string
+---@field symbol? string
+---@field iconOf? string
+---@field words? string More words that find it.
+
+---@class launcher.About
+---@field title? string
+---@field subtitle? string
+---@field symbol? string
+---@field words? string More words that find it.
+
+---@class launcher.File
+---@field path string
+---@field name? string Of `list` only.
+---@field folder boolean
+---@field size number Bytes; 0 for a folder.
+---@field time number As os.time.
 
 ---@class launcher.Process
 ---@field id integer
 ---@field name string
+---@field path string
 ---@field memory number Private bytes; 0 when Windows does not tell.
+
+---@class launcher.Window
+---@field id number
+---@field title string
+---@field program string Its path.
+---@field minimized boolean
+
+---@class launcher.ClipboardEntry With a text or an image.
+---@field id string
+---@field text? string
+---@field image? string An image file.
+---@field time number As os.time.
+
+---@class launcher.Answer
+---@field ok boolean The status is 200 to 299.
+---@field status integer
+---@field body string
+
+---@class launcher.Call
+---@field program string
+---@field arguments? string[]
+---@field input? string What it reads.
+---@field folder? string Where it runs.
+---@field line? fun(line: string) Gets each line as it is written; `output` stays empty then.
+
+---@class launcher.Activity Shown on the empty panel until it is done; what is left out stays as it was.
+---@field title? string
+---@field text? string
+---@field progress? number 0 to 1
+---@field file? string What came of it, to open.
+---@field failed? boolean
 
 launcher = {}
 
@@ -23,19 +94,53 @@ launcher = {}
 ---@type string
 launcher.folder = ""
 
+---What the owner's config.lua gives it: `launcher.extension("name", { ... })`. Empty otherwise.
+---@type table
+launcher.settings = {}
+
+-- What it answers ----------------------------------------------------------------------------------------------------
+
 ---Answers "keyword ..." with rows. Nothing else is asked then.
 ---@param keyword string One word.
+---@param about launcher.About How the search shows it.
 ---@param handler fun(query: string): launcher.Row[]?
-function launcher.command(keyword, handler) end
+---@overload fun(keyword: string, handler: fun(query: string): launcher.Row[]?)
+function launcher.command(keyword, about, handler) end
+
+---@param item launcher.Item
+function launcher.item(item) end
 
 ---Sees everything that is typed and is not another extension's command.
 ---@param handler fun(query: string): launcher.Row[]?
 function launcher.query(handler) end
 
+---Shows rows before the query has ended, in place of those shown before.
+---@param rows launcher.Row[]
+function launcher.show(rows) end
+
+---Tells how far an action is. It goes on while the launcher is closed, and the owner can stop it.
+---@param activity launcher.Activity
+function launcher.activity(activity) end
+
+---A notification of Windows.
+---@param title string
+---@param text? string
+function launcher.notify(title, text) end
+
+---Opens the settings window.
+function launcher.openSettings() end
+
+-- Files and programs --------------------------------------------------------------------------------------------------
+
 ---Opens a file, folder or address.
 ---@param target string
 ---@return boolean
 function launcher.open(target) end
+
+---Selects a file in Explorer.
+---@param path string
+---@return boolean
+function launcher.showFile(path) end
 
 ---Starts a program.
 ---@param program string
@@ -44,9 +149,26 @@ function launcher.open(target) end
 ---@return boolean
 function launcher.run(program, arguments, hidden) end
 
+---Waits. Runs a program without a window until it ends; nil and why when it does not start.
+---@param call launcher.Call
+---@return { code: integer, output: string, errors: string }?, string?
+function launcher.execute(call) end
+
+---What is in a folder; nil when it cannot be read.
+---@param folder string
+---@return launcher.File[]?
+function launcher.list(folder) end
+
+---Waits. Finds files and folders whose name has all the words, on all drives or in the folders.
 ---@param text string
----@return boolean
-function launcher.copy(text) end
+---@param count? integer 50 when left out, 1000 at most.
+---@param folders? string[]
+---@return launcher.File[]
+function launcher.findFiles(text, count, folders) end
+
+---@param name "downloads"|"desktop"|"documents"|"pictures"|"videos"|"music"|"home"
+---@return string?
+function launcher.userFolder(name) end
 
 ---@return launcher.Process[]
 function launcher.processes() end
@@ -56,3 +178,68 @@ function launcher.processes() end
 ---@param name string
 ---@return boolean
 function launcher.endProcess(id, name) end
+
+---The open windows, the front one first.
+---@return launcher.Window[]
+function launcher.windows() end
+
+---@param id number
+---@return boolean
+function launcher.showWindow(id) end
+
+---@param id number
+---@return boolean
+function launcher.closeWindow(id) end
+
+-- Clipboard ----------------------------------------------------------------------------------------------------------
+
+---@param text string
+---@return boolean
+function launcher.copy(text) end
+
+---The text on it.
+---@return string
+function launcher.clipboard() end
+
+---Waits. What Windows keeps (Win+V), the latest first; nil when that is off.
+---@return launcher.ClipboardEntry[]?
+function launcher.clipboardHistory() end
+
+---@param id string
+---@return boolean
+function launcher.restoreClipboard(id) end
+
+---@param id string
+---@return boolean
+function launcher.deleteClipboard(id) end
+
+-- Web, time and data --------------------------------------------------------------------------------------------------
+
+---Waits. nil and why when there is no answer.
+---@param address string
+---@param request? { method?: string, body?: string, headers?: table<string, string> }
+---@return launcher.Answer?, string?
+function launcher.fetch(address, request) end
+
+---Waits.
+---@param seconds number
+function launcher.wait(seconds) end
+
+---Reads JSON; nil when it is none.
+---@param json string
+---@return any
+function launcher.decode(json) end
+
+---Writes JSON.
+---@param value any
+---@return string
+function launcher.encode(value) end
+
+---What `save` kept the last time; nil before that.
+---@return any
+function launcher.load() end
+
+---Keeps a value, as JSON in the data folder.
+---@param value any
+---@return boolean
+function launcher.save(value) end
