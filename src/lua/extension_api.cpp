@@ -300,6 +300,23 @@ int wait(lua_State* state) {
     return lua_yield(state, 0);
 }
 
+int paste(lua_State* state) {
+    luaL_optstring(state, 1, "");
+    if (!canWait(state))
+        return luaL_error(state, onlyInHandlers);
+    if (!lua_isnoneornil(state, 1) && !copyText(text(state, 1))) {
+        lua_pushboolean(state, false);
+        return 1;
+    }
+    waiting(state, [](std::stop_token stop, const auto&) -> LuaResults {
+        return [done = pasteIntoFront(stop)](lua_State* state) {
+            lua_pushboolean(state, done);
+            return 1;
+        };
+    });
+    return lua_yield(state, 0);
+}
+
 WebRequest readRequest(lua_State* state) {
     WebRequest request{.address = text(state, 1)};
     if (!lua_istable(state, 2))
@@ -486,7 +503,7 @@ int openSettings(lua_State* state) {
 }
 
 constexpr std::pair<const char*, lua_CFunction> api[] = {{"command", command}, {"item", item}, {"query", query},
-    {"show", show}, {"activity", activity}, {"open", open}, {"run", run}, {"showFile", showFile}, {"copy", copy},
+    {"show", show}, {"activity", activity}, {"open", open}, {"run", run}, {"showFile", showFile}, {"copy", copy}, {"paste", paste},
     {"clipboard", clipboard}, {"processes", processes}, {"endProcess", endProcess}, {"windows", windows},
     {"showWindow", showWindow}, {"closeWindow", closeWindow}, {"userFolder", userFolder}, {"list", list},
     {"decode", decode}, {"encode", encode}, {"wait", wait}, {"fetch", fetch}, {"execute", execute},

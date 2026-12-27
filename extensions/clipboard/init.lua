@@ -1,4 +1,4 @@
--- "c" shows the clipboard history that Windows keeps (Win+V). Enter puts an entry on the clipboard again.
+-- "c" shows the clipboard history that Windows keeps (Win+V). Enter pastes an entry.
 
 local about = {
     title = "Clipboard History",
@@ -37,14 +37,17 @@ launcher.command("c", about, function(query)
                 accessory = age(entry.time),
                 preview = entry.text and { text = text, code = true } or { file = entry.image },
                 actions = {
-                    { title = "Copy", symbol = "doc.on.doc",
+                    { title = "Paste", symbol = "doc.on.clipboard", action = function()
+                        if launcher.restoreClipboard(entry.id) then launcher.paste() end
+                    end },
+                    { title = "Copy", symbol = "doc.on.doc", shortcut = "ctrl+enter",
                         action = function() launcher.restoreClipboard(entry.id) end },
                     { title = "Remove", symbol = "trash", shortcut = "ctrl+delete", keepOpen = true,
                         action = function() launcher.deleteClipboard(entry.id) end },
                 },
             }
             if text:match("^https?://%S+$") then
-                table.insert(rows[#rows].actions, 2, { title = "Open Address", symbol = "globe", shortcut = "ctrl+enter",
+                table.insert(rows[#rows].actions, 2, { title = "Open Address", symbol = "globe", shortcut = "ctrl+o",
                     action = function() launcher.open(text) end })
             end
         end

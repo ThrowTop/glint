@@ -1,4 +1,4 @@
--- "e smile" finds emoji. Enter copies one; those used most lately come first.
+-- "e smile" finds emoji. Enter pastes one; those used most lately come first.
 --
 -- emoji.txt is made from Unicode's emoji-test.txt and the English annotations of CLDR (Unicode License v3).
 
@@ -15,19 +15,19 @@ local function read()
     all = list
 end
 
-local function copy(emoji)
+local function use(emoji, how)
     return function()
-        launcher.copy(emoji)
         for i, other in ipairs(used) do
             if other == emoji then table.remove(used, i) break end
         end
         table.insert(used, 1, emoji)
         used[51] = nil
         launcher.save(used)
+        how(emoji)
     end
 end
 
-launcher.command("e", { title = "Emoji", subtitle = "Find one and copy it", symbol = "smiley" }, function(query)
+launcher.command("e", { title = "Emoji", subtitle = "Find one and paste it", symbol = "smiley" }, function(query)
     if not all then read() end
     query = query:lower()
     local lately = {}
@@ -54,8 +54,10 @@ launcher.command("e", { title = "Emoji", subtitle = "Find one and copy it", symb
     local rows = {}
     for i = 1, math.min(#found, 100) do
         local one = found[i].one
-        rows[i] = { title = one.name:gsub("^%l", string.upper), symbol = one.emoji, actionTitle = "Copy",
-            action = copy(one.emoji) }
+        rows[i] = { title = one.name:gsub("^%l", string.upper), symbol = one.emoji, actions = {
+            { title = "Paste", symbol = "doc.on.clipboard", action = use(one.emoji, launcher.paste) },
+            { title = "Copy", symbol = "doc.on.doc", shortcut = "ctrl+enter", action = use(one.emoji, launcher.copy) },
+        } }
     end
     return rows
 end)

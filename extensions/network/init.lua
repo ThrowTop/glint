@@ -1,0 +1,21 @@
+-- "ip" shows the addresses of this PC. The one on the internet comes from api.ipify.org, asked only then.
+
+launcher.command("ip", { title = "Network Addresses", subtitle = "Of this PC", symbol = "network", words = "ip lan" },
+    function()
+        local rows = {}
+        local function row(address, subtitle, symbol)
+            rows[#rows + 1] = { title = address, subtitle = subtitle, symbol = symbol, actionTitle = "Copy",
+                action = function() launcher.copy(address) end }
+        end
+        local result = launcher.execute { program = "ipconfig" }
+        local adapter
+        for line in (result and result.output or ""):gmatch("[^\r\n]+") do
+            if line:match("^%S.*:$") then adapter = line:sub(1, -2) end
+            local address = line:match("IPv4.*:%s*(%d+%.%d+%.%d+%.%d+)")
+            if address then row(address, adapter, "network") end
+        end
+        launcher.show(rows)
+        local answer = launcher.fetch("https://api.ipify.org")
+        if answer and answer.ok then row(answer.body, "On the internet", "globe") end
+        return rows
+    end)

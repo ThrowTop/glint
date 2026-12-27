@@ -16,7 +16,7 @@ What is being worked on, so a new or compacted session can go on. Rewrite it wit
 
 ## Now
 
-More features (queue 1), then a review of all new code by Gemini, then a last run of all tests.
+A review of all new code by Gemini, its fixes, then more features (queue 1) and a last run of all tests.
 
 Trying things out: start with `LAUNCHER_DATA` set to a folder in the scratchpad, so the owner's history stays clean. **At the
 end start it again without the variable.**

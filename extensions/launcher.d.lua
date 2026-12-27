@@ -197,6 +197,11 @@ function launcher.closeWindow(id) end
 ---@return boolean
 function launcher.copy(text) end
 
+---Waits. Pastes what is on the clipboard, or this text, into the window the owner came from. Not with `keepOpen`.
+---@param text? string
+---@return boolean
+function launcher.paste(text) end
+
 ---The text on it.
 ---@return string
 function launcher.clipboard() end

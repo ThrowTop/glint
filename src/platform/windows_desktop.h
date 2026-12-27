@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <stop_token>
 #include <string>
 #include <vector>
 
@@ -23,6 +24,9 @@ bool showWindow(uint64_t id);
 bool closeWindow(uint64_t id);
 
 std::string clipboardText();
+
+// Presses Ctrl+V in the window the owner was in, once the launcher has gone from the front. False when it stays there.
+bool pasteIntoFront(std::stop_token stop);
 
 // "downloads", "desktop", "documents", "pictures", "videos", "music", "home". Empty for others.
 std::string knownFolder(const std::string& name);
