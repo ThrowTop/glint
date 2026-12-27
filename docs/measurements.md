@@ -22,14 +22,36 @@ good for the size of a number, not for its last digit.
 | Panel, from starting `glint.exe --query` to having the keyboard | 25 to 32 ms with Glint running, about 0.23 s without (2026-12-27) |
 | Launcher closed, 36 extensions loaded | 0 ms of CPU time in 10 s, 104 MB private (2026-12-27); with 23 of them 71 wakeups a second, NVIDIA's thread about 65 of them (12-26) |
 | Finding a file by name on all drives, 437,000 names | about 0.1 s for the first letters after opening, then at once until the panel closes (2026-12-27) |
-| The same in CPU time | about 80 ms, and 6 MB on the disk. Without the saved names, or when the journal does not reach back: 0.5 to 0.8 s and about 4 s of CPU time |
+| A search over those names, alone, letters to answer | the first with reading the saved names 47 ms, then 3 to 22 ms (2026-12-27) |
+| The same in CPU time | about 80 ms, and 6 MB on the disk. Without the saved names, or when the journal does not reach back: 0.5 s and about 4 s of CPU time |
 | Memory in RAM while a normal search is open, trial copies | 115 MB, 107 MB before typing; with files in the normal search 167 MB. After closing 115 and 119 MB (2026-12-27) |
-| Memory while the panel is open and files were searched | about 90 MB more, 9 MB more once it is closed (2026-12-27) |
+| Memory of the names of files while they are searched | about 65 bytes a name: 25 MB for the 380,000 of this PC, 170 MB for 2.5 million; freed when the panel closes (2026-12-27) |
 | `define`: a letter typed, over 128,000 words, with its 150 rows | median 5.6 ms, slowest 11 ms; the first one 39 ms, with reading the 12 MB (2026-12-27) |
 | Memory while `define` is used | about 70 MB more, some 15 MB of it for any list; all but about 10 MB back once the panel is closed |
 | How far back NTFS' journal of 32 MB reaches | 40 minutes on C: while much is built here, 23 hours on the laptop, months on D: |
 | Panel or settings open, nothing touched | 0 ms of CPU time (2026-12-27) |
-| Memory after a file search, closed again | about 145 MB private, 84 MB before it. Collecting Lua's garbage and `_heapmin` on closing gave nothing, so that is not done |
+| Collecting Lua's garbage and `_heapmin` on closing | gave nothing, so that is not done |
+
+Memory on the laptop, real keys, 2026-12-27, each thing done 12 times in a new trial copy: private bytes / private working set in MB. The
+second is what Task Manager shows. On the Iris Xe the graphics memory is part of both; on NVIDIA it is not, but the driver keeps memory of its own.
+
+| What | Open, first time | Open, 12th time | Closed after it |
+| --- | --- | --- | --- |
+| Just started | | | 94 / 60 |
+| Opened and closed 100 times | | | 117 / 88, level |
+| A normal search | 137 / 107 | 144 / 115 | 144 / 115 |
+| Emoji, Windows' font | 153 / 123 | 164 / 134 | 164 / 134 |
+| Emoji, a font of 256 MB (6 times) | 152 / 122 | 155 / 124 | 155 / 124; the file adds 230 MB only to the shared working set |
+| `c`, 60 pictures and 60 texts | 140 / 110 | 151 / 121 | 150 / 120 |
+| `shots`, 80 pictures | 222 / 189 | 236 / 204 | 211 / 179; AUI frees the pictures at the next opening |
+| `define` | 165 / 135 | 176 / 146 | 163 / 133 |
+| Preview | 149 / 119 | 152 / 122 | 152 / 122 |
+| Settings window | 132 / 102 | 135 / 105 | 135 / 105 |
+| `f`, 40 different searches, scrolled through | | | 225 / 183, level from the 16th on |
+| `f` with 2.5 million names | 263 / 233 | | 154 / 122 |
+
+Just started on this PC: 102 / 40. Of the 102, the 72 Lua states take 9, the heap 21 to 23, NVIDIA's memory for writing 16, data in
+programs' files that is mostly never touched 35. In a normal search NVIDIA's driver takes about 50 more for some seconds; almost none of it is in RAM.
 
 On the owner's laptop (i7-1260P, Iris Xe, 1920 x 1080 at 60 Hz, plugged in), PresentMon, 2026-12-27. Typing eight letters, 25 rows down,
 erasing, twice:

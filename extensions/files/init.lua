@@ -4,7 +4,7 @@
 -- opened before come first. With the setting for it the normal search has the best few too, from three letters on.
 --
 -- Those come in below the programs, but above programs that match only badly. The names of all files are then read for
--- everything that is typed, about 90 MB while the panel is open.
+-- everything that is typed, about 25 MB for 400,000 files while the panel is open.
 
 local about = {
     title = "Find File",
@@ -40,7 +40,7 @@ glint.command("f", about, function(query)
     return rows
 end)
 
-local below = glint.option("below", { title = "Files in the normal search", about = "The best ones below the programs, without \"f\"; about 90 MB more memory while the panel is open", default = false })
+local below = glint.option("below", { title = "Files in the normal search", about = "The best ones below the programs, without \"f\"; about 25 MB more memory for 400,000 files while the panel is open", default = false })
 -- What belongs to programs, not to people.
 local parts = { lnk = true, url = true, exe = true, dll = true, obj = true, o = true, lib = true, pdb = true, ilk = true, tmp = true, log = true }
 

@@ -43,6 +43,8 @@ Not tried: Modify with the owner's real editor, and global shortcuts of extensio
 - `beam` sends and makes links in pills, with `beam --json` (0.1.4, its `docs/json.md`); an older beam opens its window. Tried with two
   copies of beam on this PC (`--home`), not with the laptop, nor somebody downloading from a link.
 - Files are found with `f` only (owner). The setting "Files in the normal search" of `files` (`below`, off) brings them back there.
+- Memory: `docs/measurements.md`. A friend saw 490 MB, 327 MB in Task Manager, with an old version. Icons of files were kept without end
+  and names of files took twice as much; both are fixed. Which of the two it was there is not known: ask what a new version takes.
 - `kill` shows the private working set, as Task Manager does, but per process: Task Manager adds up those of an app.
 - `c` is Glint's own clipboard history; recording and opening it with Super+V through HyprWin work for the owner. Its rows show the text,
   picture or files themselves (`content`). Not tried: pasting copied files into
@@ -102,5 +104,6 @@ works. **At the end Glint runs again without `GLINT_DATA`.**
 
 ## Waiting for AUI
 
+- Not blocking: pictures let go of when the panel closes stay in the graphics memory until the next opening, about 60 MB after `shots`.
 - Not blocking: a `Section` that expands. `searchable` is built now (AUI 3a474cc2); the settings' Extensions page still has a search
   field of its own in the toolbar, which could become one.

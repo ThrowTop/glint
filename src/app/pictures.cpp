@@ -23,7 +23,7 @@ namespace {
 
 constexpr size_t threadCount = 6;
 constexpr size_t seenCount = 64; // more than the rows that a list keeps ready
-constexpr size_t keptCount = 256; // small ones while the panel is closed, 16 KB each and as much for the graphics card
+constexpr size_t keptCount = 64; // small ones while the panel is closed; the graphics card takes far more for each than its 16 KB
 
 NSImage iconImage(IconPixels pixels) {
     auto* const kept = new IconPixels(std::move(pixels));
