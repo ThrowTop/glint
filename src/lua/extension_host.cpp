@@ -58,7 +58,7 @@ std::vector<ExtensionRow> Extension::readRows(lua_State* state, uint64_t query) 
     };
     const auto filePath = [&](const char* field) {
         const std::string file = stringField(state, field);
-        return file.empty() || file.starts_with("https://") ? file : toUtf8Text(lua.folder() / std::u8string(file.begin(), file.end()));
+        return file.empty() || file.starts_with("https://") ? file : toUtf8Text((lua.folder() / std::u8string(file.begin(), file.end())).make_preferred());
     };
     // The action described by the table on top, which can be the row itself.
     const auto readAction = [&](std::string title, std::vector<ExtensionAction>& actions) {
