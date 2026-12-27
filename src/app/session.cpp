@@ -1,5 +1,6 @@
 #include "app/session.h"
 
+#include "core/hotkey.h"
 #include "core/calculator.h"
 #include "core/match.h"
 #include "core/store.h"
@@ -55,6 +56,7 @@ Session::Session(Folders folders, Callbacks callbacks)
 }
 
 void Session::useData(std::filesystem::path folder) {
+    saveChosen();
     // It reads the folder's name.
     if (refresher_.joinable())
         refresher_.join();
@@ -108,6 +110,7 @@ void Session::readData() {
 }
 
 Session::~Session() {
+    saveChosen();
     // The threads end first, because they read self_. What they have posted finds it gone.
     stopping_ = true;
     if (refresher_.joinable())
@@ -136,18 +139,124 @@ std::vector<std::string> Session::problems() const {
 void Session::loadConfiguration() {
     config_ = loadConfig(folders_.data / L"config.lua", choices_);
     stamp_ = dataStamp();
-    if (extensions_)
-        extensions_->use(settingsOf(config_));
+    tellSettings();
 }
 
-void Session::choose(const std::string& name, std::optional<std::string> value) {
+// For glint.settings and glint.keys.
+void Session::tellSettings() {
+    if (!extensions_)
+        return;
+    KeyList keys;
+    for (const Key& key : panelKeys())
+        keys.emplace_back(key.shortcut, titleOf(key.use));
+    extensions_->use(settingsOf(config_), std::move(keys));
+}
+
+namespace {
+
+std::string useOf(const ExtensionCommand& command) {
+    return command.keyword.empty() ? "run " + command.title : "query " + command.keyword + " ";
+}
+
+constexpr std::string_view ofAction = "action ";
+
+// Without what it is about, and one that is taken back is the same one.
+std::string_view plainTitle(const RowAction& action) {
+    return action.kind == ActionKind::pin || action.kind == ActionKind::unpin ? "Keep on Top" : std::string_view(action.title);
+}
+
+} // namespace
+
+std::vector<Session::Key> Session::panelKeys() const {
+    std::vector<Key> all;
+    for (const auto& [shortcut, use] : usualKeys) {
+        if (!config_.keys.contains(std::string(shortcut)))
+            all.push_back({std::string(shortcut), std::string(use)});
+    }
+    for (const auto& [shortcut, use] : usualActionKeys) {
+        if (!config_.keys.contains(std::string(shortcut)) &&
+            std::ranges::none_of(config_.keys, [&](const auto& own) { return sameText(own.second, use); }))
+            all.push_back({std::string(shortcut), std::string(use)});
+    }
+    for (const ExtensionCommand& command : commands_) {
+        if (!command.key.empty() && !config_.keys.contains(command.key) && usualUse(command.key) == useOf(command))
+            all.push_back({command.key, useOf(command), command.extension});
+    }
+    for (const auto& [shortcut, use] : config_.keys) {
+        if (!use.empty())
+            all.push_back({shortcut, use});
+    }
+    return all;
+}
+
+std::vector<Session::Key> Session::globalKeys() const {
+    std::vector<Key> all;
+    for (const auto& [shortcut, use] : config_.hotkeys) {
+        if (!use.empty() && shortcut != plainShortcut(config_.hotkey))
+            all.push_back({shortcut, use});
+    }
+    for (const ExtensionCommand& command : commands_) {
+        // The first one that wants it gets it.
+        if (!command.hotkey.empty() && !config_.hotkeys.contains(command.hotkey) &&
+            command.hotkey != plainShortcut(config_.hotkey) &&
+            !std::ranges::contains(all, command.hotkey, &Key::shortcut))
+            all.push_back({command.hotkey, useOf(command), command.extension});
+    }
+    return all;
+}
+
+std::string Session::usualUse(std::string_view shortcut) const {
+    if (const auto usual = std::ranges::find(usualKeys, shortcut, &UsualKey::shortcut); usual != std::end(usualKeys))
+        return std::string(usual->use);
+    const auto command = std::ranges::find(commands_, shortcut, &ExtensionCommand::key);
+    return command == commands_.end() || shortcut.empty() ? "" : useOf(*command);
+}
+
+std::string Session::usualGlobalUse(std::string_view shortcut) const {
+    const auto command = std::ranges::find(commands_, shortcut, &ExtensionCommand::hotkey);
+    return command == commands_.end() || shortcut.empty() ? "" : useOf(*command);
+}
+
+std::string Session::titleOf(const std::string& use) const {
+    if (const auto command = std::ranges::find(panelCommands, use, &PanelCommand::name); command != std::end(panelCommands))
+        return std::string(command->title);
+    if (const auto command = std::ranges::find(commands_, use, useOf); command != commands_.end())
+        return command->title;
+    const std::string what = use.substr(std::min(use.find(' ') + 1, use.size()));
+    return use.starts_with("query ") ? std::format("Type \"{}\"", what) : what;
+}
+
+bool Session::knows(const std::string& title) const {
+    return std::ranges::any_of(commands_, [&](const auto& command) {
+        return command.keyword.empty() && sameText(command.title, title);
+    }) || search_.named(title);
+}
+
+// Shows the owner's shortcut with an action, and takes away the one it had.
+void Session::useOwnKeys(std::vector<RowAction>& actions) const {
+    if (config_.keys.empty())
+        return;
+    for (RowAction& action : actions) {
+        const auto own = std::ranges::find_if(config_.keys, [&](const auto& key) {
+            return key.second.starts_with(ofAction) &&
+                   sameText(std::string_view(key.second).substr(ofAction.size()), plainTitle(action));
+        });
+        if (own != config_.keys.end())
+            action.shortcut = own->first;
+        else if (config_.keys.contains(action.shortcut))
+            action.shortcut.clear();
+    }
+}
+
+void Session::choose(const std::string& name, std::optional<std::string> value, bool save) {
     Choices choices = choices_;
     if (value)
         choices[name] = std::move(*value);
     else
         choices.erase(name);
-    if (choices != std::exchange(choices_, choices) && mayWrite("settings.lua"))
-        saveChoices(folders_.data / L"settings.lua", choices_);
+    unsaved_ = choices != std::exchange(choices_, choices) || unsaved_;
+    if (save)
+        saveChosen();
     const Config before = config_;
     loadConfiguration();
     if (config_.aliases != before.aliases)
@@ -155,6 +264,13 @@ void Session::choose(const std::string& name, std::optional<std::string> value) 
     if (config_.extensions != before.extensions)
         startExtensions();
     callbacks_.changed();
+}
+
+void Session::saveChosen() {
+    if (!std::exchange(unsaved_, false) || !mayWrite("settings.lua"))
+        return;
+    saveChoices(folders_.data / L"settings.lua", choices_);
+    stamp_ = dataStamp();
 }
 
 std::string Session::importFlow() {
@@ -206,9 +322,9 @@ std::vector<Session::ExtensionInfo> Session::extensions() const {
                 info.about += (info.about.empty() ? "" : " ") + line.substr(start);
             else if (known)
                 break;
-            constexpr std::string_view command = "launcher.command(\"";
-            if (line.starts_with(command)) {
-                const std::string_view word = std::string_view(line).substr(command.size());
+            constexpr std::string_view command = ".command(\"";
+            if (const size_t at = line.find(command); at != std::string::npos && line.find_first_of(" (") > at) {
+                const std::string_view word = std::string_view(line).substr(at + command.size());
                 if (const size_t end = word.find('"'); end != std::string_view::npos && !word.contains('%'))
                     keyword(word.substr(0, end));
             }
@@ -246,6 +362,8 @@ void Session::startExtensions() {
                 [this, post, again](std::vector<ExtensionCommand> commands) {
                     post([this, again, commands = std::move(commands)]() mutable {
                         commands_ = std::move(commands);
+                        ++commandLoads_;
+                        tellSettings();
                         loadingCommands_ = false;
                         if (const std::string item = std::exchange(chosenMeanwhile_, {}); !item.empty())
                             runCommand(item);
@@ -331,6 +449,7 @@ void Session::startExtensions() {
                 },
         },
         settingsOf(config_));
+    tellSettings();
     ask(top());
 }
 
@@ -585,6 +704,8 @@ void Session::arrange(Page& page) {
     page.rows = page.own;
     for (const auto& [handler, rows] : page.given)
         page.rows.append_range(rows);
+    for (Row& row : page.rows)
+        useOwnKeys(row.actions);
 }
 
 void Session::takeRows(uint64_t query, size_t handler, std::vector<ExtensionRow> rows) {
@@ -729,6 +850,15 @@ std::optional<size_t> Session::actionWith(size_t row, std::string_view shortcut)
         return std::nullopt;
     const std::vector<RowAction>& actions = rows()[row].actions;
     const auto found = std::ranges::find(actions, shortcut, &RowAction::shortcut);
+    return found == actions.end() ? std::nullopt : std::optional<size_t>(found - actions.begin());
+}
+
+std::optional<size_t> Session::actionNamed(size_t row, std::string_view title) const {
+    if (row >= rows().size())
+        return std::nullopt;
+    const std::vector<RowAction>& actions = rows()[row].actions;
+    const auto found =
+        std::ranges::find_if(actions, [&](const RowAction& action) { return sameText(plainTitle(action), title); });
     return found == actions.end() ? std::nullopt : std::optional<size_t>(found - actions.begin());
 }
 
@@ -895,8 +1025,10 @@ std::string Session::dataStamp() const {
     std::error_code error;
     const auto add = [&](const std::filesystem::path& file) {
         const auto time = std::filesystem::last_write_time(file, error);
+        // Two changes within one tick of Windows' clock have the same time.
+        const auto size = error ? 0 : std::filesystem::file_size(file, error);
         if (!error)
-            stamp += std::format("{} {}\n", toUtf8(file.wstring()), time.time_since_epoch().count());
+            stamp += std::format("{} {} {}\n", toUtf8(file.wstring()), time.time_since_epoch().count(), size);
     };
     add(folders_.data / L"config.lua");
     add(folders_.data / L"settings.lua");

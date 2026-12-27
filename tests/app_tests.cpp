@@ -56,36 +56,45 @@ void testConfig() {
     const auto file = root / "config" / "config.lua";
     replaceFile(root / "config" / "more.lua", "return 'pointer'");
     replaceFile(file, R"(
-        launcher.settings { hotkey = "ctrl+k", results = 5, glass = "none", display = require("more") }
-        launcher.alias("vs", "Visual Studio")
-        launcher.alias("w", "https://example.org", "Example"))");
+        glint.settings = { hotkey = "ctrl+k", results = 5, glass = "none", display = require("more") }
+        glint.settings = {}
+        glint.settings.background = "#10203040"
+        glint.alias("vs", "Visual Studio")
+        glint.alias("w", "https://example.org", "Example"))");
     Config config = loadConfig(file);
     expect(config.problems.empty(), config.problems.empty() ? "" : config.problems.front());
     expect(config.hotkey == "ctrl+k" && config.results == 5 && config.glass == GlassSetting::none &&
-               config.display == DisplaySetting::pointer,
+               config.display == DisplaySetting::pointer && config.background == "#10203040",
         "The settings are read, with require");
     expect(config.aliases == std::vector<Alias>{{"vs", "Visual Studio", ""}, {"w", "https://example.org", "Example"}},
         "The aliases are read");
 
-    replaceFile(file, R"(launcher.settings { hotkey = "k", results = 500, tint = "blue", color = "red", [1] = true }
-        launcher.alias("a", "b") error("stop"))");
+    replaceFile(file, R"(glint.settings { hotkey = "k", results = 500, tint = "blue", color = "red", [1] = true }
+        glint.alias("a", "b") error("stop"))");
     config = loadConfig(file);
     expect(config.problems.size() == 6, std::format("Six problems, got {}", config.problems.size()));
     expect(config.hotkey == "alt+space" && config.results == 8 && config.aliases.size() == 1,
         "Wrong settings keep their defaults and the rest counts");
 
-    replaceFile(file, "launcher.hotkey('Alt + V', 'c ') launcher.hotkey('alt+x', { run = 'Lock' }) "
-                      "launcher.settings { width = 800, density = 'compact', highlight = '#4080ff', radius = 99 } "
-                      "launcher.key('Ctrl+L', 'actions') "
-                      "launcher.key('ctrl+g', { query = 'g ' }) launcher.key('ctrl+b', 'fly')");
+    replaceFile(file, "glint.hotkey('Alt + V', 'c ') glint.hotkey('alt+x', { run = 'Lock' }) "
+                      "glint.settings { width = 800, density = 'compact', highlight = '#4080ff', radius = 99 } "
+                      "glint.key('Ctrl+L', 'actions') "
+                      "glint.key('ctrl+g', { query = 'g ' }) glint.key('ctrl+b', 'fly')");
     config = loadConfig(file);
-    expect(config.problems.size() == 2 && config.hotkeys == std::vector<GlobalHotkey>{{"alt+v", "c ", ""}, {"alt+x", "", "Lock"}} &&
+    expect(config.problems.size() == 2 && config.hotkeys == std::map<std::string, std::string>{{"alt+v", "query c "}, {"alt+x", "run Lock"}} &&
                config.width == 800 && config.density == DensitySetting::compact && config.radius == 14,
         "More shortcuts");
     expect(config.keys == std::map<std::string, std::string>{{"ctrl+l", "actions"}, {"ctrl+g", "query g "}},
         "Keys of the panel");
 
-    replaceFile(file, "launcher.settings {");
+    replaceFile(file, "glint.key('F1', false) glint.key('shift + Up', { action = 'Copy Path' }) glint.key('a', 'down') ");
+    config = loadConfig(file, {{"key:f1", "settings"}, {"key:tab", "down"}, {"hotkey:alt+x", ""}});
+    expect(config.problems.size() == 1 && config.hotkeys == std::map<std::string, std::string>{{"alt+x", ""}} &&
+               config.keys == std::map<std::string, std::string>{{"f1", ""}, {"tab", "down"}, {"shift+up", "action Copy Path"}} &&
+               config.written == std::set<std::string>{"key:f1", "key:shift+up"},
+        "A key can be off, and the file's count before the window's");
+
+    replaceFile(file, "glint.settings {");
     expect(loadConfig(file).problems.size() == 1, "A file that is not Lua is one problem");
 
     replaceFile(file, newConfigFile());
@@ -94,7 +103,7 @@ void testConfig() {
 
     const Choices choices{
         {"font", "Arial"}, {"results", "5"}, {"extension:emoji", "false"}, {"extension:web", "false"}, {"gone", "1"}};
-    replaceFile(file, "launcher.settings { results = 6 } launcher.extension('web', true)");
+    replaceFile(file, "glint.settings { results = 6 } glint.extension('web', true)");
     config = loadConfig(file, choices);
     expect(
         config.problems.empty() && config.font == "Arial" && config.results == 6, "The file counts before the window");
@@ -108,6 +117,12 @@ void testConfig() {
     odd["a-b"] = "007";
     odd["preview"] = "true";
     odd["alias:v \"s"] = "C:\\x";
+    odd["key:f1"] = "";
+    odd["key:ctrl+k"] = "page down";
+    odd["key:ctrl+g"] = "query g ";
+    odd["key:ctrl+d"] = "action Say \"x\"";
+    odd["hotkey:alt+x"] = "run Lock";
+    odd["hotkey:alt+y"] = "";
     expect(saveChoices(chosen, odd) && loadChoices(chosen) == odd, "Choices are kept");
     expect(loadConfig(chosen).results == 5 && loadConfig(chosen).preview && loadConfig(chosen).extensions["emoji"] == "false",
         "Their file can be config.lua too");
@@ -115,12 +130,13 @@ void testConfig() {
     expect(loadConfig(root / "config" / "none.lua", settingsOf({})).problems.empty() &&
                settingsOf(loadConfig(root / "config" / "none.lua", settingsOf(config))) == settingsOf(config),
         "Every setting has a text that is read again");
-    replaceFile(chosen, "launcher.settings {");
+    replaceFile(chosen, "glint.settings {");
     expect(!loadChoices(chosen) && !loadChoices(chosen).error().empty() && loadChoices(root / "none.lua").error().empty(),
         "A mistake in it is told");
     replaceFile(root / "config" / "get.lua", R"(
         local json = require("json")
-        launcher.settings { preview = not launcher.get("preview"), width = launcher.get().width + 20 }
+        glint.settings { preview = not glint.settings.preview, width = glint.settings().width + 20 }
+        assert(launcher == glint and glint.settings.width == 700 and glint.settings.gone == nil)
         local value, problem = json.decode('{"a": [1, nul]}')
         assert(value == nil and problem == "no JSON at character 11", problem)
         local list = json.decode('[1, null, "\\u00e9x\\n"]', json.null)
@@ -132,7 +148,7 @@ void testConfig() {
         config.problems.empty() ? "config.lua reads settings" : config.problems.front());
     expect(loadConfig(file, {{"alias:vs", "Visual Studio"}}).aliases == std::vector<Alias>{{"vs", "Visual Studio", ""}},
         "An alias can be a choice");
-    replaceFile(root / "alias.lua", "launcher.alias('VS', 'Code')");
+    replaceFile(root / "alias.lua", "glint.alias('VS', 'Code')");
     expect(loadConfig(root / "alias.lua", {{"alias:vs", "Visual Studio"}}).aliases == std::vector<Alias>{{"VS", "Code", ""}},
         "One of the file replaces a chosen one");
 
@@ -265,20 +281,20 @@ void testExtensions() {
     const auto folder = root / "extensions";
     replaceFile(folder / "echo" / "init.lua", R"(
         local words = require("lib.words")
-        launcher.query(function(query)
+        glint.query(function(query)
             return { { title = words.loud(query), subtitle = 7, icon = "icon.png",
                 action = function() print("did " .. query) end,
                 actions = { { title = "More", action = function() error("no more") end } } } }
         end)
-        launcher.command("Say", function(query) return { { title = "said " .. query } } end)
-        launcher.command("bad", function() error({}) end)
-        launcher.command("odd", function() return { 1, {}, { title = "good" }, setmetatable({}, { __index = error }) } end)
-        launcher.command("number", function() return 5 end)
-        launcher.command("slow", function() while true do end end))");
+        glint.command("Say", function(query) return { { title = "said " .. query } } end)
+        glint.command("bad", function() error({}) end)
+        glint.command("odd", function() return { 1, {}, { title = "good" }, setmetatable({}, { __index = error }) } end)
+        glint.command("number", function() return 5 end)
+        glint.command("slow", function() while true do end end))");
     replaceFile(folder / "echo" / "lib" / "words.lua", "return { loud = string.upper }");
     replaceFile(folder / "broken" / "init.lua", "this is not Lua");
     replaceFile(root / "replacing" / "broken" / "init.lua",
-        "launcher.command('fixed', function() return { { title = 'yes' } } end)");
+        "glint.command('fixed', function() return { { title = 'yes' } } end)");
 
     {
         Host host({folder});
@@ -332,62 +348,66 @@ void testWaiting() {
     std::ranges::replace(program, '\\', '/');
     replaceFile(root / "extensions" / "work" / "init.lua", "local program = '" + program + "'" + R"(
         local about = { title = "Works", subtitle = "for a test", symbol = "gear" }
-        launcher.command("wait", about, function(query)
-            launcher.show { { title = "soon" } }
-            launcher.wait(0.02)
+        glint.command("wait", about, function(query)
+            glint.show { { title = "soon" } }
+            glint.wait(0.02)
             return { { title = "late " .. query } }
         end)
-        launcher.command("long", function() launcher.wait(60) return { { title = "never" } } end)
-        launcher.command("page", function()
+        glint.command("long", function() glint.wait(60) return { { title = "never" } } end)
+        glint.command("page", function()
             return { { title = "a page", page = function(query) return { { title = "in " .. query } } end } }
         end)
-        launcher.command("row", function()
+        glint.command("row", function()
             return { { title = "a row", accessory = "7", progress = 0.5, color = "#ff0000", iconOf = "C:/x.exe",
                 preview = { text = "code", code = true }, query = "other " } }
         end)
-        launcher.command("run", function()
+        glint.command("run", function()
             local lines = {}
-            local result = launcher.execute { program = program, arguments = { "print", 'a "b" c\\' }, input = "typed",
+            local result = glint.execute { program = program, arguments = { "print", 'a "b" c\\' }, input = "typed",
                 line = function(line) lines[#lines + 1] = line end }
             return { { title = result.code .. table.concat(lines, "|") },
-                { title = launcher.execute({ program = program, arguments = { "print", "x" } }).output } }
+                { title = glint.execute({ program = program, arguments = { "print", "x" } }).output } }
         end)
-        launcher.command("missing", function()
-            local result, problem = launcher.execute { program = "C:/no/such.exe" }
+        glint.command("missing", function()
+            local result, problem = glint.execute { program = "C:/no/such.exe" }
             return { { title = tostring(result) .. " " .. type(problem) } }
         end)
-        launcher.command("written", function()
-            local file = launcher.folder .. "/\xC4\x91.txt"
-            local before, problem = launcher.readFile(file)
-            launcher.writeFile(file, "a\r\nb")
-            return { { title = tostring(before) .. " " .. problem .. " " .. #launcher.readFile(file) } }
+        glint.command("written", function()
+            local file = glint.folder .. "/\xC4\x91.txt"
+            local before, problem = glint.readFile(file)
+            glint.writeFile(file, "a\r\nb")
+            return { { title = tostring(before) .. " " .. problem .. " " .. #glint.readFile(file) } }
         end)
-        launcher.command("saved", function(query)
-            local before = launcher.load()
-            launcher.save({ text = query, list = { 1, 2.5, true } })
+        glint.command("saved", function(query)
+            local before = glint.load()
+            glint.save({ text = query, list = { 1, 2.5, true } })
             return { { title = before and before.text .. #before.list or "nothing" } }
         end)
-        launcher.command("setget", function()
-            launcher.set("width", 900)
-            return { { title = tostring(launcher.get("width")) .. tostring(launcher.get("tint")) .. type(launcher.get()) } }
+        glint.command("setget", function()
+            glint.settings.width = 900
+            glint.settings = {}
+            local worked, problem = pcall(function() glint.settings = { width = 90 } end)
+            assert(not worked and problem:find("init.lua:%d+: width cannot be"), problem)
+            assert(not pcall(function() glint.settings.gone = 1 end))
+            return { { title = tostring(glint.settings.width) .. tostring(glint.settings.tint) .. type(glint.settings()) } }
         end)
-        launcher.command("json", function()
-            local value = launcher.decode('{"a":[1,{"b":"\\u00e9\\n"}],"c":null,"d":-1.5e2}')
-            return { { title = value.a[2].b .. value.d }, { title = launcher.encode { 1, "\"x\"" } },
-                { title = tostring(launcher.decode("{")) } }
+        glint.command("json", function()
+            local value = glint.decode('{"a":[1,{"b":"\\u00e9\\n"}],"c":null,"d":-1.5e2}')
+            return { { title = value.a[2].b .. value.d }, { title = glint.encode { 1, "\"x\"" } },
+                { title = tostring(glint.decode("{")) } }
         end)
-        launcher.command("act", function()
+        glint.command("act", function()
             return { { title = "activity", action = function()
-                launcher.activity { title = "Loading", text = "first" }
-                launcher.wait(0.02)
-                launcher.activity { text = "second", progress = 0.5 }
-                launcher.wait(0.02)
+                glint.activity { title = "Loading", text = "first" }
+                glint.wait(0.02)
+                glint.activity { text = "second", progress = 0.5 }
+                glint.wait(0.02)
             end }, { title = "endless", action = function()
-                launcher.activity { title = "Endless" }
-                launcher.wait(60)
+                glint.activity { title = "Endless" }
+                glint.wait(60)
             end }, { title = "fails", action = function()
-                launcher.activity { title = "Fails" }
-                launcher.wait(0.01)
+                glint.activity { title = "Fails" }
+                glint.wait(0.01)
                 error("broken")
             end } }
         end))");
@@ -479,7 +499,7 @@ void testSession() {
         {{"id:one", "Portal 2", "", "C:\\one.exe", ItemKind::application, true, "", {}},
             {"id:two", "Portal Revolution", "", "", ItemKind::application, false, "", {}}});
     replaceFile(folders.extensions / "echo" / "init.lua",
-        "launcher.query(function(q) return { { title = 'echo ' .. q } } end)");
+        "glint.query(function(q) return { { title = 'echo ' .. q } } end)");
     replaceFile(folders.data / "history.tsv", "damaged");
     Loop loop;
     const Session::Callbacks callbacks = {
@@ -509,10 +529,10 @@ void testSession() {
         expect(session.rows().size() == 1 && session.rows()[0].title == "42", "A sum is a row");
         expect(!session.act(5, 0), "A row that is not there does nothing");
     }
-    replaceFile(folders.data / "config.lua", R"(launcher.settings { results = 1 } launcher.alias('pp', 'portal 2')
-        local where = launcher.userFolder("home") .. "x"
-        launcher.command("own", function(q) return { { title = "own " .. q } } end)
-        launcher.home(function() return { { title = "at home" } } end))");
+    replaceFile(folders.data / "config.lua", R"(glint.settings { results = 1 } glint.alias('pp', 'portal 2')
+        local where = glint.userFolder("home") .. "x"
+        glint.command("own", function(q) return { { title = "own " .. q } } end)
+        glint.home(function() return { { title = "at home" } } end))");
     {
         Session session(folders, callbacks);
         expect(session.problems().empty(), "No problems the second time");
@@ -555,24 +575,83 @@ void testSession() {
     expect(!session.rows().empty(), "and the rest works");
 }
 
+// Which key does what: the owner's, the usual ones and those that extensions ask for.
+void testKeys() {
+    const Folders folders = {root / "cache", root / "data", root / "bundled"};
+    saveIndex(
+        folders.cache / "index.tsv", {{"id:one", "Portal 2", "", "C:\\one.exe", ItemKind::application, true, "", {}}});
+    replaceFile(folders.extensions / "keys" / "init.lua", R"(
+        glint.item { title = "Shout", key = "Ctrl+G", hotkey = "Alt+G", action = function() end }
+        glint.item { title = "Greedy", key = "f1", hotkey = "alt+g", action = function() end }
+        glint.command("say", { title = "Say", hotkey = "alt+shift+s" }, function() end)
+        assert(not pcall(glint.item, { title = "Wrong", key = "g", action = function() end }))
+        assert(not pcall(glint.item, { title = "Asks", key = "ctrl+x", confirm = true, action = function() end }))
+        glint.command("keys", function()
+            local all = {}
+            for _, key in ipairs(glint.keys()) do all[key.shortcut] = key.title end
+            return { { title = all["ctrl+g"] .. " " .. all.f1 } }
+        end))");
+    Loop loop;
+    Session session(folders,
+        {.post = [&loop](std::function<void()> function) { loop.post(std::move(function)); }, .changed = [] {}});
+    const auto settle = [&] { loop.runWhile([&] { return session.waitingForExtensions(); }); };
+    const auto useIn = [](const std::vector<Session::Key>& keys, std::string_view shortcut) {
+        std::string all;
+        for (const Session::Key& key : keys)
+            all += key.shortcut == shortcut ? "[" + key.use + "]" : "";
+        return all;
+    };
+    loop.runWhile([&] { return !session.commandLoads(); });
+    session.setQuery("keys ");
+    settle();
+    expect(session.problems().empty(), session.problems().empty() ? "" : session.problems().front());
+    expect(session.rows().size() == 1 && session.rows()[0].title == "Shout Preview", "Extensions know all the keys");
+    expect(session.usualUse("ctrl+g") == "run Shout" && session.usualUse("f1") == "preview" && session.usualUse("x").empty(),
+        "An extension gets a key that is free");
+    expect(useIn(session.globalKeys(), "alt+g") == "[run Shout]" && useIn(session.globalKeys(), "alt+shift+s") == "[query say ]",
+        "and the first one that asks for a shortcut everywhere");
+    expect(session.titleOf("query say ") == "Say" && session.titleOf("page up") == "Page Up" && session.titleOf("query g ") == "Type \"g \"",
+        "All have a title");
+
+    session.setQuery("portal");
+    expect(session.actionWith(0, "ctrl+o") && session.actionWith(0, "ctrl+p"), "The usual keys of a row");
+    session.choose("key:ctrl+d", "action Show in Folder");
+    session.choose("key:ctrl+p", "down");
+    session.choose("key:ctrl+g", "");
+    session.choose("hotkey:alt+g", "");
+    session.setQuery("portal");
+    expect(session.actionWith(0, "ctrl+d") == session.actionNamed(0, "show in folder") && !session.actionWith(0, "ctrl+o") &&
+               !session.actionWith(0, "ctrl+p"),
+        "The owner's keys take the place of a row's");
+    expect(session.actionNamed(0, "Keep on Top").has_value() && !session.actionNamed(0, "Fly"), "An action has a name");
+    expect(useIn(session.panelKeys(), "ctrl+g").empty() && useIn(session.panelKeys(), "ctrl+p") == "[down]" &&
+               useIn(session.panelKeys(), "ctrl+o").empty() && useIn(session.globalKeys(), "alt+g").empty(),
+        "and of all others");
+    session.choose("width", "900", false);
+    expect(session.config().width == 900 && !loadChoices(folders.data / "settings.lua")->contains("width"), "A choice can wait");
+    session.saveChosen();
+    expect(loadChoices(folders.data / "settings.lua")->at("width") == "900", "to be saved");
+    settle();
+}
+
 void testPages() {
     const Folders folders = {root / "cache", root / "data", root / "bundled"};
     saveIndex(
         folders.cache / "index.tsv", {{"id:one", "Portal 2", "", "C:\\one.exe", ItemKind::application, true, "", {}}});
     replaceFile(folders.extensions / "list" / "init.lua", R"(
-        launcher.command("list", { title = "List Things" }, function(query)
+        glint.command("list", { title = "List Things" }, function(query)
             local sub = { title = "deeper", page = function(q) return { { title = "deep " .. q, query = "list back" } } end }
             return { sub, { title = "thing " .. query, action = function() end, keepOpen = true, actions = { sub } } }
         end)
-        launcher.command("file", { title = "Two" }, function() return { { title = "two", file = "C:\\two.txt" } } end)
-        launcher.filesActions(function(paths) return { { title = #paths .. " " .. paths[1], action = function() end } } end)
+        glint.command("file", { title = "Two" }, function() return { { title = "two", file = "C:\\two.txt" } } end)
+        glint.filesActions(function(paths) return { { title = #paths .. " " .. paths[1], action = function() end } } end)
         local happened = ""
         for _, event in ipairs { "open", "close", "choose" } do
-            launcher.on(event, function(title) happened = happened .. event .. title .. " " end)
+            glint.on(event, function(title) happened = happened .. event .. title .. " " end)
         end
-        launcher.command("events", { title = "Events" }, function() return { { title = happened } } end)
-        launcher.item { title = "Nothing Much", action = function() end }
-        launcher.fileActions(function(path, folder)
+        glint.command("events", { title = "Events" }, function() return { { title = happened } } end)
+        glint.item { title = "Nothing Much", action = function() end }
+        glint.fileActions(function(path, folder)
             assert(folder == false)
             return { { title = "Look at " .. path, action = function() end }, { title = "Copy Path", action = function() end } }
         end))");
@@ -791,11 +870,11 @@ void testWindows() {
     const std::string written = readFile(chosen).value_or("");
     expect(written.contains("\n    results = 5,\n") && written.contains("\n    -- width = 680,\n"),
         "The choices are written as Lua, with the other settings as comments");
-    replaceFile(chosen, "launcher.settings { width = 900 }");
+    replaceFile(chosen, "glint.settings { width = 900 }");
     session.refresh();
     loop.runWhile([&] { return session.refreshing(); });
     expect(session.config().width == 900 && session.config().results == 8, "What is written there by hand counts");
-    replaceFile(chosen, "launcher.settings {");
+    replaceFile(chosen, "glint.settings {");
     session.refresh();
     loop.runWhile([&] { return session.refreshing(); });
     expect(session.config().width == 900 && !session.config().problems.empty(), "A mistake there changes nothing");
@@ -818,7 +897,7 @@ void testWindows() {
 
 int main(int count, char** arguments) {
     constexpr std::pair<std::string_view, void (*)()> parts[] = {{"config", testConfig}, {"limit", testTimeLimit},
-        {"extensions", testExtensions}, {"waiting", testWaiting}, {"session", testSession}, {"pages", testPages},
+        {"extensions", testExtensions}, {"waiting", testWaiting}, {"session", testSession}, {"pages", testPages}, {"keys", testKeys},
         {"files", testFiles}, {"command", testCommandLine}, {"database", testDatabase}, {"processes", testProcesses},
         {"kill", testKill}, {"folder", testDataFolder}, {"windows", testWindows}};
     const std::string_view name = count == 2 ? arguments[1] : "";

@@ -1,6 +1,6 @@
 -- "100 usd to eur", or "cc 100 usd" for the currencies of the settings. The rates are the European Central Bank's, from
 -- frankfurter.dev, fetched once a day when they are asked for.
--- Settings: to = { "EUR", "USD", "GBP" }
+-- Options: to = { "EUR", "USD", "GBP" }
 
 local names = {
     ["$"] = "USD", ["€"] = "EUR", ["£"] = "GBP", ["¥"] = "JPY", dollar = "USD", dollars = "USD", euro = "EUR", euros = "EUR",
@@ -18,16 +18,16 @@ local function code(text)
 end
 
 local function rates()
-    local saved = launcher.load()
+    local saved = glint.load()
     if saved and os.time() - saved.time < 86400 then return saved end
-    local answer, problem = launcher.fetch("https://api.frankfurter.dev/v1/latest?base=EUR")
-    local fresh = answer and answer.ok and launcher.decode(answer.body)
+    local answer, problem = glint.fetch("https://api.frankfurter.dev/v1/latest?base=EUR")
+    local fresh = answer and answer.ok and glint.decode(answer.body)
     if not fresh then
         return saved, problem or "The rates could not be fetched"
     end
     fresh.rates.EUR = 1
     saved = { time = os.time(), date = fresh.date, rates = fresh.rates }
-    launcher.save(saved)
+    glint.save(saved)
     return saved
 end
 
@@ -45,7 +45,7 @@ local function convert(amount, from, targets)
                 subtitle = ("%g %s, rate of %s"):format(amount, from, table.date),
                 symbol = "dollarsign.circle",
                 actionTitle = "Copy",
-                action = function() launcher.copy(number) end,
+                action = function() glint.copy(number) end,
             }
         end
     end
@@ -66,16 +66,16 @@ local function parse(text)
     return amount, code(from or rest:match("^(%S+)%s*$")), to and code(to), to ~= nil
 end
 
-local favorites = launcher.settings.to or { "EUR", "USD", "GBP", "DKK", "SEK", "NOK", "JPY" }
+local favorites = glint.options.to or { "EUR", "USD", "GBP", "DKK", "SEK", "NOK", "JPY" }
 
-launcher.query(function(query)
+glint.query(function(query)
     local amount, from, to = parse(query)
     if amount and from and to then return convert(amount, from, { to }) end
 end)
 
 local about = { title = "Convert Currency", subtitle = "cc 100 usd, or just: 100 usd to eur", symbol = "dollarsign.circle",
     words = "money exchange rate" }
-launcher.command("cc", about, function(query)
+glint.command("cc", about, function(query)
     local amount, from, to, wanted = parse(query)
     if not amount then
         from = code(query)

@@ -3,22 +3,22 @@
 local function encode(text) return (text:gsub("[^%w]", function(c) return ("%%%02X"):format(c:byte()) end)) end
 
 local function ask(address)
-    launcher.wait(0.35)
-    local answer, problem = launcher.fetch(address, { headers = { ["User-Agent"] = "launcher (a desktop launcher)" } })
-    return answer and answer.ok and launcher.decode(answer.body), problem or answer and "Status " .. answer.status
+    glint.wait(0.35)
+    local answer, problem = glint.fetch(address, { headers = { ["User-Agent"] = "launcher (a desktop launcher)" } })
+    return answer and answer.ok and glint.decode(answer.body), problem or answer and "Status " .. answer.status
 end
 
 local function row(name, version, about, install, page, source)
     return { title = name, subtitle = about, accessory = version, symbol = "cube", actions = {
-        { title = "Copy Install Command", symbol = "doc.on.doc", action = function() launcher.copy(install) end },
-        { title = "Open Page", symbol = "globe", shortcut = "ctrl+enter", action = function() launcher.open(page) end },
+        { title = "Copy Install Command", symbol = "doc.on.doc", action = function() glint.copy(install) end },
+        { title = "Open Page", symbol = "globe", shortcut = "ctrl+enter", action = function() glint.open(page) end },
         source and { title = "Source Code", symbol = "chevron.left.forwardslash.chevron.right", shortcut = "ctrl+o",
-            action = function() launcher.open(source) end } or nil,
+            action = function() glint.open(source) end } or nil,
     } }
 end
 
 local function command(keyword, title, words, find)
-    launcher.command(keyword, { title = title, subtitle = "Find a package", symbol = "cube", words = words }, function(query)
+    glint.command(keyword, { title = title, subtitle = "Find a package", symbol = "cube", words = words }, function(query)
         if query == "" then return end
         local rows, problem = find(query)
         if not rows then return { { title = "No answer", subtitle = problem, symbol = "wifi" } } end

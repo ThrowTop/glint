@@ -27,13 +27,13 @@ local function use(wanted)
     -- DM_PELSWIDTH, DM_PELSHEIGHT and DM_DISPLAYFREQUENCY; kept for the next start.
     wanted.fields = 0x80000 + 0x100000 + 0x400000
     if user32.ChangeDisplaySettingsW(wanted, 2) ~= 0 then -- CDS_TEST
-        launcher.notify("The monitor does not take this")
+        glint.notify("The monitor does not take this")
         return
     end
     user32.ChangeDisplaySettingsW(wanted, 1)
 end
 
-launcher.command("screen", { title = "Resolution and Refresh Rate", subtitle = "Of the main monitor", symbol = "display",
+glint.command("screen", { title = "Resolution and Refresh Rate", subtitle = "Of the main monitor", symbol = "display",
     words = "monitor hz display resolution" }, function(query)
     local now = mode(0xFFFFFFFF) -- the one in use
     local seen, all = {}, {}
@@ -63,13 +63,13 @@ launcher.command("screen", { title = "Resolution and Refresh Rate", subtitle = "
     return rows
 end)
 
-launcher.item { title = "Dark or Light Mode", subtitle = "For Windows and programs", symbol = "moon", words = "theme appearance",
+glint.item { title = "Dark or Light Mode", subtitle = "For Windows and programs", symbol = "moon", words = "theme appearance",
     action = function()
         local key = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize"
-        local result = launcher.execute { program = "reg", arguments = { "query", key, "/v", "AppsUseLightTheme" } }
+        local result = glint.execute { program = "reg", arguments = { "query", key, "/v", "AppsUseLightTheme" } }
         local to = result and result.output:find("0x1", 1, true) and "0" or "1"
         for _, name in ipairs { "AppsUseLightTheme", "SystemUsesLightTheme" } do
-            launcher.execute { program = "reg", arguments = { "add", key, "/v", name, "/t", "REG_DWORD", "/d", to, "/f" } }
+            glint.execute { program = "reg", arguments = { "add", key, "/v", name, "/t", "REG_DWORD", "/d", to, "/f" } }
         end
         local words = ffi.new("wchar_t[20]")
         for i = 1, #"ImmersiveColorSet" do words[i - 1] = ("ImmersiveColorSet"):byte(i) end

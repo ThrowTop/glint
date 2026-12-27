@@ -1,21 +1,21 @@
 -- "git" shows the repositories in your project folders: what is changed, and what is not pushed or pulled.
--- Settings: folders = { "C:/custom/code" }
+-- Options: folders = { "C:/custom/code" }
 
-local folders = launcher.settings.folders or { "C:/custom/code" }
+local folders = glint.options.folders or { "C:/custom/code" }
 
 local function git(folder, ...)
-    local result = launcher.execute { program = "git", folder = folder, arguments = { ... } }
+    local result = glint.execute { program = "git", folder = folder, arguments = { ... } }
     return result and result.code == 0 and result.output or nil
 end
 
 local function act(title, folder, ...)
     local arguments = { ... }
     return function()
-        launcher.activity { title = title .. " " .. folder:match("[^\\/]+$") }
-        local result, problem = launcher.execute { program = "git", folder = folder, arguments = arguments }
+        glint.activity { title = title .. " " .. folder:match("[^\\/]+$") }
+        local result, problem = glint.execute { program = "git", folder = folder, arguments = arguments }
         local good = result and result.code == 0
         local said = result and (result.output .. "\n" .. result.errors):match("([^\r\n]+)%s*$")
-        launcher.activity { text = said or problem or "Done", failed = not good }
+        glint.activity { text = said or problem or "Done", failed = not good }
     end
 end
 
@@ -28,9 +28,9 @@ local function commits(folder)
                     { title = "Changes", symbol = "text.quote", page = function()
                         return { { title = title, subtitle = hash, symbol = "number",
                             preview = { text = (git(folder, "show", "--stat", "-p", hash) or ""):sub(1, 20000), code = true },
-                            action = function() launcher.copy(hash) end, actionTitle = "Copy Hash" } }
+                            action = function() glint.copy(hash) end, actionTitle = "Copy Hash" } }
                     end },
-                    { title = "Copy Hash", symbol = "doc.on.doc", shortcut = "ctrl+shift+c", action = function() launcher.copy(hash) end },
+                    { title = "Copy Hash", symbol = "doc.on.doc", shortcut = "ctrl+shift+c", action = function() glint.copy(hash) end },
                 } }
             end
         end
@@ -45,23 +45,23 @@ local function commit(folder)
         if changes == "" then return { { title = "Nothing is changed", symbol = "checkmark" } } end
         return { { title = query ~= "" and "Commit: " .. query or "Type what was done", subtitle = "All changes; nothing is pushed", symbol = "checkmark.circle",
             preview = { text = changes, code = true }, actionTitle = "Commit", action = query ~= "" and function()
-                launcher.activity { title = "Commit " .. folder:match("[^\\/]+$") }
-                local result = launcher.execute { program = "git", folder = folder, arguments = { "add", "-A" } }
+                glint.activity { title = "Commit " .. folder:match("[^\\/]+$") }
+                local result = glint.execute { program = "git", folder = folder, arguments = { "add", "-A" } }
                 if result and result.code == 0 then
-                    result = launcher.execute { program = "git", folder = folder, arguments = { "commit", "-m", query } }
+                    result = glint.execute { program = "git", folder = folder, arguments = { "commit", "-m", query } }
                 end
                 local good = result and result.code == 0
-                launcher.activity { text = good and query or result and (result.errors .. result.output):match("[^\r\n]+") or "git did not start", failed = not good }
+                glint.activity { text = good and query or result and (result.errors .. result.output):match("[^\r\n]+") or "git did not start", failed = not good }
             end or nil } }
     end
 end
 
-launcher.command("git", { title = "Repositories", subtitle = "What is changed and not pushed", symbol = "folder",
+glint.command("git", { title = "Repositories", subtitle = "What is changed and not pushed", symbol = "folder",
     words = "status projects commit push" }, function(query)
     local found = {}
     for _, folder in ipairs(folders) do
-        for _, each in ipairs(launcher.list(folder) or {}) do
-            if each.folder and each.name:lower():find(query:lower(), 1, true) and launcher.info(each.path .. "/.git") then
+        for _, each in ipairs(glint.list(folder) or {}) do
+            if each.folder and each.name:lower():find(query:lower(), 1, true) and glint.info(each.path .. "/.git") then
                 each.path = each.path:gsub("/", "\\")
                 found[#found + 1] = each
             end
@@ -73,14 +73,14 @@ launcher.command("git", { title = "Repositories", subtitle = "What is changed an
         rows[i] = { title = each.name, subtitle = "…", file = each.path, symbol = "folder", actions = {
             { title = "Commits", symbol = "list.bullet", page = commits(each.path) },
             { title = "Open in the Editor", symbol = "chevron.left.forwardslash.chevron.right", shortcut = "ctrl+enter",
-                action = function() launcher.edit(each.path) end },
+                action = function() glint.edit(each.path) end },
             { title = "Commit All", symbol = "checkmark.circle", page = commit(each.path) },
             { title = "Pull", symbol = "arrow.down.circle", action = act("Pull", each.path, "pull", "--ff-only") },
             { title = "Push", symbol = "square.and.arrow.up", action = act("Push", each.path, "push") },
             { title = "Fetch", symbol = "arrow.clockwise", action = act("Fetch", each.path, "fetch", "--all") },
         } }
     end
-    launcher.show(rows)
+    glint.show(rows)
     for i, each in ipairs(found) do
         local status = git(each.path, "status", "--porcelain=v2", "--branch")
         if status then
@@ -97,7 +97,7 @@ launcher.command("git", { title = "Repositories", subtitle = "What is changed an
             rows[i].accessory = (changed > 0 or (ahead and ahead ~= "0")) and "●" or nil
             if changed > 0 then rows[i].preview = { text = git(each.path, "status", "--short") or "", code = true } end
         end
-        if i % 4 == 0 then launcher.show(rows) end
+        if i % 4 == 0 then glint.show(rows) end
     end
     return rows
 end)

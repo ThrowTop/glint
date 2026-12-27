@@ -1,5 +1,5 @@
 -- "lua 2^10" shows what Lua makes of it while it is typed. Enter runs it with all that extensions can do, such as
--- launcher.notify("hello"), and shows what comes out.
+-- glint.notify("hello"), and shows what comes out.
 
 local bit = require("bit")
 
@@ -54,11 +54,11 @@ local function all(code)
         end
         return { { title = text:match("^[^\r\n]*"), subtitle = good and code or "Error", preview = { text = text, code = true },
             symbol = good and "checkmark" or "exclamationmark.triangle", actionTitle = "Copy",
-            action = function() launcher.copy(text) end } }
+            action = function() glint.copy(text) end } }
     end
 end
 
-launcher.command("lua", { title = "Lua", subtitle = "Runs a line of it", symbol = "curlybraces", words = "script eval" },
+glint.command("lua", { title = "Lua", subtitle = "Runs a line of it", symbol = "curlybraces", words = "script eval" },
     function(query)
         if query == "" then return end
         local good, text = run(query, setmetatable({}, { __index = harmless }))
@@ -67,7 +67,7 @@ launcher.command("lua", { title = "Lua", subtitle = "Runs a line of it", symbol 
             actionTitle = "Run", page = all(query) }
         if good and text ~= "" then
             row.actions = { { title = "Copy", symbol = "doc.on.doc", shortcut = "ctrl+shift+c",
-                action = function() launcher.copy(text) end } }
+                action = function() glint.copy(text) end } }
             if text:find("\n") then row.preview = { text = text, code = true } end
         end
         return { row }

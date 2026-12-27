@@ -12,7 +12,7 @@ constexpr std::pair<std::string_view, uint32_t> modifierNames[] = {
     {"alt", 1}, {"ctrl", 2}, {"control", 2}, {"shift", 4}, {"win", 8}};
 
 constexpr std::pair<std::string_view, uint32_t> keyNames[] = {{"space", 0x20}, {"tab", 0x09}, {"enter", 0x0D},
-    {"escape", 0x1B}, {"backspace", 0x08}, {"insert", 0x2D}, {"delete", 0x2E}, {"home", 0x24}, {"end", 0x23},
+    {"escape", 0x1B}, {"esc", 0x1B}, {"backspace", 0x08}, {"insert", 0x2D}, {"delete", 0x2E}, {"home", 0x24}, {"end", 0x23},
     {"pageup", 0x21}, {"pagedown", 0x22}, {"left", 0x25}, {"up", 0x26}, {"right", 0x27}, {"down", 0x28},
     {"pause", 0x13}, {"capslock", 0x14}};
 
@@ -32,6 +32,43 @@ uint32_t keyNamed(std::string_view name) {
 }
 
 } // namespace
+
+std::string plainShortcut(std::string_view text) {
+    std::string plain;
+    for (const char c : text) {
+        if (c != ' ')
+            plain += c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
+    }
+    std::string_view key = plain;
+    uint32_t held = 0;
+    // The last letter can be a plus itself.
+    for (size_t plus = key.find('+'); plus != std::string_view::npos && plus + 1 < key.size(); plus = key.find('+')) {
+        const auto modifier =
+            std::ranges::find(modifierNames, key.substr(0, plus), &std::pair<std::string_view, uint32_t>::first);
+        if (modifier == std::end(modifierNames))
+            return "";
+        held |= modifier->second;
+        key.remove_prefix(plus + 1);
+    }
+    if (key == "esc")
+        key = "escape";
+    if (key.empty() || (key.size() == 1 ? key[0] <= ' ' || key[0] >= 0x7F : !keyNamed(key)))
+        return "";
+    std::string result;
+    for (const auto& [name, bit] : {std::pair{"ctrl+", 2u}, {"alt+", 1u}, {"shift+", 4u}, {"win+", 8u}}) {
+        if (held & bit)
+            result += name;
+    }
+    return result.append(key);
+}
+
+std::string panelShortcut(std::string_view text) {
+    std::string shortcut = plainShortcut(text);
+    if (shortcut.starts_with("ctrl+") || shortcut.starts_with("alt+"))
+        return shortcut.contains("win+") ? "" : shortcut;
+    const std::string_view key = std::string_view(shortcut).substr(shortcut.starts_with("shift+") ? 6 : 0);
+    return key.size() > 1 && key != "space" && !key.starts_with("win+") ? shortcut : "";
+}
 
 std::optional<Hotkey> parseHotkey(std::string_view text) {
     std::string plain;

@@ -5,6 +5,7 @@
 #include <expected>
 #include <filesystem>
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -24,8 +25,17 @@ bool saveChoices(const std::filesystem::path& file, const Choices& choices);
 std::map<std::string, std::string> settingsOf(const Config& config);
 // true, false and numbers as such, and nil for an empty one.
 void pushSetting(lua_State* state, const std::string& value);
-// For launcher.get: one of these by the name at 1, or all of them without one.
+// For glint.settings: one of these by the name at 1, or all of them without one.
 int pushSettings(lua_State* state, const std::map<std::string, std::string>& settings);
+// The value at the index as such a text; nothing for nil.
+std::optional<std::string> settingAt(lua_State* state, int index);
+// Why a setting cannot have this value; empty when it can.
+std::string settingProblem(std::string_view name, std::string_view value);
+// Makes the table on top the global "glint", with "settings": reading a field of it calls get(name), and writing one
+// set(name, value), which can return why not. Assigning a table to "settings" writes the fields it has and leaves the
+// others. get() gives them all. Both get the pointer as an upvalue. With anyName other fields are functions that do
+// nothing.
+void setGlint(lua_State* state, void* self, lua_CFunction get, lua_CFunction set, bool anyName = false);
 
 // What a new config.lua says: every setting with its default, commented out.
 std::string_view newConfigFile();

@@ -24,15 +24,15 @@ local function variables()
     return list
 end
 
-launcher.command("env", { title = "Environment Variables", symbol = "list.bullet", words = "path" }, function(query)
+glint.command("env", { title = "Environment Variables", symbol = "list.bullet", words = "path" }, function(query)
     local rows = {}
     for _, variable in ipairs(variables()) do
         if (variable.name .. "=" .. variable.value):lower():find(query:lower(), 1, true) then
             local row = { title = variable.name, subtitle = variable.value, symbol = "list.bullet",
                 preview = { text = (variable.value:gsub(";", "\n")), code = true },
                 actions = {
-                    { title = "Copy Value", symbol = "doc.on.doc", action = function() launcher.copy(variable.value) end },
-                    { title = "Copy Name", symbol = "tag", action = function() launcher.copy(variable.name) end },
+                    { title = "Copy Value", symbol = "doc.on.doc", action = function() glint.copy(variable.value) end },
+                    { title = "Copy Name", symbol = "tag", action = function() glint.copy(variable.name) end },
                 } }
             if variable.value:find(";", 1, true) then
                 table.insert(row.actions, 1, { title = "Show List", symbol = "chevron.right", page = function(wanted)
@@ -40,9 +40,9 @@ launcher.command("env", { title = "Environment Variables", symbol = "list.bullet
                     for part in variable.value:gmatch("[^;]+") do
                         if part:lower():find(wanted:lower(), 1, true) then
                             parts[#parts + 1] = { title = part, iconOf = part, symbol = "folder",
-                                action = function() launcher.open(part) end,
+                                action = function() glint.open(part) end,
                                 actions = { { title = "Copy", symbol = "doc.on.doc", shortcut = "ctrl+shift+c",
-                                    action = function() launcher.copy(part) end } } }
+                                    action = function() glint.copy(part) end } } }
                         end
                     end
                     return parts
@@ -53,5 +53,5 @@ launcher.command("env", { title = "Environment Variables", symbol = "list.bullet
     end
     return rows
 end)
-launcher.item { title = "Edit Environment Variables", symbol = "pencil", words = "path system",
-    action = function() launcher.run("rundll32", "sysdm.cpl,EditEnvironmentVariables") end }
+glint.item { title = "Edit Environment Variables", symbol = "pencil", words = "path system",
+    action = function() glint.run("rundll32", "sysdm.cpl,EditEnvironmentVariables") end }

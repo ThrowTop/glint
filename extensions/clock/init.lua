@@ -1,8 +1,8 @@
 -- "time tokyo" tells the time in other places; "time" shows those of the settings. "time 15:00 tokyo" says when that is
 -- here. Daylight saving time comes from Windows' own list of time zones.
--- Settings: places = { "London", "New York", "Tokyo" }
+-- Options: places = { "London", "New York", "Tokyo" }
 
-local places = launcher.settings.places or { "London", "New York", "Los Angeles", "Tokyo", "Sydney" }
+local places = glint.options.places or { "London", "New York", "Los Angeles", "Tokyo", "Sydney" }
 -- Cities and countries that Windows' names of the zones do not have.
 local also = {
     ["new york"] = "Eastern Standard Time", ["boston"] = "Eastern Standard Time", ["miami"] = "Eastern Standard Time",
@@ -22,7 +22,7 @@ local zones
 -- Every zone with how far it is from UTC now, asked once a day.
 local function read()
     if zones and os.time() - zones.at < 86400 then return end
-    local result = launcher.execute { program = "powershell", arguments = { "-NoProfile", "-Command",
+    local result = glint.execute { program = "powershell", arguments = { "-NoProfile", "-Command",
         "[Console]::OutputEncoding=[Text.Encoding]::UTF8; $n=[DateTime]::UtcNow; [TimeZoneInfo]::GetSystemTimeZones() | "
             .. "% { $_.Id + \"`t\" + $_.GetUtcOffset($n).TotalMinutes + \"`t\" + $_.DisplayName }" } }
     zones = { at = os.time() }
@@ -53,7 +53,7 @@ end
 
 local function title(text) return (text:gsub("(%a)([%w]*)", function(a, b) return a:upper() .. b end)) end
 
-launcher.command("time", { title = "World Clock", subtitle = "The time in other places", symbol = "clock",
+glint.command("time", { title = "World Clock", subtitle = "The time in other places", symbol = "clock",
     words = "timezone zone utc" }, function(query)
     read()
     local rows = {}
@@ -66,7 +66,7 @@ launcher.command("time", { title = "World Clock", subtitle = "The time in other 
         at = at % 1440
         local text = ("%02d:%02d"):format(at / 60, at % 60)
         return { { title = text .. day, subtitle = ("When it is %02d:%02d in %s"):format(hour, tonumber(minute) or 0, title(place)),
-            symbol = "clock", actionTitle = "Copy", action = function() launcher.copy(text) end } }
+            symbol = "clock", actionTitle = "Copy", action = function() glint.copy(text) end } }
     end
     for _, each in ipairs(query == "" and places or { query }) do
         local zone = find(each)
@@ -75,7 +75,7 @@ launcher.command("time", { title = "World Clock", subtitle = "The time in other 
             local apart = (zone.minutes - here()) / 60
             rows[#rows + 1] = { title = at:match("%d%d:%d%d") .. "  " .. title(each), subtitle = at:match("^%a+") .. " · " .. zone.name,
                 symbol = "clock", accessory = apart == 0 and "as here" or ("%+g h"):format(apart), actionTitle = "Copy",
-                action = function() launcher.copy(at:match("%d%d:%d%d")) end }
+                action = function() glint.copy(at:match("%d%d:%d%d")) end }
         end
     end
     if #rows == 0 then rows[1] = { title = "No such place in Windows' list", symbol = "questionmark.circle" } end

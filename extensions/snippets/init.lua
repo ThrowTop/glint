@@ -1,10 +1,10 @@
 -- "s name" finds your snippets. Enter pastes one. To add one, copy its text and type "s" and a new name.
 -- {date}, {time} and {clipboard} in a text are filled in.
 
-local snippets = launcher.load() or {}
+local snippets = glint.load() or {}
 
 local function filled(text)
-    local values = { date = os.date("%Y-%m-%d"), time = os.date("%H:%M"), clipboard = launcher.clipboard() }
+    local values = { date = os.date("%Y-%m-%d"), time = os.date("%H:%M"), clipboard = glint.clipboard() }
     return (text:gsub("{(%l+)}", values))
 end
 
@@ -14,10 +14,10 @@ local function keep(name, text)
     end
     if text then table.insert(snippets, { name = name, text = text }) end
     table.sort(snippets, function(a, b) return a.name:lower() < b.name:lower() end)
-    launcher.save(snippets)
+    glint.save(snippets)
 end
 
-launcher.command("s", { title = "Snippets", subtitle = "Texts to paste", symbol = "text.quote", words = "template" },
+glint.command("s", { title = "Snippets", subtitle = "Texts to paste", symbol = "text.quote", words = "template" },
     function(query)
         local rows, known = {}, false
         for _, one in ipairs(snippets) do
@@ -26,15 +26,15 @@ launcher.command("s", { title = "Snippets", subtitle = "Texts to paste", symbol 
                 rows[#rows + 1] = { title = one.name, subtitle = one.text:gsub("%s+", " "):sub(1, 200),
                     symbol = "text.quote", preview = one.text, actions = {
                         { title = "Paste", symbol = "doc.on.clipboard",
-                            action = function() launcher.paste(filled(one.text)) end },
+                            action = function() glint.paste(filled(one.text)) end },
                         { title = "Copy", symbol = "doc.on.doc", shortcut = "ctrl+enter",
-                            action = function() launcher.copy(filled(one.text)) end },
+                            action = function() glint.copy(filled(one.text)) end },
                         { title = "Remove", symbol = "trash", shortcut = "ctrl+delete", keepOpen = true,
                             action = function() keep(one.name) end },
                     } }
             end
         end
-        local text = launcher.clipboard()
+        local text = glint.clipboard()
         if query ~= "" and not known and text ~= "" then
             rows[#rows + 1] = { title = 'Save the Clipboard as "' .. query .. '"', symbol = "plus",
                 subtitle = text:gsub("%s+", " "):sub(1, 200), preview = text, keepOpen = true, actionTitle = "Save",

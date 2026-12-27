@@ -1,6 +1,6 @@
 -- "dl address" downloads a video or its sound with yt-dlp, from YouTube and the many other sites it knows. Without an
 -- address, the one on the clipboard is taken. It goes on while the launcher is closed and shows how far it is.
--- Settings: folder = "D:/Videos" (otherwise Downloads)
+-- Options: folder = "D:/Videos" (otherwise Downloads)
 
 local about = {
     title = "Download Video",
@@ -9,7 +9,7 @@ local about = {
     words = "youtube yt-dlp mp3 mp4 audio",
 }
 
-local folder = launcher.settings.folder or launcher.userFolder("downloads")
+local folder = glint.options.folder or glint.userFolder("downloads")
 
 local function sizeText(bytes)
     if bytes >= 2 ^ 30 then return ("%.1f GB"):format(bytes / 2 ^ 30) end
@@ -19,7 +19,7 @@ end
 local function download(address, options)
     return function()
         local title, file, problem, parts = address, nil, nil, 0
-        launcher.activity { title = title, text = "Starting" }
+        glint.activity { title = title, text = "Starting" }
         local arguments = {
             "--encoding", "utf-8", "--newline", "--no-colors", "--progress", "--no-simulate",
             options.playlist and "--yes-playlist" or "--no-playlist",
@@ -34,7 +34,7 @@ local function download(address, options)
         arguments[#arguments + 1] = "--"
         arguments[#arguments + 1] = address
 
-        local result, failed = launcher.execute {
+        local result, failed = glint.execute {
             program = "yt-dlp",
             arguments = arguments,
             folder = folder,
@@ -46,35 +46,35 @@ local function download(address, options)
                     local text = total and sizeText(total) or ""
                     if tonumber(speed) then text = text .. ", " .. sizeText(tonumber(speed)) .. "/s" end
                     if tonumber(left) then text = text .. (", %d:%02d left"):format(left / 60, left % 60) end
-                    launcher.activity { title = title, text = text,
+                    glint.activity { title = title, text = text,
                         progress = done and total and total > 0 and math.min(1, done / total) or nil }
                 elseif line:match("^TITLE ") then
                     title = line:sub(7)
-                    launcher.activity { title = title, text = "Starting" }
+                    glint.activity { title = title, text = "Starting" }
                 elseif line:match("^DONE ") then
                     file, parts = line:sub(6), parts + 1
                 end
             end,
         }
         if file then
-            launcher.activity { title = title, text = parts > 1 and parts .. " files in " .. folder or "Downloaded",
+            glint.activity { title = title, text = parts > 1 and parts .. " files in " .. folder or "Downloaded",
                 file = file }
-            launcher.notify("Downloaded", title)
+            glint.notify("Downloaded", title)
         else
             problem = failed or result.errors:match("ERROR: ([^\r\n]+)") or "Nothing came down"
-            launcher.activity { title = title, text = problem, failed = true }
-            launcher.notify("Not downloaded: " .. title, problem)
+            glint.activity { title = title, text = problem, failed = true }
+            glint.notify("Not downloaded: " .. title, problem)
         end
     end
 end
 
 local video = { "-f", "bv*+ba/b", "--merge-output-format", "mp4" }
 
-launcher.command("dl", about, function(query)
+glint.command("dl", about, function(query)
     local address = query:match("https?://%S+")
     local from = "Into " .. folder
     if not address then
-        address = launcher.clipboard():match("^%s*(https?://%S+)%s*$")
+        address = glint.clipboard():match("^%s*(https?://%S+)%s*$")
         if not address then
             return { { title = "Paste the address of a video", subtitle = "Or copy it first", symbol = "link" } }
         end
@@ -94,8 +94,8 @@ launcher.command("dl", about, function(query)
     for _, row in ipairs(rows) do row.action = download(address, { format = row.format, playlist = row.playlist }) end
 
     -- What it is, while the choice is made already.
-    launcher.show(rows)
-    local result = launcher.execute { program = "yt-dlp", arguments = { "--encoding", "utf-8", "--no-warnings",
+    glint.show(rows)
+    local result = glint.execute { program = "yt-dlp", arguments = { "--encoding", "utf-8", "--no-warnings",
         "--no-playlist", "--skip-download", "--print", "%(title)s\t%(uploader)s\t%(duration_string)s", "--", address } }
     local title, by, long = (result and result.output or ""):match("^([^\t\r\n]*)\t([^\t]*)\t([^\r\n]*)")
     if title then
@@ -107,11 +107,11 @@ launcher.command("dl", about, function(query)
     return rows
 end)
 
-launcher.item { title = "Update yt-dlp", subtitle = "Downloads stop working when it gets old", symbol = "arrow.clockwise",
+glint.item { title = "Update yt-dlp", subtitle = "Downloads stop working when it gets old", symbol = "arrow.clockwise",
     action = function()
-        launcher.activity { title = "Updating yt-dlp" }
+        glint.activity { title = "Updating yt-dlp" }
         -- What came from winget is updated by it.
-        local result, failed = launcher.execute { program = "winget", arguments = { "upgrade", "yt-dlp.yt-dlp",
+        local result, failed = glint.execute { program = "winget", arguments = { "upgrade", "yt-dlp.yt-dlp",
             "--accept-source-agreements", "--accept-package-agreements", "--disable-interactivity" } }
-        launcher.activity { text = failed or (result.code == 0 and "Up to date") or "There was no newer one" }
+        glint.activity { text = failed or (result.code == 0 and "Up to date") or "There was no newer one" }
     end }

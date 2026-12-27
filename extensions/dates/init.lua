@@ -33,7 +33,7 @@ local function read(text)
     return noon(tonumber(year), tonumber(month), tonumber(day))
 end
 
-launcher.command("day", { title = "Dates", subtitle = "Weekdays, and days between", symbol = "calendar",
+glint.command("day", { title = "Dates", subtitle = "Weekdays, and days between", symbol = "calendar",
     words = "date week until since countdown" }, function(query)
     local today = os.date("*t")
     local time = query == "" and noon(today.year, today.month, today.day) or read(query)
@@ -46,7 +46,7 @@ launcher.command("day", { title = "Dates", subtitle = "Weekdays, and days betwee
     local rows = {}
     local function row(title, subtitle)
         rows[#rows + 1] = { title = title, subtitle = subtitle, symbol = "calendar", actionTitle = "Copy",
-            action = function() launcher.copy(title) end }
+            action = function() glint.copy(title) end }
     end
     row(far, math.abs(days) >= 14 and string.format("%d weeks and %d days", math.floor(math.abs(days) / 7), math.abs(days) % 7) or nil)
     row(os.date("%A, ", time) .. tonumber(os.date("%d", time)) .. os.date(" %B %Y", time))

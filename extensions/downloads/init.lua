@@ -1,13 +1,13 @@
 -- "d" shows what was downloaded last, "d name" finds it by name. "Open Latest Download" opens the newest at once.
--- Settings: folder = "D:/Downloads"
+-- Options: folder = "D:/Downloads"
 
-local place = launcher.settings.folder or launcher.userFolder("downloads")
+local place = glint.options.folder or glint.userFolder("downloads")
 -- Browsers write into these until they are done.
 local unfinished = { crdownload = true, part = true, partial = true, tmp = true, download = true }
 
 local function latest(query)
     local found = {}
-    for _, file in ipairs(launcher.list(place) or {}) do
+    for _, file in ipairs(glint.list(place) or {}) do
         local ending = file.name:match("%.(%w+)$")
         if file.name:lower() ~= "desktop.ini" and not (ending and unfinished[ending:lower()]) and file.name:lower():find(query, 1, true) then
             found[#found + 1] = file
@@ -33,7 +33,7 @@ local function size(bytes)
     end
 end
 
-launcher.command("d", { title = "Downloads", subtitle = "The latest first", symbol = "arrow.down.circle", words = "browser files" },
+glint.command("d", { title = "Downloads", subtitle = "The latest first", symbol = "arrow.down.circle", words = "browser files" },
     function(query)
         local rows = {}
         for i, file in ipairs(latest(query:lower())) do
@@ -44,13 +44,13 @@ launcher.command("d", { title = "Downloads", subtitle = "The latest first", symb
         return rows
     end)
 
-launcher.item { title = "Open Latest Download", symbol = "arrow.down.circle", subtitle = "Downloads", words = "newest last file",
+glint.item { title = "Open Latest Download", symbol = "arrow.down.circle", subtitle = "Downloads", words = "newest last file",
     action = function()
         local file = latest("")[1]
-        if file then launcher.open(file.path) else launcher.notify("Nothing was downloaded", place) end
+        if file then glint.open(file.path) else glint.notify("Nothing was downloaded", place) end
     end }
-launcher.item { title = "Act on Latest Download", symbol = "arrow.down.circle", subtitle = "Everything that can be done with it",
+glint.item { title = "Act on Latest Download", symbol = "arrow.down.circle", subtitle = "Everything that can be done with it",
     words = "newest last file actions", action = function()
         local file = latest("")[1]
-        if file then launcher.showActions { file.path } else launcher.notify("Nothing was downloaded", place) end
+        if file then glint.showActions { file.path } else glint.notify("Nothing was downloaded", place) end
     end }

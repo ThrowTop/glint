@@ -3,12 +3,12 @@
 -- emoji.txt is made from Unicode's emoji-test.txt and the English annotations of CLDR (Unicode License v3).
 
 local all
-local used = launcher.load() or {}
+local used = glint.load() or {}
 
 local function read()
     -- Typing on can end this in the middle, so the list counts only once it is whole.
     local list = {}
-    for line in launcher.readFile(launcher.folder .. "/emoji.txt"):gmatch("[^\r\n]+") do
+    for line in glint.readFile(glint.folder .. "/emoji.txt"):gmatch("[^\r\n]+") do
         local emoji, name, words = line:match("^([^\t]+)\t([^\t]*)\t(.*)$")
         list[#list + 1] = { emoji = emoji, name = name, words = words:lower() }
     end
@@ -22,12 +22,12 @@ local function use(emoji, how)
         end
         table.insert(used, 1, emoji)
         used[51] = nil
-        launcher.save(used)
+        glint.save(used)
         how(emoji)
     end
 end
 
-launcher.command("e", { title = "Emoji", subtitle = "Find one and paste it", symbol = "smiley" }, function(query)
+glint.command("e", { title = "Emoji", subtitle = "Find one and paste it", symbol = "smiley" }, function(query)
     if not all then read() end
     query = query:lower()
     local lately = {}
@@ -55,8 +55,8 @@ launcher.command("e", { title = "Emoji", subtitle = "Find one and paste it", sym
     for i = 1, math.min(#found, 100) do
         local one = found[i].one
         rows[i] = { title = one.name:gsub("^%l", string.upper), symbol = one.emoji, actions = {
-            { title = "Paste", symbol = "doc.on.clipboard", action = use(one.emoji, launcher.paste) },
-            { title = "Copy", symbol = "doc.on.doc", shortcut = "ctrl+enter", action = use(one.emoji, launcher.copy) },
+            { title = "Paste", symbol = "doc.on.clipboard", action = use(one.emoji, glint.paste) },
+            { title = "Copy", symbol = "doc.on.doc", shortcut = "ctrl+enter", action = use(one.emoji, glint.copy) },
         } }
     end
     return rows

@@ -1,4 +1,4 @@
--- "weather amsterdam", from open-meteo.com. Settings: place = "Amsterdam"
+-- "weather amsterdam", from open-meteo.com. Options: place = "Amsterdam"
 
 local kinds = {
     [0] = { "Clear", "☀️" }, [1] = { "Mostly clear", "🌤️" }, [2] = { "Partly cloudy", "⛅" }, [3] = { "Cloudy", "☁️" },
@@ -15,14 +15,14 @@ local function degrees(value)
 end
 
 local function get(address)
-    local answer, problem = launcher.fetch(address)
-    return answer and answer.ok and launcher.decode(answer.body), problem
+    local answer, problem = glint.fetch(address)
+    return answer and answer.ok and glint.decode(answer.body), problem
 end
 
-launcher.command("weather", { title = "Weather", subtitle = "weather and a place", symbol = "sun.max" }, function(query)
-    query = query ~= "" and query or launcher.settings.place
+glint.command("weather", { title = "Weather", subtitle = "weather and a place", symbol = "sun.max" }, function(query)
+    query = query ~= "" and query or glint.options.place
     if not query then return { { title = "Where?", subtitle = "weather and a place", symbol = "map" } } end
-    launcher.wait(0.35)
+    glint.wait(0.35)
     local place, problem = get("https://geocoding-api.open-meteo.com/v1/search?count=1&name=" ..
         query:gsub("[^%w]", function(c) return ("%%%02X"):format(c:byte()) end))
     place = place and place.results and place.results[1]

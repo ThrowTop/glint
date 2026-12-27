@@ -19,10 +19,10 @@ foreach($d in [IO.DirectoryInfo]::new($env:LAUNCHER_FOLDER).EnumerateDirectories
 local function measure(folder)
     if known[folder] then return known[folder] end
     local all = {}
-    for _, file in ipairs(launcher.list(folder) or {}) do
+    for _, file in ipairs(glint.list(folder) or {}) do
         if not file.folder then all[#all + 1] = { path = file.path, name = file.name, size = file.size } end
     end
-    local result = launcher.execute { program = "pwsh", arguments = { "-NoProfile", "-Command",
+    local result = glint.execute { program = "pwsh", arguments = { "-NoProfile", "-Command",
         "$env:LAUNCHER_FOLDER='" .. folder:gsub("'", "''") .. "';" .. script }, line = function(line)
         local bytes, path = line:match("^(%d+)\t([^\r\n]+)")
         if path then
@@ -38,7 +38,7 @@ end
 local page
 function page(folder)
     return function(query)
-        if not known[folder] then launcher.show { { title = "Adding up", subtitle = folder, symbol = "sum" } } end
+        if not known[folder] then glint.show { { title = "Adding up", subtitle = folder, symbol = "sum" } } end
         local all = measure(folder)
         local total, rows = 0, {}
         for _, each in ipairs(all) do total = total + each.size end
@@ -47,7 +47,7 @@ function page(folder)
                 rows[#rows + 1] = { title = each.name, file = each.path, symbol = each.folder and "folder" or "doc", accessory = size(each.size),
                     progress = total > 0 and each.size / total or 0,
                     actions = { each.folder and { title = "Look Inside", symbol = "arrow.right", page = page(each.path) }
-                        or { title = "Open", symbol = "arrow.up.forward.app", action = function() launcher.open(each.path) end } } }
+                        or { title = "Open", symbol = "arrow.up.forward.app", action = function() glint.open(each.path) end } } }
                 if #rows == 100 then break end
             end
         end
@@ -55,14 +55,14 @@ function page(folder)
     end
 end
 
-launcher.command("large", { title = "What Takes Room", subtitle = "The largest files and folders", symbol = "internaldrive",
+glint.command("large", { title = "What Takes Room", subtitle = "The largest files and folders", symbol = "internaldrive",
     words = "disk usage size space" }, function(query)
     local rows = {}
-    if query:match("^%a:[\\/]") and launcher.info(query) then
+    if query:match("^%a:[\\/]") and glint.info(query) then
         rows[1] = { title = query, subtitle = "What is large in it", symbol = "folder", page = page((query:gsub("/", "\\"):gsub("(.)\\$", "%1") .. (#query <= 3 and "\\" or ""))) }
     end
     for _, name in ipairs { "home", "downloads", "documents", "videos" } do
-        local folder = launcher.userFolder(name)
+        local folder = glint.userFolder(name)
         if folder and query == "" then
             rows[#rows + 1] = { title = folder, subtitle = "What is large in it", symbol = "folder", page = page(folder) }
         end
@@ -70,6 +70,6 @@ launcher.command("large", { title = "What Takes Room", subtitle = "The largest f
     return rows
 end)
 
-launcher.fileActions(function(path, folder)
+glint.fileActions(function(path, folder)
     if folder then return { { title = "What Takes Room", symbol = "internaldrive", page = page(path) } } end
 end)

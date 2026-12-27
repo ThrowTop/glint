@@ -1,5 +1,5 @@
 -- "f name" finds files and folders by name on all drives. A word with a "/" or "\" has to be in the path.
--- Settings: folders = { "C:/custom", ... } to look only there.
+-- Options: folders = { "C:/custom", ... } to look only there.
 
 local about = {
     title = "Find File",
@@ -25,17 +25,17 @@ local function rowOf(file)
         file = file.path,
         symbol = file.folder and "folder" or "doc",
         accessory = age(file.time),
-        action = function() launcher.open(file.path) end,
+        action = function() glint.open(file.path) end,
         actions = {
             { title = "Open in the Editor", symbol = "chevron.left.forwardslash.chevron.right",
-                shortcut = "ctrl+e", action = function() launcher.edit(file.path) end },
+                shortcut = "ctrl+e", action = function() glint.edit(file.path) end },
         },
     }
 end
 
-launcher.command("f", about, function(query)
+glint.command("f", about, function(query)
     local rows = {}
-    for i, file in ipairs(launcher.findFiles(query, 60, launcher.settings.folders)) do
+    for i, file in ipairs(glint.findFiles(query, 60, glint.options.folders)) do
         rows[i] = rowOf(file)
     end
     return rows

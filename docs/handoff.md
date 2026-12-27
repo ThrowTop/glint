@@ -10,13 +10,12 @@ What is being worked on, so a new or compacted session can go on. Rewrite it wit
 - Core first and well made; many niche features, rougher, so little is lost if one is dropped. "Neovim of launchers".
 - Reviewer when needed, seldom: Gemini 4 Neon (`delegate_task`, provider `antigravity`, model `gemini-4-neon`).
 - AUI: no workarounds; see AGENTS.md. One AUI session: thread
-  `mcp:launch:9ff88e90ce61035979bc5c93dd7bef51e5d95be5f0d7a439d03013fa2f4a2b2b`.
+  `mcp:launch:63d92715f13bab4f50f66097faa0875e714fad3df1283a0b1b89644c316970e9`.
 
 ## Now
 
-Left of the move from `C:\custom\code\launcher`: its T3 project "launcher" (`mcp:80d181ef-607d-467c-9bde-fed581c244a9`) holds the
-threads "Launcher project setup" and "Panel rows clipped on resize", which would go with it. The owner is asked. An empty
-folder of that name can be left, held by the last session that began there: delete it.
+Keys, colors and `glint.settings` are built (docs/plan.md) and seen in trials. Global shortcuts of extensions were tested without
+pressing them.
 
 The queue, from the top. Everything up to the core customization (sizes, hotkeys that run, recall, `?`) is built.
 
@@ -45,6 +44,8 @@ works. **At the end Glint runs again without `GLINT_DATA`.**
 ## For the owner to decide
 
 - The data folder `C:\custom\config\launcher` could be called `glint` too.
+- Its `extensions` folder has copies of `beam` and `extensions` that take the place of those that come with Glint. The one of
+  `extensions` is an older version, so its fixes do not arrive. Deleting both would help, if they are not there on purpose.
 - The tray icon is a magnifying glass: AUI takes only symbols there. Our own picture would be a request.
 - `./dev.ps1 install` puts Glint in its own place, so that a build does not close the one in use.
 - Whether HyprWin covers window halves; then the extension `layout` can go.
@@ -55,7 +56,4 @@ works. **At the end Glint runs again without `GLINT_DATA`.**
 
 ## Waiting for AUI
 
-Two rows in its `aui-notes.md`, neither blocking:
-
-- "Animated geometry": typing on while the panel still gets narrower puts new icons and subtitles beside their rows for a moment.
-- "List selection": in the settings' sidebar the selected page has no icon after the second click.
+Nothing.

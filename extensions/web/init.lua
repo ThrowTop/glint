@@ -1,5 +1,5 @@
 -- "g words" searches Google, "wiki", "gh", "yt" and others their places. For anything else a search is offered last.
--- Settings: engines = { { keyword = "x", title = "Name", address = "https://.../?q=%s" } }, fallback = "g"
+-- Options: engines = { { keyword = "x", title = "Name", address = "https://.../?q=%s" } }, fallback = "g"
 
 local engines = {
     { keyword = "g", title = "Google", address = "https://www.google.com/search?q=%s" },
@@ -14,7 +14,7 @@ local engines = {
     { keyword = "npm", title = "npm", address = "https://www.npmjs.com/search?q=%s" },
     { keyword = "cpp", title = "cppreference", address = "https://duckduckgo.com/?q=site%3Acppreference.com+%s" },
 }
-for _, engine in ipairs(launcher.settings.engines or {}) do engines[#engines + 1] = engine end
+for _, engine in ipairs(glint.options.engines or {}) do engines[#engines + 1] = engine end
 
 local function encode(text)
     return (text:gsub("[^%w%-._~]", function(c) return ("%%%02X"):format(c:byte()) end))
@@ -27,21 +27,21 @@ local function rowFor(engine, words)
         symbol = "magnifyingglass",
         actionTitle = "Search",
         action = words ~= "" and function()
-            launcher.open((engine.address:gsub("%%s", function() return encode(words) end)))
+            glint.open((engine.address:gsub("%%s", function() return encode(words) end)))
         end or nil,
     }
 end
 
 for _, engine in ipairs(engines) do
-    launcher.command(engine.keyword, { title = "Search " .. engine.title, symbol = "globe" }, function(words)
+    glint.command(engine.keyword, { title = "Search " .. engine.title, symbol = "globe" }, function(words)
         local rows = { rowFor(engine, words) }
         if words == "" or engine.keyword == "steamdb" then return rows end
         -- What others go on with, as in the browser.
-        launcher.show(rows)
-        launcher.wait(0.12)
-        local answer = launcher.fetch("https://suggestqueries.google.com/complete/search?client=firefox" ..
+        glint.show(rows)
+        glint.wait(0.12)
+        local answer = glint.fetch("https://suggestqueries.google.com/complete/search?client=firefox" ..
             (engine.keyword == "yt" and "&ds=yt" or "") .. "&q=" .. encode(words))
-        local list = answer and answer.ok and launcher.decode(answer.body)
+        local list = answer and answer.ok and glint.decode(answer.body)
         for _, other in ipairs(list and list[2] or {}) do
             if other ~= words then rows[#rows + 1] = rowFor(engine, other) end
         end
@@ -49,14 +49,14 @@ for _, engine in ipairs(engines) do
     end)
 end
 
-launcher.query(function(query)
+glint.query(function(query)
     if query:match("^%a[%w-]*%.%a%a+$") or query:match("^%a[%w.-]+%.%a%a+/%S*$") or query:match("^https?://%S+$") then
         local address = query:match("^https?://") and query or "https://" .. query
         return { { title = query, subtitle = "Open the address", symbol = "globe",
-            action = function() launcher.open(address) end } }
+            action = function() glint.open(address) end } }
     end
     if #query < 3 or query:match("^%a:[\\/]") or query:match("^[>#%d(~]") then return end
     for _, engine in ipairs(engines) do
-        if engine.keyword == (launcher.settings.fallback or "g") then return { rowFor(engine, query) } end
+        if engine.keyword == (glint.options.fallback or "g") then return { rowFor(engine, query) } end
     end
 end)

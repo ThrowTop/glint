@@ -15,7 +15,7 @@ Open at Login; static or no glass; tiles; width, density, corners, colors and fo
 | `src/lua` | The configuration and the extensions |
 | `src/app` | `Session`: the rows, actions and settings without the window. `PanelModel`: opening, keys, selection. `Panel` and `SettingsWindow`: the views |
 | `tools/test-panel.ps1` | Pictures of the panel after given keys, and the time it takes to open |
-| `extensions` | Come with the launcher; `launcher.d.lua` describes what they can call |
+| `extensions` | Come with the launcher; `glint.d.lua` describes what they can call |
 
 ## Rows and actions
 
@@ -26,7 +26,12 @@ Enter does a row's first action; the right arrow, with the cursor at the end of 
   the latest first. With nothing typed it keeps a row on the empty panel.
 - Settings pages and games have fewer; an extension names its own, and `fileActions` adds some for files.
 - Up in the empty field brings back what was typed before, as in a shell. With `remember` a query stays for some seconds.
-- `launcher.hotkey` in `config.lua` opens the launcher with a query, or with `run` does something without opening it.
+- `glint.hotkey` in `config.lua` opens the launcher with a query, or with `run` does something without opening it.
+- Every key can be changed, in the settings (Shortcuts) or with `glint.key`: `usualKeys` in `src/core/config.h` has the usual
+  ones. The owner's come first, then the selected row's actions, the usual ones, and what extensions ask for (`key`, `hotkey`).
+- `glint.settings` in Lua reads and writes every setting, and only what is written changes. An extension's own options are
+  `glint.options`.
+- With glass there are two colors, the tint and the selected row's; without it also the background, the texts and the border.
 
 ## Where things are kept
 

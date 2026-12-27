@@ -32,7 +32,7 @@ local function clock(seconds)
     return ("%d:%02d"):format(seconds / 60, seconds % 60)
 end
 
-launcher.command("timer", about, function(query)
+glint.command("timer", about, function(query)
     local seconds, title = parse(query)
     if not seconds or seconds <= 0 then
         return { { title = "How long?", subtitle = "10m, 1h30m, 45s or 18:30, and what for", symbol = "timer" } }
@@ -46,10 +46,10 @@ launcher.command("timer", about, function(query)
         actionTitle = "Start",
         action = function()
             -- It only wakes up when it is over: nobody sees it count while the launcher is closed.
-            launcher.activity { title = title, text = "Until " .. os.date("%H:%M:%S", os.time() + seconds) }
-            launcher.wait(seconds)
-            launcher.activity { title = title, text = "Over since " .. os.date("%H:%M") }
-            launcher.notify(title, "The time is over")
+            glint.activity { title = title, text = "Until " .. os.date("%H:%M:%S", os.time() + seconds) }
+            glint.wait(seconds)
+            glint.activity { title = title, text = "Over since " .. os.date("%H:%M") }
+            glint.notify(title, "The time is over")
         end,
     } }
 end)

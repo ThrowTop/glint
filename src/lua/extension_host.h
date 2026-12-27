@@ -73,12 +73,17 @@ struct ExtensionCommand {
     std::string words; // more that find it
     bool confirm = false;
     size_t index = 0; // of the extension
+    // Shortcuts it would like: in the panel, and everywhere. The owner's choice counts before them.
+    std::string key, hotkey;
     bool operator==(const ExtensionCommand&) const = default;
 };
 
 // The first word, in small letters, and what follows it. Both empty while no space ends the first word: "kill" can still
 // become another word, "kill " is the command.
 std::pair<std::string, std::string> splitCommand(std::string_view text);
+
+// A key and what the owner reads for it.
+using KeyList = std::vector<std::pair<std::string, std::string>>;
 
 // Work an extension goes on with, also while the launcher is closed.
 struct Activity {
@@ -178,24 +183,21 @@ public:
         if (callbacks_.start)
             callbacks_.start(std::move(title));
     }
-    // The launcher's settings, for launcher.get.
-    void use(Settings launcherSettings) {
+    // The launcher's settings, for glint.settings, and its keys, for glint.keys.
+    void use(Settings launcherSettings, KeyList keys) {
         const std::lock_guard lock(mutex_);
         launcherSettings_ = std::move(launcherSettings);
+        keys_ = std::move(keys);
+    }
+    KeyList keys() {
+        const std::lock_guard lock(mutex_);
+        return keys_;
     }
     Settings launcherSettings() {
         const std::lock_guard lock(mutex_);
         return launcherSettings_;
     }
-    void choose(std::string name, std::optional<std::string> value) {
-        // So launcher.get knows it at once. What really counts comes with use a moment later.
-        if (value) {
-            const std::lock_guard lock(mutex_);
-            launcherSettings_[name] = *value;
-        }
-        if (callbacks_.choose)
-            callbacks_.choose(std::move(name), std::move(value));
-    }
+    void choose(std::string name, std::optional<std::string> value);
 
     // Ends the work of an activity.
     void stop(uint64_t activity);
@@ -246,6 +248,7 @@ private:
 
     std::mutex mutex_;
     Settings launcherSettings_;
+    KeyList keys_;
     std::condition_variable wake_;
     std::optional<Query> next_;
     std::deque<Run> runs_;

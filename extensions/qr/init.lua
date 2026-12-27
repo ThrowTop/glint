@@ -30,20 +30,20 @@ local function picture(dark, size)
     return table.concat(parts)
 end
 
-launcher.command("qr", { title = "QR Code", subtitle = "Of a text or the clipboard", symbol = "qrcode", words = "phone link" },
+glint.command("qr", { title = "QR Code", subtitle = "Of a text or the clipboard", symbol = "qrcode", words = "phone link" },
     function(query)
-        local text = query ~= "" and query or launcher.clipboard()
+        local text = query ~= "" and query or glint.clipboard()
         if text == "" then return { { title = "Type a text or copy one", symbol = "qrcode" } } end
         local dark, size = code(text)
         if not dark then
             return { { title = "That is too long", subtitle = #text .. " of 271 bytes", symbol = "exclamationmark.triangle" } }
         end
         -- Another name for each, because the preview knows a picture by it. The oldest goes.
-        local number = (launcher.load() or 0) % 20 + 1
-        launcher.save(number)
+        local number = (glint.load() or 0) % 20 + 1
+        glint.save(number)
         local file = os.getenv("TEMP") .. "\\launcher-qr-" .. number .. ".bmp"
-        if not launcher.writeFile(file, picture(dark, size)) then error(file .. " cannot be written") end
+        if not glint.writeFile(file, picture(dark, size)) then error(file .. " cannot be written") end
         return { { title = text:gsub("%s+", " "):sub(1, 200), subtitle = query == "" and "From the clipboard" or nil,
             symbol = "qrcode", preview = { file = file }, actionTitle = "Open the Picture",
-            action = function() launcher.open(file) end } }
+            action = function() glint.open(file) end } }
     end)

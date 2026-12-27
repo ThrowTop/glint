@@ -1,11 +1,11 @@
 -- "> command" runs a command of PowerShell and shows what it writes. Ctrl+Enter opens a terminal with it.
--- Settings: shell = "pwsh", folder = "C:/custom"
+-- Options: shell = "pwsh", folder = "C:/custom"
 
-local shell = launcher.settings.shell or "pwsh"
+local shell = glint.options.shell or "pwsh"
 local about = { title = "Run Command", subtitle = "And see here what it says", symbol = "terminal",
     words = "shell powershell terminal cmd" }
 
-local history = launcher.load() or {}
+local history = glint.load() or {}
 
 local function remember(command)
     for i, other in ipairs(history) do
@@ -13,7 +13,7 @@ local function remember(command)
     end
     table.insert(history, 1, command)
     history[101] = nil
-    launcher.save(history)
+    glint.save(history)
 end
 
 local function output(command)
@@ -22,11 +22,11 @@ local function output(command)
     return function(query)
         if not done then
             remember(command)
-            launcher.show { { title = command, subtitle = "Running", symbol = "terminal" } }
+            glint.show { { title = command, subtitle = "Running", symbol = "terminal" } }
             local problem
-            result, problem = launcher.execute { program = shell, arguments = { "-NoLogo", "-NoProfile", "-Command",
+            result, problem = glint.execute { program = shell, arguments = { "-NoLogo", "-NoProfile", "-Command",
                 "[Console]::OutputEncoding = [Text.Encoding]::UTF8; $PSStyle.OutputRendering = 'PlainText'; " .. command },
-                folder = launcher.settings.folder }
+                folder = glint.options.folder }
             result = result or { code = -1, output = "", errors = problem }
             done = true
         end
@@ -37,13 +37,13 @@ local function output(command)
             symbol = result.code == 0 and "checkmark.circle" or "exclamationmark.triangle",
             preview = { text = all, code = true },
             actionTitle = "Copy All",
-            action = function() launcher.copy(all) end,
+            action = function() glint.copy(all) end,
         } }
         for line in all:gmatch("[^\r\n]+") do
             if #rows > 200 then break end
             if line:match("%S") and line:lower():find(query:lower(), 1, true) then
                 rows[#rows + 1] = { title = line, symbol = "chevron.right", preview = { text = all, code = true },
-                    actionTitle = "Copy Line", action = function() launcher.copy(line) end }
+                    actionTitle = "Copy Line", action = function() glint.copy(line) end }
             end
         end
         return rows
@@ -63,16 +63,16 @@ local function rowFor(command, subtitle)
             end },
             { title = "Run in a Terminal", symbol = "macwindow", shortcut = "ctrl+enter", action = function()
                 remember(command)
-                local folder = launcher.settings.folder
+                local folder = glint.options.folder
                 local there = folder and "Set-Location -LiteralPath '" .. folder:gsub("'", "''") .. "'; " or ""
-                launcher.run(shell, { "-NoExit", "-Command", there .. command })
+                glint.run(shell, { "-NoExit", "-Command", there .. command })
             end },
             { title = "Change", symbol = "pencil", query = "> " .. command },
         },
     }
 end
 
-launcher.command(">", about, function(query)
+glint.command(">", about, function(query)
     local rows = {}
     if query ~= "" then rows[1] = rowFor(query, "Run with " .. shell) end
     for _, command in ipairs(history) do

@@ -1,11 +1,11 @@
 -- "define word" shows what an English word means, from dictionaryapi.dev.
 
-launcher.command("define", { title = "Dictionary", subtitle = "What an English word means", symbol = "book", words = "meaning" },
+glint.command("define", { title = "Dictionary", subtitle = "What an English word means", symbol = "book", words = "meaning" },
     function(word)
         if not word:match("^[%a' -]+$") then return end
-        launcher.wait(0.3)
-        local answer, problem = launcher.fetch("https://api.dictionaryapi.dev/api/v2/entries/en/" .. word:gsub(" ", "%%20"))
-        local entries = answer and answer.ok and launcher.decode(answer.body)
+        glint.wait(0.3)
+        local answer, problem = glint.fetch("https://api.dictionaryapi.dev/api/v2/entries/en/" .. word:gsub(" ", "%%20"))
+        local entries = answer and answer.ok and glint.decode(answer.body)
         if not entries then
             return { { title = problem or "No such word", subtitle = word, symbol = "questionmark.circle" } }
         end
@@ -23,7 +23,7 @@ launcher.command("define", { title = "Dictionary", subtitle = "What an English w
                         preview = { text = one.definition .. (example ~= "" and "\n\n\"" .. example .. "\"" or "")
                             .. (same ~= "" and "\n\nAlso: " .. same or "") },
                         actionTitle = "Copy",
-                        action = function() launcher.copy(one.definition) end,
+                        action = function() glint.copy(one.definition) end,
                     }
                 end
             end

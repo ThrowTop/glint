@@ -1,10 +1,10 @@
 -- "n text" writes a line down; "n" lists what was written. Kept in notes.md in Documents, one line each.
--- Settings: file = "C:/notes.md"
+-- Options: file = "C:/notes.md"
 
-local file = launcher.settings.file or launcher.userFolder("documents") .. "/notes.md"
+local file = glint.options.file or glint.userFolder("documents") .. "/notes.md"
 
 local function read()
-    local content, problem = launcher.readFile(file)
+    local content, problem = glint.readFile(file)
     -- Writing after a failed read would lose what is there.
     if not content and problem ~= "missing" then error(file .. ": " .. problem) end
     local lines = {}
@@ -15,10 +15,10 @@ end
 
 local function write(lines)
     local text = table.concat(lines, "\n") .. (#lines > 0 and "\n" or "")
-    if not launcher.writeFile(file, text) then error(file .. " cannot be written") end
+    if not glint.writeFile(file, text) then error(file .. " cannot be written") end
 end
 
-launcher.command("n", { title = "Notes", subtitle = "n and what to remember", symbol = "note.text", words = "todo write" },
+glint.command("n", { title = "Notes", subtitle = "n and what to remember", symbol = "note.text", words = "todo write" },
     function(query)
         local rows = {}
         if query ~= "" then
@@ -35,7 +35,7 @@ launcher.command("n", { title = "Notes", subtitle = "n and what to remember", sy
             local text = line:gsub("^%- ", "")
             if text ~= "" and text:lower():find(query:lower(), 1, true) then
                 rows[#rows + 1] = { title = text, symbol = "note.text", actions = {
-                    { title = "Copy", symbol = "doc.on.doc", action = function() launcher.copy(text) end },
+                    { title = "Copy", symbol = "doc.on.doc", action = function() glint.copy(text) end },
                     { title = "Remove", symbol = "trash", shortcut = "ctrl+delete", keepOpen = true, action = function()
                         local now = read()
                         for j = #now, 1, -1 do
@@ -44,7 +44,7 @@ launcher.command("n", { title = "Notes", subtitle = "n and what to remember", sy
                         write(now)
                     end },
                     { title = "Open the File", symbol = "doc.text", shortcut = "ctrl+o",
-                        action = function() launcher.open(file) end },
+                        action = function() glint.open(file) end },
                 } }
             end
         end

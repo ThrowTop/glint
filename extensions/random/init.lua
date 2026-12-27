@@ -3,10 +3,10 @@
 math.randomseed(os.time() + math.floor(os.clock() * 1e6))
 
 local function answer(title, subtitle, symbol)
-    return { title = title, subtitle = subtitle, symbol = symbol or "dice", actionTitle = "Copy", action = function() launcher.copy(title) end }
+    return { title = title, subtitle = subtitle, symbol = symbol or "dice", actionTitle = "Copy", action = function() glint.copy(title) end }
 end
 
-launcher.command("roll", { title = "Roll", subtitle = "Dice, numbers or one of several", symbol = "dice", words = "random dice coin pick choose" },
+glint.command("roll", { title = "Roll", subtitle = "Dice, numbers or one of several", symbol = "dice", words = "random dice coin pick choose" },
     function(query)
         query = query:match("^%s*(.-)%s*$")
         if query == "coin" or query == "heads" or query == "tails" then return { answer(math.random(2) == 1 and "Heads" or "Tails", "A coin") } end

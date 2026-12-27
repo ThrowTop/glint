@@ -1,7 +1,7 @@
 # Glint
 
-The owner's own app launcher for Windows, in place of Flow Launcher. The code's namespace and the Lua table are
-still called `launcher`. It stays running, opens on a shortcut, and is drawn with AppleUIKit (AUI).
+The owner's own app launcher for Windows, in place of Flow Launcher. The code's namespace is still called
+`launcher`; the Lua table is `glint` (`launcher` is the same one, for older files). It stays running, opens on a shortcut, and is drawn with AppleUIKit (AUI).
 
 Build with `./dev.ps1`, test with `./dev.ps1 test`, start with `./dev.ps1 launch`, put in its own place with
 `./dev.ps1 install`. `tools/trial-panel.ps1` pictures the

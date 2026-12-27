@@ -1,10 +1,9 @@
 #include "app/panel.h"
 
+#include "app/colors.h"
 #include "app/keys.h"
 
 #include <algorithm>
-#include <charconv>
-#include <format>
 #include <optional>
 #include <string>
 
@@ -20,7 +19,7 @@ Font face(const PanelModel* model, float size, Font::Weight weight = Font::Weigh
 }
 
 // An item's picture, or a symbol where it has none.
-void picture(const NSImage& image, const std::string& symbol, float size) {
+void picture(const NSImage& image, const std::string& symbol, float size, ShapeStyle style) {
     if (image) {
         Image(image).resizable().frame({.width = size, .height = size});
     } else if (!symbol.empty() && std::ranges::none_of(symbol, [](char c) { return c >= 'a' && c <= 'z'; })) {
@@ -29,24 +28,16 @@ void picture(const NSImage& image, const std::string& symbol, float size) {
     } else {
         Image({.systemName = symbol.empty() ? Str("puzzlepiece.extension") : Str(symbol)})
             .font(Font::system(size * 0.56f, Font::Weight::Medium))
-            .foregroundStyle(ShapeStyle::Secondary)
+            .foregroundStyle(style)
             .frame({.width = size, .height = size});
     }
 }
 
-std::optional<Color> colorOf(const std::string& text) {
-    unsigned value = 0;
-    if (text.size() != 7 || text[0] != '#' || std::from_chars(&text[1], &text[7], value, 16).ptr != &text[7])
-        return std::nullopt;
-    return Color(static_cast<float>(value >> 16) / 255, static_cast<float>(value >> 8 & 255) / 255,
-        static_cast<float>(value & 255) / 255);
-}
-
 // Of the selected row.
-Color highlight(const PanelModel* model) {
-    const std::optional<Color> own = colorOf(model->config().highlight);
-    return own ? own->withOpacity(0.6f) : Color::Primary.withOpacity(0.12f);
-}
+Color highlight(const Look& look) { return colorOf(look.highlight).value_or(Color::Primary.withOpacity(0.12f)); }
+
+ShapeStyle text(const Look& look) { return colorOf(look.text).value_or(Color::Primary); }
+ShapeStyle secondary(const Look& look) { return colorOf(look.secondaryText).value_or(Color::Secondary); }
 
 struct RowView {
     struct Props {
@@ -57,8 +48,15 @@ struct RowView {
         std::string title, subtitle, symbol, color, accessory;
         double progress = -1;
         bool marked = false, pinned = false, running = false, more = false;
+        bool selected = false; // only told where it changes a color
         bool operator==(const Props&) const = default;
     } props;
+
+    std::optional<Color> own() const { return props.selected ? colorOf(props.look.highlightText) : std::nullopt; }
+    ShapeStyle secondary() const {
+        const auto color = own();
+        return color ? ShapeStyle(color->withOpacity(0.7)) : launcher::secondary(props.look);
+    }
 
     void body() {
         const Look& look = props.look;
@@ -70,13 +68,13 @@ struct RowView {
                         .frame({.width = look.iconSize - 4, .height = look.iconSize - 4})
                         .padding(2);
                 else
-                    picture(props.image, props.symbol, look.iconSize);
+                    picture(props.image, props.symbol, look.iconSize, secondary());
                 VStack({.alignment = HorizontalAlignment::Leading, .spacing = 1}, [&] {
                     HStack({.alignment = VerticalAlignment::Center, .spacing = 6}, [&] {
                         Text(props.title).font(face(props.model, look.titleSize, Font::Weight::Medium)).lineLimit(1);
                         // As below an open program in the Dock.
                         if (props.running)
-                            Circle{}.fill(ShapeStyle::Secondary).frame({.width = 4, .height = 4});
+                            Circle{}.fill(secondary()).frame({.width = 4, .height = 4});
                         if (look.inOneLine && !props.subtitle.empty())
                             subtitle();
                     });
@@ -89,17 +87,18 @@ struct RowView {
                     Text(props.accessory)
                         .font(face(props.model, 12))
                         .monospacedDigit()
-                        .foregroundStyle(ShapeStyle::Secondary)
+                        .foregroundStyle(secondary())
                         .lineLimit(1);
                 if (props.marked)
                     Image({.systemName = "checkmark.circle.fill"}).foregroundStyle(Color::Accent);
                 if (props.pinned)
-                    Image({.systemName = "pin.fill"}).font(Font::system(11)).foregroundStyle(ShapeStyle::Secondary);
+                    Image({.systemName = "pin.fill"}).font(Font::system(11)).foregroundStyle(secondary());
                 if (props.more)
                     Image({.systemName = "chevron.right"})
                         .font(Font::system(11, Font::Weight::Semibold))
-                        .foregroundStyle(ShapeStyle::Secondary);
+                        .foregroundStyle(secondary());
             })
+            .foregroundStyle(own() ? ShapeStyle(*own()) : text(look))
             .padding(Edge::Set::Horizontal, 10)
             .frame({.maxWidth = infinity})
             .frame({.height = look.rowHeight})
@@ -114,7 +113,7 @@ struct RowView {
     void subtitle() const {
         Text(props.subtitle)
             .font(face(props.model, 11))
-            .foregroundStyle(ShapeStyle::Secondary)
+            .foregroundStyle(secondary())
             .lineLimit(1)
             .truncationMode(TextTruncationMode::Middle);
     }
@@ -146,12 +145,12 @@ struct TileView {
                             .frame({.width = width - 8, .height = height - Look::tileCaption - 8})
                             .clipShape(RoundedRectangle{look.rowRadius - 4});
                     else
-                        picture(props.image, props.symbol, std::min(width, height) * 0.68f);
+                        picture(props.image, props.symbol, std::min(width, height) * 0.68f, secondary(look));
                 }).frame({.width = width - 8, .height = height - 8 - (named ? Look::tileCaption : 0)});
                 if (named)
                     Text(props.title)
                         .font(face(props.model, 11))
-                        .foregroundStyle(ShapeStyle::Secondary)
+                        .foregroundStyle(secondary(look))
                         .lineLimit(1)
                         .frame({.height = Look::tileCaption});
             })
@@ -185,6 +184,7 @@ bool Panel::cursorAtStart() const {
 
 void Panel::field() {
     PanelModel* model = props.model;
+    const Look look = model->look();
     const Session::Page& page = model->pages().back();
     HStack({.alignment = VerticalAlignment::Center, .spacing = 12},
         [&] {
@@ -194,12 +194,12 @@ void Panel::field() {
                     ProgressView().controlSize(ControlSize::Small).transition(Transition::opacity);
                 else if (page.origin)
                     ZStack([&] {
-                        picture(model->icon(*page.origin), page.origin->symbol, 26);
+                        picture(model->icon(*page.origin), page.origin->symbol, 26, secondary(look));
                     }).transition(Transition::scale(0.6f).combined(Transition::opacity));
                 else
                     Image({.systemName = "magnifyingglass"})
                         .font(Font::system(20, Font::Weight::Medium))
-                        .foregroundStyle(ShapeStyle::Secondary)
+                        .foregroundStyle(secondary(look))
                         .transition(Transition::scale(0.6f).combined(Transition::opacity));
             }).frame({.width = 26, .height = 26});
             TextField(page.title.empty() ? "Search" : page.title.c_str(),
@@ -210,6 +210,7 @@ void Panel::field() {
                     }),
                 cursor)
                 .textFieldStyle(TextFieldStyle::Plain)
+                .foregroundStyle(text(look))
                 .font(face(props.model, 22))
                 .focused(focused)
                 .onAppear([this] { focused = true; })
@@ -226,7 +227,7 @@ void Panel::field() {
             if (model->columns() > 6)
                 Text(model->rows()[model->selected.get()].title)
                     .font(face(props.model, 13))
-                    .foregroundStyle(ShapeStyle::Secondary)
+                    .foregroundStyle(secondary(look))
                     .lineLimit(1);
         })
         .padding(Edge::Set::Horizontal, 12)
@@ -235,54 +236,34 @@ void Panel::field() {
 
 bool Panel::key(const KeyPress& press) {
     PanelModel* model = props.model;
-    const auto held = [&](EventModifiers modifiers) { return press.modifiers.contains(modifiers); };
-    if (const std::string shortcut = shortcutOf(press); !shortcut.empty()) {
-        const auto& own = model->config().keys;
-        if (const auto found = own.find(shortcut); found != own.end())
-            return model->command(found->second);
-        if (model->press(shortcut))
-            return true;
-        const char32_t digit = press.key.character;
-        if (press.modifiers == EventModifiers::Control && digit >= '1' && digit <= '9')
-            return model->command(std::format("open {}", static_cast<int>(digit - '0')));
-        // J, K, N and P as in a shell and in Vim, without leaving the letters.
-        constexpr std::pair<std::string_view, std::string_view> usual[] = {{"ctrl+,", "settings"},
-            {"ctrl+y", "preview"}, {"f1", "preview"}, {"ctrl+j", "down"}, {"ctrl+n", "down"}, {"ctrl+k", "up"},
-            {"ctrl+p", "up"}, {"ctrl+space", "mark"}};
-        for (const auto& [name, command] : usual) {
-            if (name == shortcut)
-                return model->command(command);
-        }
+    std::string shortcut = shortcutOf(press);
+    if (shortcut.empty())
         return false;
+    const bool tiles = model->columns() && cursorAtEnd();
+    const auto& own = model->config().keys;
+    if (tiles && !own.contains(shortcut)) {
+        if (shortcut == "right")
+            return model->move(1), true;
+        // As long as there is one before.
+        if (shortcut == "left" && model->selected.get())
+            return model->move(-1), true;
     }
-    const auto page = static_cast<int>(model->visibleRows());
-    if (press.key == KeyEquivalent::UpArrow)
-        return (!model->selected.get() && model->recall()) || (model->moveLines(-1), true);
-    else if (press.key == KeyEquivalent::DownArrow)
-        model->moveLines(1);
-    else if (press.key == KeyEquivalent::PageUp)
-        model->move(-page);
-    else if (press.key == KeyEquivalent::PageDown)
-        model->move(page);
-    else if (press.key == KeyEquivalent::Return)
-        model->activate(model->selected.get());
-    else if (press.key == KeyEquivalent::Escape)
-        return model->back() || (model->hide(), true);
-    else if (press.key == KeyEquivalent::Tab)
-        return model->complete(), true;
-    else if (press.key == KeyEquivalent::RightArrow)
-        return !held(EventModifiers::Shift) && cursorAtEnd() &&
-               (model->columns() ? (model->move(1), true) : model->showActions());
-    else if (press.key == KeyEquivalent::LeftArrow)
-        // Among tiles it moves the selection as long as there is one before.
-        return !held(EventModifiers::Shift) &&
-               (model->columns() && cursorAtEnd() && model->selected.get() ? (model->move(-1), true)
-                                                                           : cursorAtStart() && model->back());
-    else if (press.key == KeyEquivalent::Delete)
-        return model->query.get().empty() && model->back();
-    else
+    // These belong to the text as long as the cursor can go there.
+    if ((shortcut == "right" && !cursorAtEnd()) || (shortcut == "left" && !cursorAtStart()) ||
+        (shortcut == "backspace" && !model->query.get().empty()))
         return false;
-    return true;
+    if (model->press(shortcut))
+        return true;
+    // With Shift too, except for what selects text.
+    constexpr std::string_view shift = "shift+";
+    if (own.contains(shortcut) || !shortcut.starts_with(shift))
+        return false;
+    shortcut.erase(0, shift.size());
+    for (const std::string_view name : {"enter", "escape", "tab", "up", "down", "pageup", "pagedown"}) {
+        if (shortcut == name)
+            return model->press(shortcut);
+    }
+    return false;
 }
 
 // The selected row stops above the panel's round corners; what is scrolled passes below.
@@ -311,7 +292,8 @@ void Panel::list(const Session::Page& page, bool top, float height) {
             .marked = model->marked(row),
             .pinned = row.pinned,
             .running = row.running,
-            .more = rows.size() == selected && (row.actions.size() > 1 || row.asks)});
+            .more = rows.size() == selected && (row.actions.size() > 1 || row.asks),
+            .selected = !look.highlightText.empty() && rows.size() == selected});
     }
     ScrollViewReader([&](ScrollViewProxy proxy) {
         ScrollView([&] {
@@ -319,7 +301,7 @@ void Panel::list(const Session::Page& page, bool top, float height) {
                 // One highlight that glides, below the rows.
                 if (!rows.empty())
                     RoundedRectangle{look.rowRadius}
-                        .fill(highlight(model))
+                        .fill(highlight(look))
                         .frame({.height = look.rowHeight})
                         .offset(0, static_cast<float>(selected) * (look.rowHeight + Look::rowSpacing))
                         .animation(Animation::snappy(0.14f), selected);
@@ -365,7 +347,7 @@ void Panel::tiles(const Session::Page& page, bool top, float height) {
         ScrollView([&] {
             ZStack({.alignment = Alignment::TopLeading}, [&] {
                 RoundedRectangle{look.rowRadius}
-                    .fill(highlight(model))
+                    .fill(highlight(look))
                     .frame({.width = width, .height = tall})
                     .offset(static_cast<float>(selected % columns) * (width + Look::tileSpacing),
                         static_cast<float>(line) * (tall + Look::tileSpacing))
@@ -428,7 +410,7 @@ void Panel::preview(const Shown& shown, float height) {
                     if (const auto color = colorOf(shown.color))
                         RoundedRectangle{look.rowRadius}.fill(*color);
                     else if (shown.icon)
-                        picture(shown.image, shown.symbol, 96);
+                        picture(shown.image, shown.symbol, 96, secondary(look));
                     else
                         Image(shown.image).resizable().scaledToFit().clipShape(RoundedRectangle{8});
                 }).frame({.maxWidth = infinity, .maxHeight = infinity});
@@ -449,11 +431,11 @@ void Panel::preview(const Shown& shown, float height) {
                 if (shown.facts.empty() && !shown.subtitle.empty())
                     Text(shown.subtitle)
                         .font(face(props.model, 11))
-                        .foregroundStyle(ShapeStyle::Secondary)
+                        .foregroundStyle(secondary(look))
                         .lineLimit(2);
                 for (const auto& [name, value] : shown.facts) {
                     HStack({.spacing = 8}, [&] {
-                        Text(name).foregroundStyle(ShapeStyle::Secondary);
+                        Text(name).foregroundStyle(secondary(look));
                         Text(value).lineLimit(1).frame({.maxWidth = infinity, .alignment = Alignment::Trailing});
                     }).font(face(props.model, 11));
                 }
@@ -473,7 +455,9 @@ void Panel::body() {
     const float width = look.width + (shown ? Look::previewWidth : 0);
     const float height = shown ? look.listHeight(model->visibleRows()) : heightOf(pages.back());
     const bool glass = model->glass() != GlassSetting::none;
-    const std::optional<Color> tint = colorOf(model->config().tint);
+    const Config& config = model->config();
+    const std::optional<Color> tint = colorOf(config.tint);
+    const std::optional<Color> border = glass ? std::nullopt : colorOf(config.border);
     VStack({.spacing = 0},
         [&] {
             field();
@@ -488,20 +472,27 @@ void Panel::body() {
             if (!notice.empty()) {
                 HStack({.alignment = VerticalAlignment::Center, .spacing = 8},
                     [&] {
-                        Image({.systemName = model->marking() ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"}).foregroundStyle(ShapeStyle::Secondary);
+                        Image({.systemName = model->marking() ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"}).foregroundStyle(secondary(look));
                         Text(notice).lineLimit(1).frame({.maxWidth = infinity, .alignment = Alignment::Leading});
                     })
                     .font(face(props.model, 12))
-                    .foregroundStyle(ShapeStyle::Secondary)
+                    .foregroundStyle(secondary(look))
                     .padding(Edge::Set::Horizontal, 14)
                     .frame({.height = Look::noticeHeight});
             }
         })
         .padding(Edge::Set::Horizontal, Look::padding)
         .frame({.width = width})
-        .background(glass ? ShapeStyle(Color::Clear) : ShapeStyle::Background, RoundedRectangle{look.panelRadius()})
+        .foregroundStyle(text(look))
+        .background(glass ? ShapeStyle(Color::Clear)
+                          : ShapeStyle(colorOf(config.background).value_or(ShapeStyle::Background.color)),
+            RoundedRectangle{look.panelRadius()})
+        .overlay([&] {
+            if (border)
+                RoundedRectangle{look.panelRadius()}.strokeBorder(*border, 1);
+        })
         .glassEffect(!glass ? Glass::Identity
-                     : tint ? Glass::Regular.tint(tint->withOpacity(0.45f))
+                     : tint ? Glass::Regular.tint(*tint)
                             : Glass::Regular,
             RoundedRectangle{look.panelRadius()})
         .animation(Animation::snappy(0.2f), height)

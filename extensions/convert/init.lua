@@ -1,9 +1,9 @@
 -- Converts videos, sounds and pictures with ffmpeg: "Convert" among the actions of a file, on the right arrow. The new
 -- file is written beside the old one. Several marked files are converted one after the other, or joined; "Cut Out a Part"
 -- takes times such as "1:05 1:30".
--- Settings: size = 10, the megabytes that a file for a chat may have
+-- Options: size = 10, the megabytes that a file for a chat may have
 
-local limit = launcher.settings.size or 10
+local limit = glint.options.size or 10
 
 local kinds = {}
 for kind, endings in pairs {
@@ -60,7 +60,7 @@ local choices = {
 }
 
 local function lengthOf(path)
-    local result = launcher.execute { program = "ffprobe", arguments = { "-v", "error", "-show_entries", "format=duration",
+    local result = glint.execute { program = "ffprobe", arguments = { "-v", "error", "-show_entries", "format=duration",
         "-of", "csv=p=0", path } }
     return result and tonumber(result.output:match("[%d.]+")) or 0
 end
@@ -72,10 +72,10 @@ local function convert(path, choice, part)
         local stem = path:gsub("%.[^.\\]+$", "")
         local name = path:match("[^\\]+$")
         local to, number = stem .. mark .. "." .. ending, 2
-        while launcher.info(to) do
+        while glint.info(to) do
             to, number = ("%s%s %d.%s"):format(stem, mark, number, ending), number + 1
         end
-        launcher.activity { title = name .. " to " .. choice[1], text = "Starting" }
+        glint.activity { title = name .. " to " .. choice[1], text = "Starting" }
         local length = part and part[2] - part[1] or lengthOf(path)
         if type(options) == "function" then options = options(length) end
         local arguments = { "-hide_banner", "-nostdin", "-v", "error", "-progress", "pipe:1" }
@@ -83,18 +83,18 @@ local function convert(path, choice, part)
         arguments[#arguments + 1], arguments[#arguments + 2] = "-i", path
         for _, option in ipairs(options) do arguments[#arguments + 1] = option end
         arguments[#arguments + 1] = to
-        local result, problem = launcher.execute { program = "ffmpeg", arguments = arguments, line = function(line)
+        local result, problem = glint.execute { program = "ffmpeg", arguments = arguments, line = function(line)
             local at = tonumber(line:match("^out_time_us=(%d+)"))
             if at and length > 0 then
                 local part = math.min(1, at / 1e6 / length)
-                launcher.activity { text = math.floor(part * 100) .. " %", progress = part }
+                glint.activity { text = math.floor(part * 100) .. " %", progress = part }
             end
         end }
-        local made = result and result.code == 0 and launcher.info(to)
+        local made = result and result.code == 0 and glint.info(to)
         if made then
-            launcher.activity { title = to:match("[^\\]+$"), text = ("%.1f MB"):format(made.size / 1e6), file = to }
+            glint.activity { title = to:match("[^\\]+$"), text = ("%.1f MB"):format(made.size / 1e6), file = to }
         else
-            launcher.activity { failed = true,
+            glint.activity { failed = true,
                 text = problem or result.errors:match("([^\r\n]+)%s*$") or "ffmpeg could not do it" }
         end
     end
@@ -149,7 +149,7 @@ local function cut(path, kind)
     end
 end
 
-launcher.fileActions(function(path, folder)
+glint.fileActions(function(path, folder)
     local kind = not folder and kindOf(path)
     if not kind then return end
     local rows = { { title = "Convert", symbol = "arrow.triangle.2.circlepath", page = targets(kind, function(choice) return convert(path, choice) end) } }
@@ -164,8 +164,8 @@ local function join(paths, kind)
         local stem = paths[1]:gsub("%.[^.\\]+$", "")
         local ending = kind == "sound" and "mp3" or "mp4"
         local to, number = stem .. " joined." .. ending, 2
-        while launcher.info(to) do to, number = stem .. " joined " .. number .. "." .. ending, number + 1 end
-        launcher.activity { title = "Join " .. #paths .. " files", text = "Working" }
+        while glint.info(to) do to, number = stem .. " joined " .. number .. "." .. ending, number + 1 end
+        glint.activity { title = "Join " .. #paths .. " files", text = "Working" }
         -- Each is brought to the size of 1080p first, so they need not be alike.
         local arguments, filter, inputs = { "-hide_banner", "-nostdin", "-v", "error" }, {}, {}
         for i, path in ipairs(paths) do
@@ -180,14 +180,14 @@ local function join(paths, kind)
         for _, option in ipairs { "-filter_complex", filter, "-map", "[a]" } do arguments[#arguments + 1] = option end
         for _, option in ipairs(kind == "video" and { "-map", "[v]", unpack(h264) } or { "-q:a", "0" }) do arguments[#arguments + 1] = option end
         arguments[#arguments + 1] = to
-        local result, problem = launcher.execute { program = "ffmpeg", arguments = arguments }
-        local made = result and result.code == 0 and launcher.info(to)
-        launcher.activity { title = made and to:match("[^\\]+$") or nil, text = made and ("%.1f MB"):format(made.size / 1e6) or problem or result.errors:match("([^\r\n]+)%s*$"),
+        local result, problem = glint.execute { program = "ffmpeg", arguments = arguments }
+        local made = result and result.code == 0 and glint.info(to)
+        glint.activity { title = made and to:match("[^\\]+$") or nil, text = made and ("%.1f MB"):format(made.size / 1e6) or problem or result.errors:match("([^\r\n]+)%s*$"),
             file = made and to or nil, failed = not made }
     end
 end
 
-launcher.filesActions(function(paths)
+glint.filesActions(function(paths)
     local kind = kindOf(paths[1])
     for _, path in ipairs(paths) do
         if kindOf(path) ~= kind then return end

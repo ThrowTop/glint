@@ -122,7 +122,28 @@ public:
 
     const Config& config() const { return config_; }
     // What the settings window changes, by its name in config.lua; nothing takes back an earlier choice.
-    void choose(const std::string& name, std::optional<std::string> value);
+    // Without save it counts at once and is written with saveChosen, for something that changes many times a second.
+    void choose(const std::string& name, std::optional<std::string> value, bool save = true);
+    void saveChosen();
+
+    // Every key there is now, the owner's own before the usual ones and those: in the panel, or everywhere in Windows.
+    struct Key {
+        std::string shortcut, use; // as in core/config.h
+        std::string extension;     // that asks for it; empty otherwise
+    };
+    std::vector<Key> panelKeys() const;
+    std::vector<Key> globalKeys() const;
+    // What a key in the panel does unless the owner or the selected row says otherwise. Empty for nothing.
+    std::string usualUse(std::string_view shortcut) const;
+    // The same for one everywhere in Windows.
+    std::string usualGlobalUse(std::string_view shortcut) const;
+    // For the owner to read.
+    std::string titleOf(const std::string& use) const;
+    // What extensions offer. Counts up when they have been loaded.
+    const std::vector<ExtensionCommand>& commands() const { return commands_; }
+    size_t commandLoads() const { return commandLoads_; }
+    // Whether there is an item or program with this title.
+    bool knows(const std::string& title) const;
 
     // Takes over aliases, the font and programs kept on top. Says what came of it.
     std::string importFlow();
@@ -193,8 +214,9 @@ public:
     // The row an extension wants to be selected first; told once.
     std::optional<size_t> takeWish() { return std::exchange(wish_, std::nullopt); }
     bool staysOpen(size_t row, size_t action) const;
-    // The action of a row with this shortcut.
+    // The action of a row with this shortcut, or with this title.
     std::optional<size_t> actionWith(size_t row, std::string_view shortcut) const;
+    std::optional<size_t> actionNamed(size_t row, std::string_view title) const;
 
     // Brings the index, icons, configuration and extensions up to date in the background; for just after opening. The
     // rows on the screen stay as they are until the next query.
@@ -206,6 +228,8 @@ private:
     Page& top() { return pages_.back(); }
     void fillSearch(Page& page);
     void arrange(Page& page);
+    void useOwnKeys(std::vector<RowAction>& actions) const;
+    void tellSettings();
     void ask(Page& page);
     void tell(ExtensionHost::Query asked);
     bool runCommand(const std::string& id);
@@ -243,6 +267,8 @@ private:
     std::string stamp_;         // of the configuration and extensions in use
     std::vector<Item> indexed_; // without aliases
     std::vector<ExtensionCommand> commands_;
+    size_t commandLoads_ = 0;
+    bool unsaved_ = false; // choices
     bool loadingCommands_ = false; // those of before are still shown
     std::string chosenMeanwhile_;  // the id of one of them, which runs once they are there
     std::vector<OpenWindow> windows_;

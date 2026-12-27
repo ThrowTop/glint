@@ -1,5 +1,6 @@
 #include "app/panel_model.h"
 
+#include "app/keys.h"
 #include "platform/windows_text.h"
 
 #include <windows.h>
@@ -81,24 +82,31 @@ void PanelModel::start() {
 void PanelModel::useShortcut() {
     if (!listening_)
         return;
+    hotkeys_ = session_.globalKeys();
     std::vector<std::string> names{session_.config().hotkey};
-    for (const GlobalHotkey& hotkey : session_.config().hotkeys)
+    for (const Session::Key& hotkey : hotkeys_)
         names.push_back(hotkey.shortcut);
+    if (names == registered_ && shortcutProblem_.empty())
+        return;
+    registered_ = names;
     std::vector<Hotkey> hotkeys;
     for (const std::string& name : names)
         hotkeys.push_back(parseHotkey(name).value_or(Hotkey()));
     shortcutProblem_.clear();
     const std::vector<bool> works = shortcut_.set(hotkeys);
     if (const auto taken = std::ranges::find(works, false); taken != works.end())
-        shortcutProblem_ = std::format("The shortcut {} is taken by another program.", names[taken - works.begin()]);
+        shortcutProblem_ = std::format(
+            "The shortcut {} is taken by another program.", shownShortcut(names[static_cast<size_t>(taken - works.begin())]));
 }
 
 void PanelModel::listen(bool on) {
     listening_ = on;
     if (on)
         useShortcut();
-    else
+    else {
         shortcut_.set({});
+        registered_.clear();
+    }
     redraw();
 }
 
@@ -115,6 +123,56 @@ void PanelModel::choose(const std::string& name, std::optional<std::string> valu
     extensions_ = session_.extensions();
     useShortcut();
     redraw();
+}
+
+void PanelModel::chooseSoon(const std::string& name, std::optional<std::string> value) {
+    session_.choose(name, std::move(value), false);
+    DispatchQueue::main.asyncAfter(DispatchTime::now() + 0.4, whileAlive([this, number = ++chosenSoon_] {
+        if (number == chosenSoon_)
+            session_.saveChosen();
+    }));
+    redraw();
+}
+
+void PanelModel::rebind(
+    const std::string& place, const std::string& before, const std::string& now, const std::string& use) {
+    if (before == now)
+        return;
+    const bool everywhere = place == "hotkey:";
+    const auto usual = [&](const std::string& shortcut) {
+        return everywhere ? session_.usualGlobalUse(shortcut) : session_.usualUse(shortcut);
+    };
+    // One of a row's actions leaves its usual key by itself when it gets another one.
+    const bool ofRow = std::ranges::any_of(
+        usualActionKeys, [&](const UsualKey& key) { return key.use == use && key.shortcut == before; });
+    if (!before.empty()) {
+        if (usual(before) == use || (ofRow && now.empty()))
+            session_.choose(place + before, "");
+        else
+            session_.choose(place + before, std::nullopt);
+    }
+    const bool back = std::ranges::any_of(
+        usualActionKeys, [&](const UsualKey& key) { return key.use == use && key.shortcut == now; });
+    if (!now.empty())
+        session_.choose(place + now, usual(now) == use || back ? std::nullopt : std::optional(use));
+    useShortcut();
+    redraw();
+}
+
+void PanelModel::useUsualKeys() {
+    const Choices choices = session_.choices();
+    for (const auto& [name, value] : choices) {
+        if (name.starts_with("key:") || name.starts_with("hotkey:"))
+            session_.choose(name, std::nullopt);
+    }
+    useShortcut();
+    redraw();
+}
+
+std::string PanelModel::keyOf(std::string_view use) const {
+    const std::vector<Session::Key> keys = session_.panelKeys();
+    const auto found = std::ranges::find(keys, use, &Session::Key::use);
+    return found == keys.end() ? "" : shownShortcut(found->shortcut);
 }
 
 std::string PanelModel::importFlow() {
@@ -162,14 +220,14 @@ void PanelModel::turnExtension(size_t index, bool on) {
 }
 
 void PanelModel::request(Shortcut::Request what) {
-    const auto& more = session_.config().hotkeys;
-    const GlobalHotkey own = what.shortcut && what.shortcut <= more.size() ? more[what.shortcut - 1] : GlobalHotkey();
-    if (!own.item.empty()) {
-        if (!session_.run(own.item))
+    const std::string use =
+        what.shortcut && what.shortcut <= hotkeys_.size() ? hotkeys_[what.shortcut - 1].use : std::string();
+    if (use.starts_with("run ")) {
+        if (!session_.run(use.substr(4)))
             MessageBeep(MB_ICONWARNING);
         return;
     }
-    const std::string& wanted = own.query;
+    const std::string wanted = use.starts_with("query ") ? use.substr(6) : "";
     // The shortcut that opened it closes it again.
     if (!what.show && shown_ && opened_ == what.shortcut)
         return hide();
@@ -281,8 +339,10 @@ void PanelModel::changed() {
     }
     const bool finished = wasRefreshing_ && !session_.refreshing();
     wasRefreshing_ = session_.refreshing();
-    if (finished) {
+    // With them come the shortcuts that they ask for.
+    if (std::exchange(commandLoads_, session_.commandLoads()) != session_.commandLoads() || finished)
         useShortcut();
+    if (finished) {
         // Rows on the screen stay as they are, unless there were none to begin with.
         if (!shown_ || (session_.rows().empty() && !session_.depth()))
             session_.setQuery(query.get());
@@ -388,6 +448,8 @@ const Shown* PanelModel::preview() {
     const int number = ++previews_;
     if (file.empty())
         return &preview_;
+    // As many lines as a file nearly always gets, so that nothing moves when they come.
+    preview_.facts = {{"Kind", " "}, {" ", " "}, {"Changed", " "}};
     // Moving through the rows quickly reads only the last one's file.
     DispatchQueue::main.asyncAfter(DispatchTime::now() + 0.05, whileAlive([this, file, number] {
         if (number != previews_ || !shown_)
@@ -543,29 +605,38 @@ void PanelModel::open(size_t row, size_t action) {
 }
 
 bool PanelModel::press(const std::string& shortcut) {
-    const size_t row = selected.get();
-    const std::optional<size_t> action = session_.actionWith(row, shortcut);
-    if (!action)
-        return false;
-    activate(row, *action);
-    return true;
+    const auto& own = session_.config().keys;
+    if (const auto found = own.find(shortcut); found != own.end())
+        return !found->second.empty() && command(found->second);
+    if (const std::optional<size_t> action = session_.actionWith(selected.get(), shortcut)) {
+        activate(selected.get(), *action);
+        return true;
+    }
+    const std::string usual = session_.usualUse(shortcut);
+    return !usual.empty() && command(usual);
 }
 
-bool PanelModel::command(std::string_view name) {
+bool PanelModel::command(const std::string& name) {
     const int page = session_.config().results;
-    if (name == "down")
+    if (name == "choose")
+        activate(selected.get());
+    else if (name == "down")
         moveLines(1);
-    else if (name == "up")
-        moveLines(-1);
-    else if (name == "page down")
+    else if (name == "up") {
+        if (selected.get() || !recall())
+            moveLines(-1);
+    } else if (name == "page down")
         move(page);
     else if (name == "page up")
         move(-page);
     else if (name == "actions")
-        showActions();
+        return showActions();
     else if (name == "back")
-        back();
-    else if (name == "close")
+        return back();
+    else if (name == "leave") {
+        if (!back())
+            hide();
+    } else if (name == "close")
         hide();
     else if (name == "complete")
         complete();
@@ -580,8 +651,17 @@ bool PanelModel::command(std::string_view name) {
     else if (name.starts_with("open "))
         activate(static_cast<size_t>(name.back() - '1'));
     else if (name.starts_with("query "))
-        openWith(std::string(name.substr(6)));
-    else
+        openWith(name.substr(6));
+    else if (name.starts_with("run ")) {
+        hide();
+        if (!session_.run(name.substr(4)))
+            MessageBeep(MB_ICONWARNING);
+    } else if (name.starts_with("action ")) {
+        const std::optional<size_t> action = session_.actionNamed(selected.get(), std::string_view(name).substr(7));
+        if (!action)
+            return false;
+        activate(selected.get(), *action);
+    } else
         return false;
     return true;
 }

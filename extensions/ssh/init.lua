@@ -1,13 +1,13 @@
 -- "ssh name" lists the hosts of ~/.ssh/config. Enter opens a terminal there; another name is taken as it is.
 
 local function connect(host)
-    return function() launcher.run("ssh", { "--", host }) end
+    return function() glint.run("ssh", { "--", host }) end
 end
 
-launcher.command("ssh", { title = "SSH", subtitle = "Open a terminal on another machine", symbol = "server.rack" },
+glint.command("ssh", { title = "SSH", subtitle = "Open a terminal on another machine", symbol = "server.rack" },
     function(query)
         local rows = {}
-        local config = launcher.readFile(launcher.userFolder("home") .. "\\.ssh\\config")
+        local config = glint.readFile(glint.userFolder("home") .. "\\.ssh\\config")
         local host
         for line in (config or ""):gmatch("[^\r\n]+") do
             local name, value = line:match("^%s*(%a+)%s+(.-)%s*$")

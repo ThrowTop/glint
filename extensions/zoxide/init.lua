@@ -6,7 +6,7 @@ local function nameOf(path) return path:match("([^\\/]+)[\\/]*$") or path end
 local function known(words)
     local arguments = { "query", "--list", "--" }
     for word in words:gmatch("%S+") do arguments[#arguments + 1] = word end
-    local result = launcher.execute { program = "zoxide", arguments = arguments }
+    local result = glint.execute { program = "zoxide", arguments = arguments }
     if not result then return end
     local paths = {}
     for path in result.output:gmatch("[^\r\n]+") do paths[#paths + 1] = path end
@@ -19,7 +19,7 @@ local function below(folders, part, more)
     local first, second, exact = {}, {}, {}
     part = part:lower()
     for _, folder in ipairs(folders) do
-        for _, entry in ipairs(launcher.list(folder) or {}) do
+        for _, entry in ipairs(glint.list(folder) or {}) do
             local at = entry.folder and entry.name:lower():find(part, 1, true)
             if at and (part ~= "" or entry.name:sub(1, 1) ~= ".") then
                 local found = at == 1 and first or second
@@ -59,7 +59,7 @@ local function walk(query)
     return below(folders, "")
 end
 
-launcher.command("z", { title = "Often Used Folders", subtitle = "From zoxide; code/glint goes further", symbol = "folder", words = "cd jump" },
+glint.command("z", { title = "Often Used Folders", subtitle = "From zoxide; code/glint goes further", symbol = "folder", words = "cd jump" },
     function(query)
         query = query:gsub("/", "\\")
         local paths, seen = {}, {}
@@ -78,7 +78,7 @@ launcher.command("z", { title = "Often Used Folders", subtitle = "From zoxide; c
             add(walk(query))
         elseif #paths == 0 and #query > 1 then
             -- Never been there: any folder with this name.
-            for _, file in ipairs(launcher.findFiles(query, 100)) do
+            for _, file in ipairs(glint.findFiles(query, 100)) do
                 if file.folder then add { file.path } end
             end
         end
@@ -88,19 +88,19 @@ launcher.command("z", { title = "Often Used Folders", subtitle = "From zoxide; c
             local function go(action)
                 return function()
                     action()
-                    launcher.execute { program = "zoxide", arguments = { "add", path } }
+                    glint.execute { program = "zoxide", arguments = { "add", path } }
                 end
             end
             rows[i] = { title = nameOf(path), subtitle = path, file = path,
                 symbol = "folder", actions = {
-                    { title = "Open Folder", symbol = "folder", action = go(function() launcher.open(path) end) },
+                    { title = "Open Folder", symbol = "folder", action = go(function() glint.open(path) end) },
                     { title = "Go Into", symbol = "arrow.right", shortcut = "ctrl+right", query = "z " .. path .. "\\" },
                     { title = "Open Terminal", symbol = "terminal", shortcut = "ctrl+enter",
-                        action = go(function() launcher.run("wt", { "-d", (path:gsub(";", "\\;")) }) end) },
+                        action = go(function() glint.run("wt", { "-d", (path:gsub(";", "\\;")) }) end) },
                     { title = "Open in the Editor", symbol = "chevron.left.forwardslash.chevron.right", shortcut = "ctrl+e",
-                        action = go(function() launcher.edit(path) end) },
+                        action = go(function() glint.edit(path) end) },
                     { title = "Copy Path", symbol = "doc.on.doc", shortcut = "ctrl+shift+c",
-                        action = function() launcher.copy(path) end },
+                        action = function() glint.copy(path) end },
                 } }
         end
         if #rows == 0 then return { { title = "No such folder", symbol = "questionmark.circle" } } end

@@ -17,7 +17,11 @@ put it in its own place: `./dev.ps1 install`.
 | Up, in the empty field | What was typed before |
 | Ctrl+1 to Ctrl+9 | Opens that row |
 | Ctrl+P | Keeps a program on top for what is typed |
+| Ctrl+J, Ctrl+K | Down and up |
 | Ctrl+, | Settings |
+
+These are the usual ones. The page Shortcuts of the settings changes any of them and adds others, also some that work
+everywhere in Windows.
 
 ## What to type
 
@@ -33,15 +37,16 @@ Each is an extension in Lua and can be switched off in the settings (Ctrl+, then
 In the data folder (Settings, General, Open). Everything in it is optional:
 
 ```lua
-launcher.settings { width = 740, density = "compact", remember = 30 }
-launcher.alias("vs", "Visual Studio Code")
-launcher.key("ctrl+l", "actions")
-launcher.hotkey("alt+v", "c ")                                      -- opens the clipboard history
-launcher.hotkey("ctrl+alt+left", { run = "Left Half" })             -- without opening the launcher
-launcher.hotkey("ctrl+alt+a", { run = "Act on Selected Files" })    -- those selected in Explorer
-launcher.extension("weather", { place = "Amsterdam" })
-launcher.item { title = "Start Work", action = function()
-    launcher.start("Visual Studio Code")
-    launcher.open("https://github.com")
+glint.settings = { width = 740, density = "compact", remember = 30 }
+glint.settings.background = "#101014"                            -- one alone; what is not written stays as it was
+glint.alias("vs", "Visual Studio Code")
+glint.key("ctrl+l", "actions")                                   -- any key of the panel; false turns one off
+glint.hotkey("alt+v", "c ")                                      -- opens the clipboard history
+glint.hotkey("ctrl+alt+left", { run = "Left Half" })             -- without opening the launcher
+glint.hotkey("ctrl+alt+a", { run = "Act on Selected Files" })    -- those selected in Explorer
+glint.extension("weather", { place = "Amsterdam" })
+glint.item { title = "Start Work", action = function()
+    glint.start("Visual Studio Code")
+    glint.open("https://github.com")
 end }
 ```

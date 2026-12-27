@@ -1,30 +1,35 @@
 # Extensions
 
 They replace Flow Launcher's plugins, are written in Lua and run by LuaJIT (`src/lua/extension_host.h`). What they can
-call is in `extensions/launcher.d.lua`, which also gives editors completion. Each one in `extensions` is an example: `kill`
+call is in `extensions/glint.d.lua`, which also gives editors completion. Each one in `extensions` is an example: `kill`
 for a list, `folders` for pages, `currency` for the web, `youtube` for work that goes on while the launcher is closed.
 
 ```lua
 -- "greet name" says hello. The settings window shows this comment, up to an empty line.
-launcher.command("greet", { title = "Greet", symbol = "smiley" }, function(query)
+glint.command("greet", { title = "Greet", symbol = "smiley" }, function(query)
     return {
-        { title = "Hello " .. query, action = function() launcher.copy("Hello " .. query) end },
+        { title = "Hello " .. query, action = function() glint.copy("Hello " .. query) end },
     }
 end)
 ```
 
 - An extension is a folder with an `init.lua`, beside the launcher or in `extensions` in the data folder. One there
   replaces one of the same name that came with the launcher.
-- `launcher.command` registers a keyword, which then answers alone once a space follows it; `launcher.query` sees everything
-  else that is typed; `launcher.item` is found like a program.
-- `launcher.fileActions` adds actions to every row that is a file, whoever made it. A row names its file in `file` and gets
+- `glint.command` registers a keyword, which then answers alone once a space follows it; `glint.query` sees everything
+  else that is typed; `glint.item` is found like a program.
+- `glint.fileActions` adds actions to every row that is a file, whoever made it. A row names its file in `file` and gets
   its icon, preview and the usual actions with it.
-- `launcher.filesActions` does it for several files, marked with Ctrl+Space.
-- `launcher.home` gives rows for the empty panel. It is asked while the panel is open only, so its rows come a moment later.
-- `launcher.start` does what the launcher finds by a title and `launcher.set` changes its settings (`launcher.get`
-  reads them), so an item in `config.lua` can do several things at once.
+- `glint.filesActions` does it for several files, marked with Ctrl+Space.
+- `glint.home` gives rows for the empty panel. It is asked while the panel is open only, so its rows come a moment later.
+- Everything is in the global table `glint`, which is there without a `require`. `glint.options` has what `config.lua` gives
+  this extension with `glint.extension("name", { ... })`.
+- `glint.settings` are the launcher's own: reading a field gives what counts now, writing one changes it as the settings
+  window does, and nil takes that back. `glint.settings = { width = 720 }` writes only what is in the table.
+- An item or command can ask for a `key` in the panel and a `hotkey` everywhere. It gets them if they are free; the owner can
+  change them on the settings' page Shortcuts, or in `config.lua` with `glint.key` and `glint.hotkey`.
+- `glint.start` does what the launcher finds by a title, so an item in `config.lua` can do several things at once.
 - `require("json")` is built in: our own reader and writer in C++ (`src/lua/json.cpp`), about 260 MB/s and 340 MB/s.
-- `launcher.on` is told when the launcher opens or closes and what is chosen, such as another look in the evening. Without
+- `glint.on` is told when the launcher opens or closes and what is chosen, such as another look in the evening. Without
   such a function in any extension nothing is sent.
 - `config.lua` can use all of these too, for what is not worth a folder of its own.
 - They return rows as data. The launcher draws them, so they all look alike. With `columns` they are tiles, up to 12 beside

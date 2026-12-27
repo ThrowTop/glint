@@ -22,7 +22,7 @@ local function times()
     return tonumber(idle[0]), tonumber(kernel[0] + user[0]) -- the kernel's time has the idle one in it
 end
 
-launcher.command("stat", { title = "System Status", subtitle = "Processor, memory, graphics card, disks", symbol = "gauge.with.dots.needle.50percent", words = "cpu ram gpu usage uptime" },
+glint.command("stat", { title = "System Status", subtitle = "Processor, memory, graphics card, disks", symbol = "gauge.with.dots.needle.50percent", words = "cpu ram gpu usage uptime" },
     function()
         local idle, all = times()
         local memory = ffi.new("status_memory", { length = ffi.sizeof("status_memory") })
@@ -30,7 +30,7 @@ launcher.command("stat", { title = "System Status", subtitle = "Processor, memor
         local used = memory.total - memory.free
         local up = tonumber(ffi.C.GetTickCount64()) / 1000
         local rows = {
-            { title = "Processor", subtitle = "…", symbol = "cpu", actions = { { title = "Task Manager", symbol = "chart.bar", action = function() launcher.open("taskmgr.exe") end },
+            { title = "Processor", subtitle = "…", symbol = "cpu", actions = { { title = "Task Manager", symbol = "chart.bar", action = function() glint.open("taskmgr.exe") end },
                 { title = "What Uses It", symbol = "list.bullet", query = "kill " } } },
             { title = "Memory", subtitle = size(used) .. " of " .. size(memory.total), accessory = memory.load .. " %", progress = memory.load / 100, symbol = "memorychip", query = "kill " },
         }
@@ -41,19 +41,19 @@ launcher.command("stat", { title = "System Status", subtitle = "Processor, memor
                 if ffi.C.GetDiskFreeSpaceExA(drive, nil, total, free) ~= 0 then
                     local share = 1 - tonumber(free[0]) / tonumber(total[0])
                     rows[#rows + 1] = { title = "Disk " .. drive:sub(1, 2), subtitle = size(free[0]) .. " free of " .. size(total[0]), accessory = ("%d %%"):format(share * 100),
-                        progress = share, symbol = "internaldrive", actions = { { title = "Open", symbol = "folder", action = function() launcher.open(drive) end },
+                        progress = share, symbol = "internaldrive", actions = { { title = "Open", symbol = "folder", action = function() glint.open(drive) end },
                             { title = "What Takes Room", symbol = "list.bullet", query = "large " .. drive } } }
                 end
             end
         end
         rows[#rows + 1] = { title = ("%d days, %d hours, %d minutes"):format(up / 86400, up / 3600 % 24, up / 60 % 60), subtitle = "Since the last start", symbol = "clock" }
-        launcher.show(rows)
-        local result = launcher.execute { program = "nvidia-smi", arguments = { "--query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw", "--format=csv,noheader,nounits" } }
+        glint.show(rows)
+        local result = glint.execute { program = "nvidia-smi", arguments = { "--query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw", "--format=csv,noheader,nounits" } }
         local name, load, taken, total, heat, power = (result and result.output or ""):match("^([^,]+), (%d+), (%d+), (%d+), (%d+), ([%d.]+)")
         if name then
             table.insert(rows, 3, { title = name, subtitle = ("%.1f of %.1f GB, %d °C, %d W"):format(taken / 1024, total / 1024, heat, tonumber(power)), accessory = load .. " %", progress = load / 100, symbol = "display" })
         end
-        launcher.wait(0.3)
+        glint.wait(0.3)
         local idleNow, allNow = times()
         local busy = allNow > all and 1 - (idleNow - idle) / (allNow - all) or 0
         rows[1].subtitle, rows[1].accessory, rows[1].progress = os.getenv("NUMBER_OF_PROCESSORS") .. " threads", ("%d %%"):format(busy * 100), busy

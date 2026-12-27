@@ -267,6 +267,10 @@ void testHotkeys() {
     expect(parseHotkey("f13") == Hotkey{0, 0x7C}, "f13");
     for (const std::string_view text : {"", "k", "shift+k", "alt", "alt+", "alt+nothing", "f25", "hyper+k"})
         expect(!parseHotkey(text), std::format("\"{}\" is no shortcut", text));
+    expect(plainShortcut("Shift + Ctrl+K") == "ctrl+shift+k" && plainShortcut("hyper+k").empty(), "One way to write a shortcut");
+    expect(panelShortcut("Esc") == "escape" && panelShortcut("shift+Up") == "shift+up" && panelShortcut("ctrl+,") == "ctrl+," &&
+               panelShortcut("k").empty() && panelShortcut("shift+k").empty() && panelShortcut("space").empty(),
+        "Keys of the panel are what types nothing");
 }
 
 // Typing waits for the search, so a query over far more items than Windows has must stay well inside one picture.

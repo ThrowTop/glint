@@ -50,7 +50,7 @@ set(AUI_APP_SYMBOL_LISTS "${CMAKE_CURRENT_SOURCE_DIR}/symbols.txt" CACHE STRING 
 add_subdirectory("${LAUNCHER_AUI_DIR}" AppleUIKit EXCLUDE_FROM_ALL)
 
 add_executable(launcher src/app/main.cpp src/app/panel.cpp src/app/panel_model.cpp src/app/pictures.cpp
-    src/app/keys.cpp
+    src/app/colors.cpp src/app/keys.cpp
     src/app/settings_window.cpp src/app/glint.rc)
 target_link_libraries(launcher PRIVATE launcher_app AppleUIKit::AppleUIKit)
 target_link_options(launcher PRIVATE -Wl,/SUBSYSTEM:WINDOWS -Wl,/ENTRY:mainCRTStartup)
@@ -77,7 +77,7 @@ target_compile_definitions(launcher-app-tests PRIVATE LAUNCHER_EXTENSIONS="${CMA
 add_test(NAME core COMMAND launcher-core-tests)
 set_tests_properties(core PROPERTIES TIMEOUT 20)
 # Each part in a process of its own, so ctest runs them at the same time.
-foreach(part config limit extensions waiting session pages files command database processes kill folder windows)
+foreach(part config limit extensions waiting session pages keys files command database processes kill folder windows)
     add_test(NAME ${part} COMMAND launcher-app-tests ${part})
     set_tests_properties(${part} PROPERTIES TIMEOUT 20)
 endforeach()

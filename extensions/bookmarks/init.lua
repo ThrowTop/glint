@@ -18,10 +18,10 @@ local function read()
         end
     end
     for browser, place in pairs(browsers) do
-        for _, profile in ipairs(launcher.list(base .. "/" .. place .. "/User Data") or {}) do
-            local file = profile.folder and launcher.readFile(profile.path .. "\\Bookmarks")
+        for _, profile in ipairs(glint.list(base .. "/" .. place .. "/User Data") or {}) do
+            local file = profile.folder and glint.readFile(profile.path .. "\\Bookmarks")
             if file then
-                local content = launcher.decode(file)
+                local content = glint.decode(file)
                 for _, root in pairs(content and content.roots or {}) do
                     if type(root) == "table" then walk(root, "", browser) end
                 end
@@ -31,7 +31,7 @@ local function read()
     return found
 end
 
-launcher.command("b", { title = "Bookmarks", subtitle = "Of the browsers on this PC", symbol = "bookmark" }, function(query)
+glint.command("b", { title = "Bookmarks", subtitle = "Of the browsers on this PC", symbol = "bookmark" }, function(query)
     local rows = {}
     for _, mark in ipairs(read()) do
         local text, all = (mark.title .. " " .. mark.folder .. " " .. mark.address):lower(), true
@@ -42,9 +42,9 @@ launcher.command("b", { title = "Bookmarks", subtitle = "Of the browsers on this
                 subtitle = mark.address,
                 symbol = "bookmark",
                 accessory = mark.folder,
-                action = function() launcher.open(mark.address) end,
+                action = function() glint.open(mark.address) end,
                 actions = { { title = "Copy Address", symbol = "doc.on.doc", shortcut = "ctrl+shift+c",
-                    action = function() launcher.copy(mark.address) end } },
+                    action = function() glint.copy(mark.address) end } },
             }
         end
     end

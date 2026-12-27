@@ -8,18 +8,18 @@ local kinds = {
 }
 local kept
 
-launcher.command("pr", { title = "Pull Requests and Issues", subtitle = "Yours and those that wait for you", symbol = "arrow.left.arrow.right", words = "github review" },
+glint.command("pr", { title = "Pull Requests and Issues", subtitle = "Yours and those that wait for you", symbol = "arrow.left.arrow.right", words = "github review" },
     function(query)
         if not kept or os.time() - kept.time > 60 then
             local new = { time = os.time() }
             for _, kind in ipairs(kinds) do
                 local arguments = { "search", kind[2][1], "--limit", "30", "--json", "title,url,repository,number,updatedAt" }
                 for i = 2, #kind[2] do arguments[#arguments + 1] = kind[2][i] end
-                local result, problem = launcher.execute { program = "gh", arguments = arguments }
+                local result, problem = glint.execute { program = "gh", arguments = arguments }
                 if not result or result.code ~= 0 then
                     return { { title = "GitHub did not answer", subtitle = problem or result.errors:match("[^\r\n]+"), symbol = "exclamationmark.triangle" } }
                 end
-                for _, each in ipairs(launcher.decode(result.output) or {}) do
+                for _, each in ipairs(glint.decode(result.output) or {}) do
                     new[#new + 1] = { kind = kind, title = each.title, url = each.url, about = each.repository.nameWithOwner .. " #" .. each.number, time = each.updatedAt }
                 end
             end
@@ -29,8 +29,8 @@ launcher.command("pr", { title = "Pull Requests and Issues", subtitle = "Yours a
         for _, each in ipairs(kept) do
             if (each.title .. " " .. each.about):lower():find(query:lower(), 1, true) then
                 rows[#rows + 1] = { title = each.title, subtitle = each.about .. "   " .. each.time:sub(1, 10), accessory = each.kind[1], symbol = each.kind[3],
-                    action = function() launcher.open(each.url) end, actions = {
-                        { title = "Copy Address", symbol = "link", shortcut = "ctrl+shift+c", action = function() launcher.copy(each.url) end } } }
+                    action = function() glint.open(each.url) end, actions = {
+                        { title = "Copy Address", symbol = "link", shortcut = "ctrl+shift+c", action = function() glint.copy(each.url) end } } }
             end
         end
         if #rows == 0 then rows[1] = { title = query == "" and "Nothing is open" or "Nothing was found", symbol = "checkmark" } end

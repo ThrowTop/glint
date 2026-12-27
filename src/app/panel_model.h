@@ -27,6 +27,7 @@ struct Look {
     float rowRadius = 14;
     bool inOneLine = false; // the subtitle beside the title
     std::string font, highlight;
+    std::string text, secondaryText, highlightText; // empty with glass, which has its own
     static constexpr float padding = 8;
     static constexpr float fieldHeight = 56;
     static constexpr float rowSpacing = 2;
@@ -39,6 +40,11 @@ struct Look {
     explicit Look(const Config& config)
         : width(static_cast<float>(config.width)), rowRadius(static_cast<float>(config.radius)),
           font(config.font), highlight(config.highlight) {
+        if (config.glass == GlassSetting::none) {
+            text = config.text;
+            secondaryText = config.secondaryText;
+            highlightText = config.highlightText;
+        }
         if (config.density == DensitySetting::compact) {
             rowHeight = 34;
             iconSize = 22;
@@ -130,6 +136,15 @@ public:
     const std::vector<Session::ExtensionInfo>& extensions() const { return extensions_; }
     bool extensionOn(size_t index) const { return index < extensions_.size() && extensions_[index].on; }
     void turnExtension(size_t index, bool on);
+    // The same for something that changes many times a second, as a color does while it is dragged.
+    void chooseSoon(const std::string& name, std::optional<std::string> value);
+    const Session& session() const { return session_; }
+    // Gives a use (core/config.h) another key, or none. The place is "key:" for the panel or "hotkey:" for everywhere.
+    void rebind(const std::string& place, const std::string& before, const std::string& now, const std::string& use);
+    // Forgets all of these.
+    void useUsualKeys();
+    // For the owner to read: the first key of a command. Empty without one.
+    std::string keyOf(std::string_view use) const;
     std::string importFlow();
     // Goes on with this data folder. Returns what went wrong.
     std::optional<std::string> useData(const std::filesystem::path& folder);
@@ -149,10 +164,10 @@ public:
     void point(size_t index);
     // Does an action of a row; the first is Enter's.
     void activate(size_t row, size_t action = 0);
-    // False when the selected row has no action with this shortcut.
+    // Does what a key is for. False when that is nothing.
     bool press(const std::string& shortcut);
-    // Does one of the panelCommands, or puts the text after "query " into the field.
-    bool command(std::string_view name);
+    // Does a use (core/config.h). False when there was nothing to do.
+    bool command(const std::string& use);
     // Lists the selected row's actions. False when there are no others than Enter's.
     bool showActions();
     // Puts a command's word into the field, or lists the actions.
@@ -206,6 +221,10 @@ private:
     size_t opened_ = 0; // by which shortcut
     bool wasRefreshing_ = false;
     std::string shortcutProblem_;
+    std::vector<Session::Key> hotkeys_;   // besides the one of the panel
+    std::vector<std::string> registered_; // all of them, the panel's first
+    size_t commandLoads_ = 0;
+    int chosenSoon_ = 0;
     std::vector<std::string> queries_; // the latest last
     size_t recalled_ = 0;              // how far back in them the field is; 0 for not at all
     std::string leftQuery_;

@@ -27,18 +27,36 @@ constexpr const char* nameOf(DisplaySetting value) {
     return value == DisplaySetting::pointer ? "pointer" : value == DisplaySetting::activeWindow ? "active" : "main";
 }
 
-// What a key in the panel can do.
-inline constexpr std::string_view panelCommands[] = {"down", "up", "page down", "page up", "actions", "back", "close",
-    "complete", "preview", "settings", "recall", "mark", "open 1", "open 2", "open 3", "open 4", "open 5", "open 6", "open 7", "open 8",
-    "open 9"};
-
-// A shortcut everywhere in Windows.
-struct GlobalHotkey {
-    std::string shortcut;
-    std::string query; // opens the launcher with this
-    std::string item;  // or does what the item with this title does, without opening it
-    bool operator==(const GlobalHotkey&) const = default;
+// What a key in the panel can do, and what the owner reads for it.
+struct PanelCommand {
+    std::string_view name, title;
 };
+inline constexpr PanelCommand panelCommands[] = {{"choose", "Open"}, {"actions", "Actions"},
+    {"complete", "Complete, or Actions"}, {"back", "Back"}, {"leave", "Back, or Close"}, {"close", "Close"},
+    {"down", "Down"}, {"up", "Up, or What Was Typed Before"}, {"page down", "Page Down"}, {"page up", "Page Up"},
+    {"recall", "What Was Typed Before"}, {"preview", "Preview"}, {"mark", "Mark a File"}, {"settings", "Settings"},
+    {"open 1", "Open Row 1"}, {"open 2", "Open Row 2"}, {"open 3", "Open Row 3"}, {"open 4", "Open Row 4"},
+    {"open 5", "Open Row 5"}, {"open 6", "Open Row 6"}, {"open 7", "Open Row 7"}, {"open 8", "Open Row 8"},
+    {"open 9", "Open Row 9"}};
+
+// A key and what it does: one of the panelCommands, "query " and what to put into the field, "run " and the title of an
+// item or program, or "action " and the title of an action of the selected row. Empty for nothing at all.
+struct UsualKey {
+    std::string_view shortcut, use;
+};
+// Every key of the panel; the owner's own come before these. J, K, N and P as in a shell and in Vim, without leaving
+// the letters. Left, right and backspace belong to the text as long as the cursor can go there.
+inline constexpr UsualKey usualKeys[] = {{"enter", "choose"}, {"escape", "leave"}, {"tab", "complete"},
+    {"right", "actions"}, {"left", "back"}, {"backspace", "back"}, {"down", "down"}, {"up", "up"},
+    {"pagedown", "page down"}, {"pageup", "page up"}, {"ctrl+j", "down"}, {"ctrl+n", "down"}, {"ctrl+k", "up"},
+    {"ctrl+p", "up"}, {"f1", "preview"}, {"ctrl+y", "preview"}, {"ctrl+space", "mark"}, {"ctrl+,", "settings"},
+    {"ctrl+1", "open 1"}, {"ctrl+2", "open 2"}, {"ctrl+3", "open 3"}, {"ctrl+4", "open 4"}, {"ctrl+5", "open 5"},
+    {"ctrl+6", "open 6"}, {"ctrl+7", "open 7"}, {"ctrl+8", "open 8"}, {"ctrl+9", "open 9"}};
+// Those of the launcher's own actions of a row, which come before the ones above. Extensions give theirs with the row.
+inline constexpr UsualKey usualActionKeys[] = {{"ctrl+enter", "action Open Another"},
+    {"ctrl+shift+enter", "action Run as Administrator"}, {"ctrl+o", "action Show in Folder"},
+    {"ctrl+shift+c", "action Copy Path"}, {"ctrl+shift+c", "action Copy Address"}, {"ctrl+w", "action Close Window"},
+    {"ctrl+p", "action Keep on Top"}};
 
 struct Alias {
     std::string text;
@@ -50,7 +68,7 @@ struct Alias {
 };
 
 // What the settings window has changed: names and values as in config.lua, "extension:emoji" with "false",
-// and "alias:vs" with its target.
+// "alias:vs" with its target, and "key:ctrl+l" or "hotkey:alt+v" with its use.
 using Choices = std::map<std::string, std::string>;
 
 struct Config {
@@ -58,26 +76,35 @@ struct Config {
     int results = 8;
     GlassSetting glass = GlassSetting::fixed;
     std::string font; // a family; empty for the system's
-    std::string tint; // of the glass, "#rrggbb"; empty for none
+    // Colors, "#rrggbb" or "#rrggbbaa"; empty for the usual ones. Glass has only the tint and the highlighted row's; the
+    // others are for the panel without it.
+    std::string tint, highlight, highlightText, background, text, secondaryText, border;
     AppearanceSetting appearance = AppearanceSetting::automatic;
     bool preview = false; // shown from the start
     DisplaySetting display = DisplaySetting::main;
     int width = 680;
     DensitySetting density = DensitySetting::normal;
     int radius = 14;       // of the highlighted row; the panel's own follows from it
-    std::string highlight; // the color of the highlighted row, "#rrggbb"; empty for the usual gray
     int remember = 0;      // for how many seconds after closing the query is still there
     std::string editor;    // a program; empty for the one Windows opens .lua files with
-    std::vector<GlobalHotkey> hotkeys;
-    // Keys in the panel, each with the name of a command, or "query " and what to put into the field.
+    // The owner's own shortcuts with their uses, as above: everywhere in Windows ("query " and "run " only), and in the panel.
+    std::map<std::string, std::string> hotkeys;
     std::map<std::string, std::string> keys;
     std::vector<Alias> aliases;
-    std::set<std::string> written; // the settings that config.lua gives, by name; "extension:emoji" for one of those
+    std::set<std::string> written; // the settings that config.lua gives, by name; "extension:emoji" or "key:f1" for one of those
     std::map<std::string, std::string> extensions; // what each is given, as JSON; "false" for one that is off
 
     // What is wrong in the file, for the owner to read. The settings it concerns keep their defaults.
     std::vector<std::string> problems;
 };
+
+struct ColorSetting {
+    const char* name;
+    std::string Config::*color;
+};
+inline constexpr ColorSetting colorSettings[] = {{"tint", &Config::tint}, {"highlight", &Config::highlight},
+    {"highlightText", &Config::highlightText}, {"background", &Config::background}, {"text", &Config::text},
+    {"secondaryText", &Config::secondaryText}, {"border", &Config::border}};
 
 // Gives the aliases to their items, and adds items for addresses and files. Returns what could not be found.
 std::vector<std::string> applyAliases(std::vector<Item>& items, const std::vector<Alias>& aliases);

@@ -1,5 +1,6 @@
 #include "lua/extension.h"
 
+#include "core/hotkey.h"
 #include "core/store.h"
 #include "lua/config_file.h"
 #include "lua/json.h"
@@ -60,11 +61,36 @@ std::string lowercase(std::string value) {
     return value;
 }
 
+// "key" and "hotkey" of the table on top.
+void readShortcuts(lua_State* state, ExtensionCommand& command) {
+    command.key = panelShortcut(stringField(state, "key"));
+    command.hotkey = plainShortcut(stringField(state, "hotkey"));
+}
+
+// Whether they are any, before anything is made.
+void checkShortcuts(lua_State* state, int table) {
+    for (const char* const field : {"key", "hotkey"}) {
+        lua_getfield(state, table, field);
+        const char* const text = lua_tostring(state, -1);
+        if (text && !(*field == 'k' ? !panelShortcut(text).empty() : parseHotkey(text).has_value()))
+            luaL_error(state, "%s: \"%s\" is no shortcut", field, text);
+        if (text) {
+            lua_getfield(state, table, "confirm");
+            if (lua_toboolean(state, -1))
+                luaL_error(state, "%s: an item that asks first can have no shortcut", field);
+            lua_pop(state, 1);
+        }
+        lua_pop(state, 1);
+    }
+}
+
 int command(lua_State* state) {
     const char* const keyword = luaL_checkstring(state, 1);
     luaL_argcheck(state, *keyword != 0 && !std::strchr(keyword, ' '), 1, "has to be one word");
     const bool described = lua_istable(state, 2);
     luaL_checktype(state, described ? 3 : 2, LUA_TFUNCTION);
+    if (described)
+        checkShortcuts(state, 2);
     lua_settop(state, described ? 3 : 2);
     Extension::Command command;
     command.function = luaL_ref(state, LUA_REGISTRYINDEX);
@@ -75,6 +101,7 @@ int command(lua_State* state) {
         command.shown.symbol = stringField(state, "symbol");
         command.shown.iconOf = stringField(state, "iconOf");
         command.shown.words = stringField(state, "words");
+        readShortcuts(state, command.shown);
     }
     Extension& extension = extensionOf(state);
     command.shown.extension = extension.name;
@@ -90,6 +117,7 @@ int item(lua_State* state) {
     lua_settop(state, 1);
     lua_getfield(state, 1, "title");
     luaL_argcheck(state, lua_isstring(state, -1), 1, "needs a title");
+    checkShortcuts(state, 1);
     lua_getfield(state, 1, "action");
     luaL_argcheck(state, lua_isfunction(state, -1), 1, "needs an action");
     const int function = luaL_ref(state, LUA_REGISTRYINDEX);
@@ -106,6 +134,7 @@ int item(lua_State* state) {
         .words = stringField(state, "words"),
         .confirm = confirm,
         .index = extension.index});
+    readShortcuts(state, extension.items.back());
     return 0;
 }
 
@@ -783,24 +812,23 @@ int start(lua_State* state) {
     return 0;
 }
 
+// Returns what is wrong, for the Lua function that calls it to raise.
 int set(lua_State* state) {
-    // Extensions and aliases are no settings of this kind.
-    luaL_argcheck(state, !std::strchr(luaL_checkstring(state, 1), ':'), 1, "is no setting");
-    if (!lua_isnoneornil(state, 2) && !lua_isboolean(state, 2))
-        luaL_checkstring(state, 2);
-    std::optional<std::string> value;
-    if (lua_isboolean(state, 2))
-        value = lua_toboolean(state, 2) ? "true" : "false";
-    else if (!lua_isnoneornil(state, 2))
-        value = text(state, 2);
-    extensionOf(state).host.choose(text(state, 1), std::move(value));
+    Extension& extension = extensionOf(state);
+    // config.lua says its settings where they are read from.
+    if (extension.givesSettings)
+        return 0;
+    const std::string name = text(state, 1);
+    std::optional<std::string> value = settingAt(state, 2);
+    if (const std::string problem = settingProblem(name, value.value_or("")); !problem.empty() && (value || !settingsOf({}).contains(name))) {
+        push(state, problem);
+        return 1;
+    }
+    extension.host.choose(name, std::move(value));
     return 0;
 }
 
-int get(lua_State* state) {
-    luaL_optstring(state, 1, "");
-    return pushSettings(state, extensionOf(state).host.launcherSettings());
-}
+int get(lua_State* state) { return pushSettings(state, extensionOf(state).host.launcherSettings()); }
 
 int edit(lua_State* state) {
     if (!lua_istable(state, 1))
@@ -832,12 +860,25 @@ constexpr std::pair<const char*, lua_CFunction> api[] = {{"command", command}, {
     {"wait", wait}, {"fetch", fetch}, {"database", database}, {"execute", execute}, {"findFiles", findFiles},
     {"clipboardHistory", clipboardHistoryOf}, {"restoreClipboard", restoreClipboard},
     {"deleteClipboard", deleteClipboard}, {"notify", notifyOwner}, {"openSettings", openSettings},
-    {"openWith", openWith}, {"start", start}, {"set", set}, {"get", get}, {"fileActions", fileActions}, {"filesActions", filesActions}, {"home", home}, {"on", on}, {"commands", ExtensionApi::commands}, {"media", mediaOf}, {"controlMedia", controlMediaOf},
+    {"openWith", openWith}, {"start", start}, {"fileActions", fileActions}, {"filesActions", filesActions}, {"home", home}, {"on", on}, {"commands", ExtensionApi::commands}, {"keys", ExtensionApi::keys}, {"media", mediaOf}, {"controlMedia", controlMediaOf},
     {"pickColor", pickColorOf}, {"captureRegion", captureRegionOf}, {"clipboardPicture", clipboardPictureOf},
     {"textInPicture", textInPictureOf}, {"selectedText", selectedTextOf}, {"selectedFiles", selectedFilesOf}, {"showActions", showActionsOf}, {"copyFiles", copyFilesOf},
     {"recycle", recycleOf}, {"move", move}, {"info", info}, {"makeFolder", makeFolder}};
 
 } // namespace
+
+// The keys of the panel as they are now, for the same.
+int ExtensionApi::keys(lua_State* state) {
+    lua_newtable(state);
+    int position = 0;
+    for (const auto& [shortcut, title] : extensionOf(state).host.keys()) {
+        lua_createtable(state, 0, 2);
+        setField(state, "shortcut", shortcut);
+        setField(state, "title", title);
+        lua_rawseti(state, -2, ++position);
+    }
+    return 1;
+}
 
 // What all the extensions have, for an overview.
 int ExtensionApi::commands(lua_State* state) {
@@ -894,18 +935,18 @@ void ExtensionApi::install(Extension& extension) {
         lua_settop(state, 1);
         lua_newtable(state);
     }
-    lua_setfield(state, -2, "settings");
+    lua_setfield(state, -2, "options");
     push(state, toUtf8Text(extension.lua.folder()));
     lua_setfield(state, -2, "folder");
     push(state, toUtf8Text(extension.host.storage_.parent_path()));
     lua_setfield(state, -2, "dataFolder");
-    lua_setglobal(state, "launcher");
+    setGlint(state, &extension, get, set);
 }
 
 void ExtensionApi::withoutSettings(Extension& extension) {
     lua_State* const state = extension.lua.get();
-    lua_getglobal(state, "launcher");
-    for (const char* const name : {"settings", "alias", "hotkey", "key", "extension"}) {
+    lua_getglobal(state, "glint");
+    for (const char* const name : {"alias", "hotkey", "key", "extension"}) {
         lua_pushcfunction(state, [](lua_State*) { return 0; });
         lua_setfield(state, -2, name);
     }

@@ -1,8 +1,8 @@
 -- "doc vector at" searches documentation from devdocs.io, with the page beside it. "doc cpp vector" looks in one only.
 -- "doc +python" adds one, "doc -python" takes it away. The list of names is kept here; pages are read when they are shown.
--- Settings: sets = { "cpp", "c", "lua~5.1", "javascript" }
+-- Options: sets = { "cpp", "c", "lua~5.1", "javascript" }
 
-local sets = launcher.settings.sets or { "cpp", "c", "lua~5.1", "javascript" }
+local sets = glint.options.sets or { "cpp", "c", "lua~5.1", "javascript" }
 local kept -- { sets = {...}, names = { [set] = { { name, path }, ... } } }
 local pages = {}
 local month = 30 * 24 * 3600
@@ -26,7 +26,7 @@ end
 
 local function data()
     if not kept then
-        kept = launcher.load() or { sets = sets, names = {} }
+        kept = glint.load() or { sets = sets, names = {} }
         for _, set in ipairs(sets) do
             local known = false
             for _, other in ipairs(kept.sets) do known = known or other == set end
@@ -40,13 +40,13 @@ end
 local function names(set)
     local known = data().names[set]
     if known and os.time() - known.time < month then return known.entries end
-    local answer, problem = launcher.fetch("https://documents.devdocs.io/" .. set .. "/index.json")
-    local index = answer and answer.ok and launcher.decode(answer.body)
+    local answer, problem = glint.fetch("https://documents.devdocs.io/" .. set .. "/index.json")
+    local index = answer and answer.ok and glint.decode(answer.body)
     if not index then return known and known.entries, problem or "There is no \"" .. set .. "\" on devdocs.io" end
     local entries = {}
     for i, entry in ipairs(index.entries) do entries[i] = { entry.name, entry.path } end
     data().names[set] = { time = os.time(), entries = entries }
-    launcher.save(kept)
+    glint.save(kept)
     return entries
 end
 
@@ -56,14 +56,14 @@ local function change(set, add)
     for i = #all.sets, 1, -1 do if all.sets[i] == set then table.remove(all.sets, i) end end
     all.removed[set] = not add or nil
     if add then table.insert(all.sets, set) else all.names[set] = nil end
-    launcher.save(all)
+    glint.save(all)
 end
 
 local function page(set, path)
     local file = path:match("^[^#]*")
     local key = set .. "/" .. file
     if pages[key] == nil then
-        local answer = launcher.fetch("https://documents.devdocs.io/" .. key .. ".html")
+        local answer = glint.fetch("https://documents.devdocs.io/" .. key .. ".html")
         pages[key] = answer and answer.ok and plain(answer.body) or false
     end
     return pages[key] or nil
@@ -80,14 +80,14 @@ local function manage(query)
         symbol = sign == "+" and "plus" or "minus", keepOpen = true, action = function()
             if sign == "+" then
                 local found, problem = names(set)
-                if not found then return launcher.notify("Nothing was added", problem) end
+                if not found then return glint.notify("Nothing was added", problem) end
             end
             change(set, sign == "+")
-            launcher.openWith("doc ")
+            glint.openWith("doc ")
         end } }
 end
 
-launcher.command("doc", { title = "Documentation", subtitle = "C++, Lua, JavaScript and more, from devdocs.io", symbol = "book",
+glint.command("doc", { title = "Documentation", subtitle = "C++, Lua, JavaScript and more, from devdocs.io", symbol = "book",
     words = "docs cppreference mdn manual" }, function(query)
     if query:find("^[+-]") then
         return manage(query)
@@ -132,19 +132,19 @@ launcher.command("doc", { title = "Documentation", subtitle = "C++, Lua, JavaScr
         local address = "https://devdocs.io/" .. each.set .. "/" .. each.path
         rows[i] = { title = each.name, subtitle = each.set, symbol = "book",
             preview = { text = pages[each.set .. "/" .. each.path:match("^[^#]*")] or "…" }, actions = {
-                { title = "Open in Browser", symbol = "globe", action = function() launcher.open(address) end },
-                { title = "Copy Name", symbol = "doc.on.doc", action = function() launcher.copy(each.name) end },
-                { title = "Copy Address", symbol = "doc.on.doc", shortcut = "ctrl+shift+c", action = function() launcher.copy(address) end },
+                { title = "Open in Browser", symbol = "globe", action = function() glint.open(address) end },
+                { title = "Copy Name", symbol = "doc.on.doc", action = function() glint.copy(each.name) end },
+                { title = "Copy Address", symbol = "doc.on.doc", shortcut = "ctrl+shift+c", action = function() glint.copy(address) end },
             } }
     end
     for _, problem in ipairs(problems) do rows[#rows + 1] = problem end
     if #rows == 0 then return { { title = "Nothing was found", symbol = "book" } } end
-    launcher.show(rows)
-    launcher.wait(0.25)
+    glint.show(rows)
+    glint.wait(0.25)
     -- The first ones, when typing pauses.
     for i = 1, math.min(#found, 8) do
         rows[i].preview = { text = page(found[i].set, found[i].path) or "The page could not be read." }
-        launcher.show(rows)
+        glint.show(rows)
     end
     return rows
 end)

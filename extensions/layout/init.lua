@@ -1,6 +1,6 @@
 -- Puts the window in front into a half, a third or a corner of the screen: "Left Half", "Center", "Next Screen".
--- With launcher.hotkey("ctrl+alt+left", { run = "Left Half" }) in config.lua it happens without opening the launcher.
--- Settings: gap = 0
+-- With glint.hotkey("ctrl+alt+left", { run = "Left Half" }) in config.lua it happens without opening the launcher.
+-- Options: gap = 0
 
 local ffi = require("ffi")
 ffi.cdef [[
@@ -16,10 +16,10 @@ ffi.cdef [[
     long DwmGetWindowAttribute(void* window, unsigned attribute, void* value, unsigned size);
 ]]
 local user, dwm = ffi.load("user32"), ffi.load("dwmapi")
-local gap = launcher.settings.gap or 0
+local gap = glint.options.gap or 0
 
 local function front()
-    for _, window in ipairs(launcher.windows()) do
+    for _, window in ipairs(glint.windows()) do
         if not window.minimized then return ffi.cast("void*", ffi.cast("intptr_t", window.id)) end
     end
 end
@@ -50,7 +50,7 @@ local function place(window, x, y, width, height)
 end
 
 local function item(title, symbol, words, action)
-    launcher.item { title = title, subtitle = "The window in front", symbol = symbol, words = "window layout snap " .. words, action = function()
+    glint.item { title = title, subtitle = "The window in front", symbol = symbol, words = "window layout snap " .. words, action = function()
         local window = front()
         if window then action(window) end
     end }
@@ -108,5 +108,5 @@ item("Move to Next Screen", "display", "monitor", function(window)
             return
         end
     end
-    launcher.notify("There is only one screen")
+    glint.notify("There is only one screen")
 end)

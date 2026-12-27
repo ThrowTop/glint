@@ -1,12 +1,15 @@
 #include "app/settings_window.h"
 
+#include "app/colors.h"
 #include "app/keys.h"
+#include "core/hotkey.h"
 #include "platform/windows_actions.h"
 #include "platform/windows_startup.h"
 #include "platform/windows_text.h"
 
 #include <algorithm>
 #include <filesystem>
+#include <format>
 #include <string>
 #include <utility>
 #include <vector>
@@ -21,11 +24,6 @@ Binding<std::string> choice(PanelModel* model, const char* name, std::string (*r
     return Binding<std::string>([model, read] { return read(model->config()); },
         [model, name](std::string value) { model->choose(name, std::move(value)); });
 }
-
-constexpr std::pair<const char*, std::string_view> highlights[] = {{"Gray", ""}, {"Blue", "#0a84ff"},
-    {"Purple", "#bf5af2"}, {"Pink", "#ff375f"}, {"Orange", "#ff9f0a"}, {"Green", "#30d158"}};
-constexpr std::pair<const char*, std::string_view> tints[] = {{"None", ""}, {"Blue", "#2860d0"}, {"Purple", "#7040c0"},
-    {"Pink", "#c04080"}, {"Red", "#b03030"}, {"Orange", "#c07020"}, {"Green", "#308050"}, {"Black", "#000000"}};
 
 const std::vector<std::string>& fontFamilies() {
     static const std::vector<std::string> families = NSFontManager::shared().availableFontFamilies();
@@ -43,49 +41,74 @@ std::string lower(std::string text) {
 } // namespace
 
 bool SettingsWindow::record(const KeyPress& press) {
-    if (!recording.get())
+    PanelModel* model = props.model;
+    const Recording key = recording.get();
+    if (key.place.empty())
         return false;
     const std::string shortcut = shortcutOf(press);
-    if (press.key == KeyEquivalent::Escape || parseHotkey(shortcut)) {
-        if (press.key != KeyEquivalent::Escape)
-            props.model->choose("hotkey", shortcut);
+    const bool everywhere = key.place != "key:";
+    if (shortcut == "escape") {
+        stopRecording();
+    } else if (shortcut == "backspace" && key.place != "hotkey") {
+        model->rebind(key.place, key.before, "", key.use);
+        stopRecording();
+    } else if (everywhere ? parseHotkey(shortcut).has_value() : !panelShortcut(shortcut).empty()) {
+        if (key.place == "hotkey") {
+            model->choose("hotkey", shortcut);
+        } else {
+            const Session& session = model->session();
+            std::string before;
+            for (const Session::Key& other : everywhere ? session.globalKeys() : session.panelKeys()) {
+                if (other.shortcut == shortcut && other.use != key.use)
+                    before = session.titleOf(other.use);
+            }
+            replaced = before.empty() ? "" : std::format("{} did \"{}\" before.", shownShortcut(shortcut), before);
+            model->rebind(key.place, key.before, shortcut, key.use);
+            if (key.before.empty())
+                newUse = "";
+        }
         stopRecording();
     }
     return true;
 }
 
 void SettingsWindow::stopRecording() {
-    if (!recording.get())
+    if (recording.get().place.empty())
         return;
-    recording = false;
+    recording = Recording();
     props.model->listen(true);
+}
+
+// Shows a key; a click waits for another one.
+void SettingsWindow::keyButton(const Recording& key, const std::string& title) {
+    PanelModel* model = props.model;
+    const bool waits = recording.get() == key;
+    Button(waits ? std::string("Press the keys…") : title,
+        [this, model, key, waits] {
+            recording = waits ? Recording() : key;
+            recorder = waits ? "" : key.id();
+            // The shortcut itself would do what it is for.
+            model->listen(waits);
+        })
+        .focusable()
+        .focused(recorder, key.id())
+        .onKeyPress(KeyPress::Phases::Down,
+            [this](const KeyPress& press) {
+                return record(press) ? KeyPress::Result::Handled : KeyPress::Result::Ignored;
+            })
+        .disabled(model->config().written.contains(key.place + key.before));
 }
 
 void SettingsWindow::general() {
     PanelModel* model = props.model;
     const Config& config = model->config();
     Section("Opening", [&] {
-        LabeledContent(
-            [&] {
-                Button(recording.get() ? std::string("Press the keys…") : shownShortcut(config.hotkey),
-                    [this, model] {
-                        recording = !recording.get();
-                        recorder = recording.get();
-                        // The shortcut itself would open the panel.
-                        model->listen(!recording.get());
-                    })
-                    .focusable()
-                    .focused(recorder)
-                    .onKeyPress(KeyPress::Phases::Down, [this](const KeyPress& press) {
-                        return record(press) ? KeyPress::Result::Handled : KeyPress::Result::Ignored;
-                    });
-            },
+        LabeledContent([&] { keyButton({.place = "hotkey"}, shownShortcut(config.hotkey)); },
             [&] {
                 Text("Shortcut");
                 if (!model->shortcutProblem().empty())
                     Text(model->shortcutProblem());
-            })
-            .disabled(config.written.contains("hotkey"));
+            });
         Picker("Open on",
             choice(model, "display", [](const Config& now) -> std::string { return nameOf(now.display); }),
             [] {
@@ -148,6 +171,47 @@ static void numbers(PanelModel* model, const char* title, const char* name, int 
         .disabled(model->config().written.contains(name));
 }
 
+namespace {
+
+struct ColorRow {
+    const char* title;
+    std::string Config::*color;
+    const char* name;
+    Color usual;
+    float strength; // of the first choice, as what is shown before it can be transparent
+};
+constexpr ColorRow tint{"Glass tint", &Config::tint, "tint", Color::Clear, 0.45f},
+    highlight{"Selected row", &Config::highlight, "highlight", Color::Primary.withOpacity(0.12), 0.6f};
+constexpr ColorRow withoutGlass[] = {
+    {"Text of the selected row", &Config::highlightText, "highlightText", Color::Primary, 1},
+    {"Background", &Config::background, "background", Color(NSColor::windowBackgroundColor), 1},
+    {"Text", &Config::text, "text", Color::Primary, 1},
+    {"Secondary text", &Config::secondaryText, "secondaryText", Color::Secondary, 1},
+    {"Border", &Config::border, "border", Color::Clear, 1}};
+
+// A color with its picker and the way back.
+void colorRow(PanelModel* model, const ColorRow* row) {
+    LabeledContent(row->title, [&] {
+        HStack({.spacing = 8}, [&] {
+            if (model->chosen(row->name) && !(model->config().*row->color).empty())
+                Button("Reset", [model, row] { model->choose(row->name, std::nullopt); });
+            ColorPicker(row->title,
+                Binding<Color>([model, row] { return colorOf(model->config().*row->color).value_or(row->usual); },
+                    [model, row](Color color) {
+                        // Escape puts back what was there.
+                        if (color == row->usual)
+                            return model->chooseSoon(row->name, std::nullopt);
+                        if ((model->config().*row->color).empty())
+                            color.opacity = std::max(color.opacity, row->strength);
+                        model->chooseSoon(row->name, textOf(color));
+                    }))
+                .labelsHidden();
+        });
+    }).disabled(model->config().written.contains(row->name));
+}
+
+} // namespace
+
 void SettingsWindow::look() {
     PanelModel* model = props.model;
     const Config& config = model->config();
@@ -168,16 +232,6 @@ void SettingsWindow::look() {
                 Text("Shows the screen behind the panel, as it was on opening.");
             })
             .disabled(config.written.contains("glass"));
-        Picker("Tint", choice(model, "tint", [](const Config& now) { return now.tint; }),
-            [&] {
-                for (const auto& [name, color] : tints)
-                    Text(name).tag(std::string(color));
-                if (!std::ranges::contains(
-                        tints, std::string_view(config.tint), &std::pair<const char*, std::string_view>::second))
-                    Text(config.tint).tag(config.tint);
-            })
-            .pickerStyle(PickerStyle::Menu)
-            .disabled(config.written.contains("tint") || config.glass == GlassSetting::none);
         Picker("Font", choice(model, "font", [](const Config& now) { return now.font; }),
             [&] {
                 Text("System").tag(std::string());
@@ -190,6 +244,16 @@ void SettingsWindow::look() {
             .pickerStyle(PickerStyle::Menu)
             .disabled(config.written.contains("font"));
     });
+    Section("Colors", [&] {
+        if (config.glass != GlassSetting::none)
+            colorRow(model, &tint);
+        colorRow(model, &highlight);
+        if (config.glass != GlassSetting::none)
+            Text("Without glass the background, the text and the border have colors too.").foregroundStyle(ShapeStyle::Secondary);
+        else
+            for (const ColorRow& row : withoutGlass)
+                colorRow(model, &row);
+    });
     Section("Size", [&] {
         Picker("Rows", choice(model, "density", [](const Config& now) -> std::string { return nameOf(now.density); }),
             [] {
@@ -201,16 +265,6 @@ void SettingsWindow::look() {
             .disabled(config.written.contains("density"));
         numbers(model, "Width", "width", config.width, {560, 620, 680, 740, 800, 900, 1000});
         numbers(model, "Corners", "radius", config.radius, {0, 6, 10, 14, 18, 24});
-        Picker("Selected row", choice(model, "highlight", [](const Config& now) { return now.highlight; }),
-            [&] {
-                for (const auto& [name, color] : highlights)
-                    Text(name).tag(std::string(color));
-                if (!std::ranges::contains(highlights, std::string_view(config.highlight),
-                        &std::pair<const char*, std::string_view>::second))
-                    Text(config.highlight).tag(config.highlight);
-            })
-            .pickerStyle(PickerStyle::Menu)
-            .disabled(config.written.contains("highlight"));
     });
     Section("Results", [&] {
         Picker("Rows at most",
@@ -223,12 +277,94 @@ void SettingsWindow::look() {
             .disabled(config.written.contains("results"));
         Toggle(Binding<bool>([on = config.preview] { return on; },
                    [model](bool on) { model->choose("preview", on ? "true" : "false"); }),
-            [] {
+            [&] {
                 Text("Preview");
-                Text("Beside the results from the start. F1 shows and hides it.");
+                const std::string key = model->keyOf("preview");
+                Text("Beside the results from the start." + (key.empty() ? "" : " " + key + " shows and hides it."));
             })
             .disabled(config.written.contains("preview"));
     });
+}
+
+// What a use does, with all its keys and a way to add one.
+void SettingsWindow::keys(
+    const std::string& place, const std::string& use, const std::string& title, const std::string& about) {
+    LabeledContent(
+        [&] {
+            HStack({.spacing = 6}, [&] {
+                const Session& session = props.model->session();
+                for (const Session::Key& key : place == "key:" ? session.panelKeys() : session.globalKeys()) {
+                    if (key.use == use)
+                        keyButton({place, key.shortcut, use}, shownShortcut(key.shortcut));
+                }
+                keyButton({place, "", use}, "+");
+            });
+        },
+        [&] {
+            Text(title);
+            if (!about.empty())
+                Text(about);
+        });
+}
+
+void SettingsWindow::shortcuts() {
+    PanelModel* model = props.model;
+    const Session& session = model->session();
+    const auto all = [&](const std::string& place, const std::vector<Session::Key>& given, const auto& shown) {
+        std::vector<std::string> done;
+        for (const Session::Key& key : given) {
+            if (!shown(key.use) || std::ranges::contains(done, key.use))
+                continue;
+            done.push_back(key.use);
+            keys(place, key.use, session.titleOf(key.use), key.extension.empty() ? "" : "Extension " + key.extension);
+        }
+    };
+    const auto ofRow = [](const std::string& use) { return use.starts_with("action "); };
+    Section("Everywhere in Windows", [&] {
+        LabeledContent([&] { keyButton({.place = "hotkey"}, shownShortcut(model->config().hotkey)); },
+            [&] {
+                Text("Open Glint");
+                if (!model->shortcutProblem().empty())
+                    Text(model->shortcutProblem());
+            });
+        all("hotkey:", session.globalKeys(), [](const std::string&) { return true; });
+        Text(!replaced.get().empty() ? replaced.get()
+                                     : "Click a key and press another one. Backspace takes it away.")
+            .foregroundStyle(ShapeStyle::Secondary);
+    });
+    Section("New", [&] {
+        LabeledContent([&] { TextField("Lock, or c ", newUse).frame({.width = 260}); },
+            [&] {
+                Text("What it does");
+                Text(newUse.get().empty() ? "The name of anything Glint finds, or what to type into it."
+                     : session.knows(newUse.get()) ? "Does it without opening Glint."
+                                                   : "Types this into Glint.");
+            });
+        Picker("Works", newEverywhere, [] {
+            Text("Everywhere").tag(true);
+            Text("In Glint").tag(false);
+        }).pickerStyle(PickerStyle::Segmented);
+        LabeledContent("Key", [&] {
+            HStack([&] {
+                keyButton({newEverywhere.get() ? "hotkey:" : "key:", "",
+                              (session.knows(newUse.get()) ? "run " : "query ") + newUse.get()},
+                    "Choose…");
+            }).disabled(newUse.get().empty());
+        });
+    });
+    Section("In Glint", [&] {
+        for (const PanelCommand& command : panelCommands)
+            keys("key:", std::string(command.name), std::string(command.title), "");
+        all("key:", session.panelKeys(), [&](const std::string& use) {
+            return !ofRow(use) && !std::ranges::contains(panelCommands, std::string_view(use), &PanelCommand::name);
+        });
+    });
+    Section("For the selected row", [&] { all("key:", session.panelKeys(), ofRow); });
+    if (std::ranges::any_of(session.choices(),
+            [](const auto& choice) { return choice.first.starts_with("key:") || choice.first.starts_with("hotkey:"); }))
+        Section("All", [&] {
+            LabeledContent("Forget all changes here", [&] { Button("Use the Usual Keys", [model] { model->useUsualKeys(); }); });
+        });
 }
 
 void SettingsWindow::aliases() {
@@ -336,6 +472,7 @@ void SettingsWindow::body() {
             List(page, [] {
                 Label("General", {.systemImage = "gearshape"}).tag(Page::general);
                 Label("Appearance", {.systemImage = "paintbrush"}).tag(Page::look);
+                Label("Shortcuts", {.systemImage = "keyboard"}).tag(Page::shortcuts);
                 Label("Aliases", {.systemImage = "tag"}).tag(Page::aliases);
                 Label("Extensions", {.systemImage = "puzzlepiece.extension"}).tag(Page::extensions);
             }).navigationSplitViewColumnWidth(200);
@@ -345,17 +482,19 @@ void SettingsWindow::body() {
                 switch (page.get()) {
                 case Page::general: general(); break;
                 case Page::look: look(); break;
+                case Page::shortcuts: shortcuts(); break;
                 case Page::aliases: aliases(); break;
                 case Page::extensions: extensions(); break;
                 }
             })
                 .formStyle(FormStyle::Grouped);
         })
-        .navigationTitle(page.get() == Page::general   ? "General"
-                         : page.get() == Page::look    ? "Appearance"
-                         : page.get() == Page::aliases ? "Aliases"
-                                                       : "Extensions")
-        // As in System Settings: four pages need no button that hides them.
+        .navigationTitle(page.get() == Page::general     ? "General"
+                         : page.get() == Page::look      ? "Appearance"
+                         : page.get() == Page::shortcuts ? "Shortcuts"
+                         : page.get() == Page::aliases   ? "Aliases"
+                                                         : "Extensions")
+        // As in System Settings: so few pages need no button that hides them.
         .toolbar({.removing = ToolbarDefaultItemKind::SidebarToggle})
         .toolbar([this] {
             if (page.get() == Page::extensions)

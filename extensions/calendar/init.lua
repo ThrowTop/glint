@@ -8,7 +8,7 @@ local function circled(day)
     return string.char(0xE0 + math.floor(code / 4096), 0x80 + math.floor(code / 64) % 64, 0x80 + code % 64)
 end
 
-launcher.command("cal", { title = "Calendar", subtitle = "A month as tiles", symbol = "calendar", words = "month week date" },
+glint.command("cal", { title = "Calendar", subtitle = "A month as tiles", symbol = "calendar", words = "month week date" },
     function(query)
         local today = os.date("*t")
         local year, month = query:match("^(%d%d%d%d)%-(%d%d?)$")
@@ -32,7 +32,7 @@ launcher.command("cal", { title = "Calendar", subtitle = "A month as tiles", sym
             local isToday = day == today.day and month == today.month and year == today.year
             rows[#rows + 1] = { title = os.date("%A %d %B %Y", time) .. " · week " .. os.date("%V", time) .. (isToday and " · today" or ""),
                 symbol = isToday and circled(day) or tostring(day), selected = isToday, actionTitle = "Copy Date",
-                action = function() launcher.copy(os.date("%Y-%m-%d", time)) end }
+                action = function() glint.copy(os.date("%Y-%m-%d", time)) end }
         end
         return rows
     end)

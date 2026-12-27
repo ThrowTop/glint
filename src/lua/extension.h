@@ -46,6 +46,7 @@ public:
     };
 
     std::string name;
+    bool givesSettings = false; // config.lua, while it runs
     size_t index;
     ExtensionHost& host;
     LuaState lua;
@@ -65,11 +66,12 @@ public:
 bool booleanField(lua_State* state, const char* name);
 
 struct ExtensionApi {
-    // Puts the global "launcher" into the extension's state.
+    // Puts the global "glint" into the extension's state.
     static void install(Extension& extension);
-    // Then config.lua can run as an extension too: what sets the launcher does nothing there.
+    // Then config.lua can run as an extension too: what sets the launcher does nothing while it runs.
     static void withoutSettings(Extension& extension);
     static int commands(lua_State* state);
+    static int keys(lua_State* state);
 };
 
 } // namespace launcher

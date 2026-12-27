@@ -1,14 +1,14 @@
 -- "ask question" asks Claude through its own program (claude). Nothing is sent before Enter, and it counts toward your use.
--- Settings: model = "haiku"
+-- Options: model = "haiku"
 
 local function answer(question)
     local text
     -- The page asks again with every letter typed on it, which only filters.
     return function(query)
         if not text then
-            launcher.show { { title = "Thinking", subtitle = question, symbol = "wand.and.stars" } }
-            local result, problem = launcher.execute { program = "claude", folder = os.getenv("TEMP"), arguments = { "-p",
-                "--model", launcher.settings.model or "haiku", "--tools", "", "--append-system-prompt",
+            glint.show { { title = "Thinking", subtitle = question, symbol = "wand.and.stars" } }
+            local result, problem = glint.execute { program = "claude", folder = os.getenv("TEMP"), arguments = { "-p",
+                "--model", glint.options.model or "haiku", "--tools", "", "--append-system-prompt",
                 "Answer in plain text without Markdown, as short as the question allows." }, input = question }
             text = result and (result.output ~= "" and result.output or result.errors) or problem or ""
         end
@@ -16,9 +16,9 @@ local function answer(question)
         for line in text:gmatch("[^\r\n]+") do
             if line:match("%S") and line:lower():find(query:lower(), 1, true) then
                 rows[#rows + 1] = { title = line, symbol = "text.quote", preview = text, actions = {
-                    { title = "Copy Line", symbol = "doc.on.doc", action = function() launcher.copy(line) end },
+                    { title = "Copy Line", symbol = "doc.on.doc", action = function() glint.copy(line) end },
                     { title = "Copy All", symbol = "doc.on.clipboard", shortcut = "ctrl+shift+c",
-                        action = function() launcher.copy(text) end },
+                        action = function() glint.copy(text) end },
                 } }
             end
         end
@@ -26,7 +26,7 @@ local function answer(question)
     end
 end
 
-launcher.command("ask", { title = "Ask Claude", subtitle = "A short question", symbol = "wand.and.stars", words = "ai" },
+glint.command("ask", { title = "Ask Claude", subtitle = "A short question", symbol = "wand.and.stars", words = "ai" },
     function(query)
         if query == "" then return end
         return { { title = query, subtitle = "Ask Claude", symbol = "wand.and.stars", actionTitle = "Ask",

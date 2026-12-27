@@ -1,7 +1,7 @@
 -- Things to do with the PC, found by their name.
 
 local function run(program, arguments)
-    return function() launcher.run(program, arguments or "", true) end
+    return function() glint.run(program, arguments or "", true) end
 end
 
 local ffi = require("ffi")
@@ -25,11 +25,11 @@ local risky = { ["Restart"] = true, ["Restart to Firmware"] = true, ["Shut Down"
     ["Empty Recycle Bin"] = true, ["Restart Explorer"] = true }
 
 local function item(title, symbol, words, action, subtitle)
-    launcher.item { title = title, symbol = symbol, words = words, action = action, subtitle = subtitle or "System",
+    glint.item { title = title, symbol = symbol, words = words, action = action, subtitle = subtitle or "System",
         confirm = risky[title] }
 end
 
-item("Glint Settings", "gearshape", "launcher preferences options config", launcher.openSettings, "Glint")
+item("Glint Settings", "gearshape", "launcher preferences options config", glint.openSettings, "Glint")
 item("Lock", "lock", "lock screen", function() user.LockWorkStation() end)
 item("Sleep", "moon", "standby suspend", function() ffi.load("powrprof").SetSuspendState(0, 0, 0) end)
 item("Restart", "restart", "reboot", run("shutdown", "/r /t 0"))
@@ -37,26 +37,26 @@ item("Restart to Firmware", "cpu", "bios uefi", run("shutdown", "/r /fw /t 0"), 
 item("Shut Down", "power", "turn off power", run("shutdown", "/s /t 0"))
 item("Sign Out", "person", "log out off", run("shutdown", "/l"))
 item("Turn Off Displays", "display", "screen monitor black", function()
-    launcher.wait(0.5) -- the key that chose this would switch them on again
+    glint.wait(0.5) -- the key that chose this would switch them on again
     user.SendMessageTimeoutW(ffi.cast("void*", 0xFFFF), 0x112, 0xF170, 2, 2, 1000, nil)
 end)
 item("Empty Recycle Bin", "trash", "trash delete", function()
     -- Not here, because it can take long and the other extensions would wait.
-    launcher.execute { program = "powershell", arguments = { "-NoProfile", "-Command", "Clear-RecycleBin -Force" } }
+    glint.execute { program = "powershell", arguments = { "-NoProfile", "-Command", "Clear-RecycleBin -Force" } }
 end)
-item("Open Recycle Bin", "trash", "trash", function() launcher.open("shell:RecycleBinFolder") end)
+item("Open Recycle Bin", "trash", "trash", function() glint.open("shell:RecycleBinFolder") end)
 item("Restart Explorer", "arrow.clockwise", "taskbar desktop", function()
-    for _, process in ipairs(launcher.processes()) do
+    for _, process in ipairs(glint.processes()) do
         if process.name:lower() == "explorer.exe" then
-            launcher.endProcess(process.id, process.name)
+            glint.endProcess(process.id, process.name)
         end
     end
-    launcher.wait(1)
+    glint.wait(1)
     -- Windows usually starts it again itself.
-    for _, process in ipairs(launcher.processes()) do
+    for _, process in ipairs(glint.processes()) do
         if process.name:lower() == "explorer.exe" then return end
     end
-    launcher.run("explorer.exe")
+    glint.run("explorer.exe")
 end)
 item("Restart Graphics Driver", "display", "gpu reset win ctrl shift b", function()
     for _, code in ipairs { 0x5B, 0x11, 0x10, 0x42 } do user.keybd_event(code, 0, 0, 0) end
@@ -68,7 +68,7 @@ item("Previous Track", "music.note", "music media back", key(0xB1), "Media")
 item("Flush DNS", "network", "ipconfig cache", run("ipconfig", "/flushdns"))
 
 ffi.cdef "uint32_t SetThreadExecutionState(uint32_t state);"
-launcher.command("awake", { title = "Keep Awake", subtitle = "The PC and its screens, until it is stopped", symbol = "cup.and.saucer",
+glint.command("awake", { title = "Keep Awake", subtitle = "The PC and its screens, until it is stopped", symbol = "cup.and.saucer",
     words = "caffeine sleep insomnia screen on" }, function(query)
     local count, unit = query:match("^%s*([%d.]+)%s*([hm]?)")
     local minutes = tonumber(count) and tonumber(count) * (unit == "h" and 60 or 1)
@@ -76,12 +76,12 @@ launcher.command("awake", { title = "Keep Awake", subtitle = "The PC and its scr
     return { { title = "Keep Awake" .. (for_ and " for " .. for_ or ""), subtitle = for_ and "Stopping the activity ends it sooner" or "Until the activity is stopped; \"awake 2h\" for a time",
         symbol = "cup.and.saucer", action = function()
             local ends = minutes and os.time() + minutes * 60
-            launcher.activity { title = "Keep awake", text = ends and "Until " .. os.date("%H:%M", ends) or "Enter stops it" }
+            glint.activity { title = "Keep awake", text = ends and "Until " .. os.date("%H:%M", ends) or "Enter stops it" }
             repeat
                 -- Counts as if a key was pressed just now: ES_SYSTEM_REQUIRED and ES_DISPLAY_REQUIRED.
                 ffi.C.SetThreadExecutionState(3)
-                launcher.wait(ends and math.max(0, math.min(50, ends - os.time())) or 50)
+                glint.wait(ends and math.max(0, math.min(50, ends - os.time())) or 50)
             until ends and os.time() >= ends
-            launcher.activity { gone = true }
+            glint.activity { gone = true }
         end } }
 end)

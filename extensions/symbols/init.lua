@@ -13,7 +13,7 @@ for character, name in ([[
     all[#all + 1] = { character, name }
 end
 
-launcher.command("sym", { title = "Special Characters", subtitle = "Arrows, mathematics, Greek and more", symbol = "textformat", words = "unicode symbol character accent" },
+glint.command("sym", { title = "Special Characters", subtitle = "Arrows, mathematics, Greek and more", symbol = "textformat", words = "unicode symbol character accent" },
     function(query)
         local words, rows = {}, { columns = 10 }
         for word in query:lower():gmatch("%S+") do words[#words + 1] = word end
@@ -22,8 +22,8 @@ launcher.command("sym", { title = "Special Characters", subtitle = "Arrows, math
             for _, word in ipairs(words) do fits = fits and each[2]:find(word, 1, true) ~= nil end
             if fits then
                 rows[#rows + 1] = { title = each[2]:sub(1, 1):upper() .. each[2]:sub(2), symbol = each[1], actionTitle = "Paste",
-                    action = function() launcher.paste(each[1]) end, actions = {
-                        { title = "Copy", symbol = "doc.on.doc", shortcut = "ctrl+enter", action = function() launcher.copy(each[1]) end } } }
+                    action = function() glint.paste(each[1]) end, actions = {
+                        { title = "Copy", symbol = "doc.on.doc", shortcut = "ctrl+enter", action = function() glint.copy(each[1]) end } } }
             end
         end
         if #rows == 0 then return { { title = "Nothing was found", symbol = "textformat" } } end

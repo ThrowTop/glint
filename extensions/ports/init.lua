@@ -1,11 +1,11 @@
 -- "port 3000" shows which program listens on a port, "port" all of them. Ctrl+Delete ends the program.
 
-launcher.command("port", { title = "Ports", subtitle = "Which program listens where", symbol = "network",
+glint.command("port", { title = "Ports", subtitle = "Which program listens where", symbol = "network",
     words = "tcp listen localhost server netstat" }, function(query)
-    local result = launcher.execute { program = "netstat", arguments = { "-ano" } }
+    local result = glint.execute { program = "netstat", arguments = { "-ano" } }
     if not result then return end
     local programs = {}
-    for _, process in ipairs(launcher.processes()) do programs[process.id] = process end
+    for _, process in ipairs(glint.processes()) do programs[process.id] = process end
     local rows, seen = {}, {}
     -- Of a listening port the other side is 0.0.0.0:0 or [::]:0, in every language of Windows. The state can be two words.
     for line in result.output:gmatch("[^\r\n]+") do
@@ -19,9 +19,9 @@ launcher.command("port", { title = "Ports", subtitle = "Which program listens wh
                 subtitle = ((address == "0.0.0.0" or address == "[::]") and "Open to the network" or address) .. "  " .. process.path,
                 iconOf = process.path ~= "" and process.path or nil, symbol = "network", actions = {
                     { title = "Open in the Browser", symbol = "globe",
-                        action = function() launcher.open("http://localhost:" .. port) end },
+                        action = function() glint.open("http://localhost:" .. port) end },
                     process.id and { title = "End " .. process.name, symbol = "xmark.octagon", shortcut = "ctrl+delete",
-                        keepOpen = true, action = function() launcher.endProcess(process.id, process.name) end } or nil,
+                        keepOpen = true, action = function() glint.endProcess(process.id, process.name) end } or nil,
                 } }
         end
     end

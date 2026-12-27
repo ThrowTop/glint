@@ -25,14 +25,14 @@ function page(value, path)
             if (tostring(name) .. " " .. shown):lower():find(query:lower(), 1, true) then
                 -- Lists begin with 0, as in JavaScript.
                 local where = type(name) == "number" and path .. "[" .. name - 1 .. "]" or path .. (path ~= "" and "." or "") .. name
-                local text = type(each) == "table" and launcher.encode(each) or tostring(each)
-                local copy = { title = "Copy Value", symbol = "doc.on.doc", action = function() launcher.copy(text) end }
+                local text = type(each) == "table" and glint.encode(each) or tostring(each)
+                local copy = { title = "Copy Value", symbol = "doc.on.doc", action = function() glint.copy(text) end }
                 rows[#rows + 1] = { title = type(name) == "number" and tostring(name - 1) or name, subtitle = shown,
                     symbol = type(each) == "table" and (#each > 0 and "list.bullet" or "curlybraces") or type(each) == "number" and "number" or "textformat",
                     preview = #text > 80 and { text = text, code = true } or nil,
                     actions = { type(each) == "table" and { title = "Look Inside", symbol = "arrow.right", page = page(each, where) } or copy,
                         type(each) == "table" and copy or nil,
-                        { title = "Copy Path", symbol = "link", shortcut = "ctrl+shift+c", action = function() launcher.copy(where) end } } }
+                        { title = "Copy Path", symbol = "link", shortcut = "ctrl+shift+c", action = function() glint.copy(where) end } } }
                 if #rows == 200 then break end
             end
         end
@@ -40,16 +40,16 @@ function page(value, path)
     end
 end
 
-launcher.command("json", { title = "JSON", subtitle = "Look through what is on the clipboard", symbol = "curlybraces",
+glint.command("json", { title = "JSON", subtitle = "Look through what is on the clipboard", symbol = "curlybraces",
     words = "format object" }, function(query)
-    local value = launcher.decode(launcher.clipboard())
+    local value = glint.decode(glint.clipboard())
     if type(value) ~= "table" then return { { title = "There is no JSON on the clipboard", symbol = "curlybraces" } } end
     return page(value, "")(query)
 end)
-launcher.fileActions(function(path)
+glint.fileActions(function(path)
     if path:lower():match("%.json$") then
         return { { title = "Look Through", symbol = "curlybraces", page = function(query)
-            local value = launcher.decode(launcher.readFile(path) or "")
+            local value = glint.decode(glint.readFile(path) or "")
             if type(value) ~= "table" then return { { title = "It could not be read", symbol = "curlybraces" } } end
             return page(value, "")(query)
         end } }

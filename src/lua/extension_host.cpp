@@ -1,6 +1,8 @@
 #include "lua/extension.h"
 
+#include "core/hotkey.h"
 #include "core/store.h"
+#include "lua/config_file.h"
 
 #include <windows.h>
 
@@ -64,7 +66,7 @@ std::vector<ExtensionRow> Extension::readRows(lua_State* state, uint64_t query) 
     const auto readAction = [&](std::string title, std::vector<ExtensionAction>& actions) {
         ExtensionAction action{.title = std::move(title),
             .symbol = stringField(state, "symbol"),
-            .shortcut = stringField(state, "shortcut"),
+            .shortcut = plainShortcut(stringField(state, "shortcut")),
             .query = stringField(state, "query"),
             .keepsOpen = booleanField(state, "keepOpen")};
         if ((action.function = function("page")))
@@ -211,6 +213,16 @@ void ExtensionHost::happened(std::string event, std::string about) {
     wake_.notify_one();
 }
 
+void ExtensionHost::choose(std::string name, std::optional<std::string> value) {
+    // So the next line can read it. What really counts comes with use a moment later.
+    {
+        const std::lock_guard lock(mutex_);
+        launcherSettings_[name] = value ? *value : settingsOf({})[name];
+    }
+    if (callbacks_.choose)
+        callbacks_.choose(std::move(name), std::move(value));
+}
+
 void ExtensionHost::stop(uint64_t activity) {
     {
         const std::lock_guard lock(mutex_);
@@ -303,7 +315,9 @@ void ExtensionHost::load(
     const bool config = file.filename() == "config.lua";
     if (config)
         ExtensionApi::withoutSettings(*extension);
+    extension->givesSettings = config;
     const LuaState::Call loaded = extension->lua.run(file, 5s, [this] { return stop_.load(); });
+    extension->givesSettings = false;
     // What is wrong in config.lua is said where its settings are read.
     if (loaded.outcome == LuaState::Outcome::failed && !config)
         extension->report(loaded.error);
@@ -317,8 +331,7 @@ void ExtensionHost::load(
 
 void ExtensionHost::load() {
     constexpr std::string_view ownCommands[] = {
-        "launcher.command", "launcher.item", "launcher.query", "launcher.fileActions", "launcher.filesActions", "launcher.home",
-        "launcher.on("};
+        ".command", ".item", ".query", ".fileActions", ".filesActions", ".home", ".on("};
     std::vector<ExtensionCommand> commands;
     for (const auto& [name, folder] : findExtensions(folders_)) {
         if (stop_)
@@ -463,7 +476,7 @@ void ExtensionHost::go(uint64_t id, int arguments) {
         }
     } else if (call.outcome == LuaState::Outcome::done && task.query) {
         lua_settop(task.thread, 1);
-        // Nothing returned leaves the rows that launcher.show gave.
+        // Nothing returned leaves the rows that glint.show gave.
         if (!lua_isnil(task.thread, 1))
             callbacks_.rows(task.query, task.handler, extension.readRows(task.thread, task.query));
     }

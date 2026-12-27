@@ -13,10 +13,10 @@ namespace {
 
 using namespace std::chrono_literals;
 
-constexpr std::string_view ofExtension = "extension:", ofAlias = "alias:";
+constexpr std::string_view ofExtension = "extension:", ofAlias = "alias:", ofKey = "key:", ofHotkey = "hotkey:";
 
 bool isColor(std::string_view value) {
-    return value.size() == 7 && value[0] == '#' &&
+    return (value.size() == 7 || value.size() == 9) && value[0] == '#' &&
            value.substr(1).find_first_not_of("0123456789abcdefABCDEF") == std::string_view::npos;
 }
 
@@ -48,14 +48,11 @@ void readSetting(Config& config, std::string_view name, std::string_view value) 
         config.editor = value;
     } else if (name == "font") {
         config.font = value;
-    } else if (name == "tint") {
+    } else if (const auto color = std::ranges::find(colorSettings, name, &ColorSetting::name);
+               color != std::end(colorSettings)) {
         good = value.empty() || isColor(value);
         if (good)
-            config.tint = value;
-    } else if (name == "highlight") {
-        good = value.empty() || isColor(value);
-        if (good)
-            config.highlight = value;
+            config.*color->color = value;
     } else if (name == "width") {
         good = number >= 480 && number <= 1000;
         if (good)
@@ -91,20 +88,14 @@ void readSetting(Config& config, std::string_view name, std::string_view value) 
         config.problems.push_back(std::format("{} cannot be \"{}\"", name, value));
 }
 
-int settings(lua_State* state) {
-    luaL_checktype(state, 1, LUA_TTABLE);
-    lua_settop(state, 1);
-    lua_pushnil(state);
-    while (lua_next(state, 1)) {
-        // A copy of the name, because reading a number as text changes it where it is, which confuses lua_next.
-        lua_pushvalue(state, -2);
-        const char* const name = lua_tostring(state, -1);
-        const char* const value =
-            lua_isboolean(state, -2) ? (lua_toboolean(state, -2) ? "true" : "false") : lua_tostring(state, -2);
-        readSetting(configOf(state), name ? name : "?", value ? value : luaL_typename(state, -2));
-        configOf(state).written.insert(name ? name : "?");
-        lua_pop(state, 2);
-    }
+// One that is wrong is told with the others, and the rest of the file counts.
+int set(lua_State* state) {
+    const auto value = settingAt(state, 2);
+    if (!value)
+        return 0;
+    const char* const name = lua_tostring(state, 1);
+    readSetting(configOf(state), name ? name : "?", *value);
+    configOf(state).written.insert(name ? name : "?");
     return 0;
 }
 
@@ -121,41 +112,65 @@ int alias(lua_State* state) {
     return 0;
 }
 
-// In the way the panel names the keys pressed.
-std::string plainShortcut(const char* text) {
-    std::string plain;
-    for (const char* c = text; *c; ++c) {
-        if (*c != ' ')
-            plain += *c >= 'A' && *c <= 'Z' ? static_cast<char>(*c - 'A' + 'a') : *c;
+constexpr const char* useKinds[] = {"run", "query", "action"};
+
+bool isShortcut(const char* text, bool everywhere) {
+    return everywhere ? parseHotkey(text).has_value() : !panelShortcut(text).empty();
+}
+
+// Checks a shortcut and its use before anything is made, because Lua's errors skip destructors. The use is a table with
+// one of the useKinds, false for nothing, or a text.
+void checkShortcut(lua_State* state, bool everywhere) {
+    luaL_argcheck(state, isShortcut(luaL_checkstring(state, 1), everywhere), 1, "is no shortcut");
+    if (lua_isboolean(state, 2) && !lua_toboolean(state, 2))
+        return;
+    if (lua_istable(state, 2)) {
+        for (const char* const kind : useKinds) {
+            lua_getfield(state, 2, kind);
+            const bool given = lua_isstring(state, -1) && (!everywhere || *kind != 'a');
+            lua_pop(state, 1);
+            if (given)
+                return;
+        }
+        luaL_argerror(state, 2, everywhere ? "needs run or query" : "needs run, query or action");
     }
-    return plain;
+    const char* const text = luaL_checkstring(state, 2);
+    luaL_argcheck(state, everywhere || std::ranges::contains(panelCommands, std::string_view(text), &PanelCommand::name), 2,
+        "is no command");
+}
+
+// After checkShortcut.
+std::string shortcutFor(lua_State* state, bool everywhere) {
+    const char* const text = lua_tostring(state, 1);
+    return everywhere ? plainShortcut(text) : panelShortcut(text);
+}
+std::string useOf(lua_State* state, bool everywhere) {
+    if (lua_isboolean(state, 2))
+        return "";
+    if (!lua_istable(state, 2))
+        return (everywhere ? "query " : "") + std::string(lua_tostring(state, 2));
+    for (const char* const kind : useKinds) {
+        lua_getfield(state, 2, kind);
+        if (lua_isstring(state, -1) && (!everywhere || *kind != 'a'))
+            return std::string(kind) + " " + lua_tostring(state, -1);
+        lua_pop(state, 1);
+    }
+    return "";
 }
 
 int hotkey(lua_State* state) {
-    const char* const shortcut = luaL_checkstring(state, 1);
-    luaL_argcheck(state, parseHotkey(shortcut), 1, "is no shortcut");
-    if (lua_istable(state, 2)) {
-        lua_getfield(state, 2, "run");
-        luaL_argcheck(state, lua_isstring(state, -1), 2, "needs the title of what to run");
-        configOf(state).hotkeys.push_back({plainShortcut(shortcut), "", lua_tostring(state, -1)});
-        return 0;
-    }
-    const char* const query = luaL_checkstring(state, 2);
-    configOf(state).hotkeys.push_back({plainShortcut(shortcut), query, ""});
+    checkShortcut(state, true);
+    const std::string shortcut = shortcutFor(state, true);
+    configOf(state).hotkeys[shortcut] = useOf(state, true);
+    configOf(state).written.insert(std::string(ofHotkey) + shortcut);
     return 0;
 }
 
 int key(lua_State* state) {
-    const char* const shortcut = luaL_checkstring(state, 1);
-    if (lua_istable(state, 2)) {
-        lua_getfield(state, 2, "query");
-        luaL_argcheck(state, lua_isstring(state, -1), 2, "needs a query");
-        configOf(state).keys[plainShortcut(shortcut)] = std::string("query ") + lua_tostring(state, -1);
-        return 0;
-    }
-    const char* const command = luaL_checkstring(state, 2);
-    luaL_argcheck(state, std::ranges::contains(panelCommands, std::string_view(command)), 2, "is no command");
-    configOf(state).keys[plainShortcut(shortcut)] = command;
+    checkShortcut(state, false);
+    const std::string shortcut = shortcutFor(state, false);
+    configOf(state).keys[shortcut] = useOf(state, false);
+    configOf(state).written.insert(std::string(ofKey) + shortcut);
     return 0;
 }
 
@@ -171,8 +186,8 @@ int extension(lua_State* state) {
 
 int get(lua_State* state) { return pushSettings(state, settingsOf(configOf(state))); }
 
-// Gives the file the functions as "launcher", each with the pointer. Anything else in it gives an empty text.
-LuaState::Call runFile(LuaState& lua, const std::filesystem::path& file, void* self,
+// Gives the file these functions in "glint", each with the pointer. The others do nothing.
+LuaState::Call runFile(LuaState& lua, const std::filesystem::path& file, void* self, lua_CFunction get, lua_CFunction set,
     std::initializer_list<std::pair<const char*, lua_CFunction>> functions) {
     lua_newtable(lua.get());
     for (const auto& [name, function] : functions) {
@@ -180,21 +195,11 @@ LuaState::Call runFile(LuaState& lua, const std::filesystem::path& file, void* s
         lua_pushcclosure(lua.get(), function, 1);
         lua_setfield(lua.get(), -2, name);
     }
-    lua_newtable(lua.get());
-    lua_pushcfunction(lua.get(), [](lua_State* state) {
-        lua_pushcfunction(state, [](lua_State* state) {
-            lua_pushliteral(state, "");
-            return 1;
-        });
-        return 1;
-    });
-    lua_setfield(lua.get(), -2, "__index");
-    lua_setmetatable(lua.get(), -2);
-    lua_pushstring(lua.get(), "");
-    lua_setfield(lua.get(), -2, "folder");
-    lua_pushstring(lua.get(), "");
-    lua_setfield(lua.get(), -2, "dataFolder");
-    lua_setglobal(lua.get(), "launcher");
+    for (const char* const name : {"folder", "dataFolder"}) {
+        lua_pushstring(lua.get(), "");
+        lua_setfield(lua.get(), -2, name);
+    }
+    setGlint(lua.get(), self, get, set, true);
     return lua.run(file, 1s);
 }
 
@@ -204,30 +209,23 @@ void runConfig(Config& config, const std::filesystem::path& file) {
         return;
     LuaState lua(file.parent_path(), [&config](std::string text) { config.problems.push_back(std::move(text)); });
     // The commands in it are the extension host's.
-    const LuaState::Call result = runFile(lua, file, &config,
-        {{"settings", settings}, {"get", get}, {"alias", alias}, {"extension", extension}, {"hotkey", hotkey}, {"key", key}});
+    const LuaState::Call result = runFile(lua, file, &config, get, set,
+        {{"alias", alias}, {"extension", extension}, {"hotkey", hotkey}, {"key", key}});
     if (result.outcome != LuaState::Outcome::done)
         config.problems.push_back(result.error);
 }
 
 Choices& choicesOf(lua_State* state) { return *static_cast<Choices*>(lua_touserdata(state, lua_upvalueindex(1))); }
 
-int chosenSettings(lua_State* state) {
-    luaL_checktype(state, 1, LUA_TTABLE);
-    lua_settop(state, 1);
-    lua_pushnil(state);
-    while (lua_next(state, 1)) {
-        if (lua_type(state, -2) == LUA_TSTRING) {
-            const char* const name = lua_tostring(state, -2);
-            if (lua_isboolean(state, -1))
-                choicesOf(state)[name] = lua_toboolean(state, -1) ? "true" : "false";
-            else if (const char* const value = lua_tostring(state, -1))
-                choicesOf(state)[name] = value;
-        }
-        lua_pop(state, 1);
-    }
+int choose(lua_State* state) {
+    if (lua_type(state, 1) != LUA_TSTRING)
+        return 0;
+    if (auto value = settingAt(state, 2))
+        choicesOf(state)[lua_tostring(state, 1)] = std::move(*value);
     return 0;
 }
+
+int getChosen(lua_State* state) { return pushSettings(state, choicesOf(state)); }
 
 int chosenAlias(lua_State* state) {
     const char* const text = luaL_checkstring(state, 1);
@@ -240,6 +238,18 @@ int chosenExtension(lua_State* state) {
     const char* const name = luaL_checkstring(state, 1);
     if (lua_isboolean(state, 2) && !lua_toboolean(state, 2))
         choicesOf(state)[std::string("extension:") + name] = "false";
+    return 0;
+}
+
+int chosenHotkey(lua_State* state) {
+    checkShortcut(state, true);
+    choicesOf(state)[std::string(ofHotkey) + shortcutFor(state, true)] = useOf(state, true);
+    return 0;
+}
+
+int chosenKey(lua_State* state) {
+    checkShortcut(state, false);
+    choicesOf(state)[std::string(ofKey) + shortcutFor(state, false)] = useOf(state, false);
     return 0;
 }
 
@@ -265,6 +275,17 @@ std::string written(const std::string& value) {
     return value == "true" || value == "false" || isNumber(value) ? value : luaText(value);
 }
 
+// The other way round of useOf.
+std::string writtenUse(const std::string& use) {
+    if (use.empty())
+        return "false";
+    for (const std::string_view kind : useKinds) {
+        if (use.starts_with(std::string(kind) + " "))
+            return std::format("{{ {} = {} }}", kind, luaText(std::string_view(use).substr(kind.size() + 1)));
+    }
+    return luaText(use);
+}
+
 } // namespace
 
 Config loadConfig(const std::filesystem::path& file, const Choices& choices) {
@@ -272,6 +293,10 @@ Config loadConfig(const std::filesystem::path& file, const Choices& choices) {
     for (const auto& [name, value] : choices) {
         if (name.starts_with(ofAlias))
             config.aliases.push_back({name.substr(ofAlias.size()), value, ""});
+        else if (name.starts_with(ofKey))
+            config.keys[name.substr(ofKey.size())] = value;
+        else if (name.starts_with(ofHotkey))
+            config.hotkeys[name.substr(ofHotkey.size())] = value;
         else if (!name.starts_with(ofExtension))
             readSetting(config, name, value);
     }
@@ -291,8 +316,8 @@ std::expected<Choices, std::string> loadChoices(const std::filesystem::path& fil
         return std::unexpected("");
     Choices choices;
     LuaState lua(file.parent_path(), [](const std::string&) {});
-    const LuaState::Call result = runFile(lua, file, &choices,
-        {{"settings", chosenSettings}, {"alias", chosenAlias}, {"extension", chosenExtension}});
+    const LuaState::Call result = runFile(lua, file, &choices, getChosen, choose,
+        {{"alias", chosenAlias}, {"extension", chosenExtension}, {"key", chosenKey}, {"hotkey", chosenHotkey}});
     if (result.outcome != LuaState::Outcome::done)
         return std::unexpected(result.error);
     return choices;
@@ -301,13 +326,17 @@ std::expected<Choices, std::string> loadChoices(const std::filesystem::path& fil
 bool saveChoices(const std::filesystem::path& file, const Choices& choices) {
     std::string text = "-- What the settings window has chosen. Glint writes this file again after every change there, so what is to stay goes\n"
                        "-- into config.lua: any of these lines can be copied to it, and counts before this file then.\n\n"
-                       "launcher.settings {\n";
+                       "glint.settings = {\n";
     std::string more;
     for (const auto& [name, value] : choices) {
         if (name.starts_with(ofAlias))
-            more += std::format("launcher.alias({}, {})\n", luaText(name.substr(ofAlias.size())), luaText(value));
+            more += std::format("glint.alias({}, {})\n", luaText(name.substr(ofAlias.size())), luaText(value));
+        else if (name.starts_with(ofKey))
+            more += std::format("glint.key({}, {})\n", luaText(name.substr(ofKey.size())), writtenUse(value));
+        else if (name.starts_with(ofHotkey))
+            more += std::format("glint.hotkey({}, {})\n", luaText(name.substr(ofHotkey.size())), writtenUse(value));
         else if (name.starts_with(ofExtension))
-            more += std::format("launcher.extension({}, {})\n", luaText(name.substr(ofExtension.size())), written(value));
+            more += std::format("glint.extension({}, {})\n", luaText(name.substr(ofExtension.size())), written(value));
         else
             text += std::format("    [{}] = {},\n", luaText(name), written(value));
     }
@@ -327,12 +356,11 @@ bool saveChoices(const std::filesystem::path& file, const Choices& choices) {
 
 std::map<std::string, std::string> settingsOf(const Config& config) {
     const auto truth = [](bool value) { return std::string(value ? "true" : "false"); };
-    return {
+    std::map<std::string, std::string> all{
         {"hotkey", config.hotkey},
         {"results", std::to_string(config.results)},
         {"glass", config.glass == GlassSetting::none ? "none" : "static"},
         {"font", config.font},
-        {"tint", config.tint},
         {"appearance", config.appearance == AppearanceSetting::light  ? "light"
                        : config.appearance == AppearanceSetting::dark ? "dark"
                                                                       : "auto"},
@@ -345,10 +373,69 @@ std::map<std::string, std::string> settingsOf(const Config& config) {
                     : config.density == DensitySetting::large ? "large"
                                                               : "normal"},
         {"radius", std::to_string(config.radius)},
-        {"highlight", config.highlight},
         {"remember", std::to_string(config.remember)},
         {"editor", config.editor},
     };
+    for (const auto& [name, color] : colorSettings)
+        all[name] = config.*color;
+    return all;
+}
+
+std::optional<std::string> settingAt(lua_State* state, int index) {
+    if (lua_isnoneornil(state, index))
+        return std::nullopt;
+    if (lua_isboolean(state, index))
+        return lua_toboolean(state, index) ? "true" : "false";
+    const char* const value = lua_tostring(state, index);
+    return value ? value : luaL_typename(state, index);
+}
+
+std::string settingProblem(std::string_view name, std::string_view value) {
+    Config config;
+    readSetting(config, name, value);
+    return config.problems.empty() ? "" : config.problems.front();
+}
+
+void setGlint(lua_State* state, void* self, lua_CFunction get, lua_CFunction set, bool anyName) {
+    constexpr const char* code = R"(
+        local glint, get, set, anyName = ...
+        local function write(name, value, level)
+            local problem = set(name, value)
+            if problem then error(problem, level + 1) end
+        end
+        local function writeAll(given)
+            if type(given) ~= "table" then error("the settings are a table", 3) end
+            for name, value in pairs(given) do write(name, value, 3) end
+        end
+        local settings = setmetatable({}, {
+            __index = function(_, name) return get(name) end,
+            __newindex = function(_, name, value) write(name, value, 2) end,
+            __call = function(_, given)
+                if given == nil then return get() end
+                writeAll(given)
+            end,
+        })
+        return setmetatable(glint, {
+            __index = function(_, name)
+                if name == "settings" then return settings end
+                if anyName then return function() return "" end end
+            end,
+            __newindex = function(_, name, value)
+                if name == "settings" then writeAll(value) else rawset(glint, name, value) end
+            end,
+        }))";
+    luaL_loadbuffer(state, code, std::char_traits<char>::length(code), "=glint");
+    lua_insert(state, -2);
+    for (const lua_CFunction function : {get, set}) {
+        lua_pushlightuserdata(state, self);
+        lua_pushcclosure(state, function, 1);
+    }
+    lua_pushboolean(state, anyName);
+    lua_call(state, 4, 1);
+    // Files from before it was called Glint.
+    lua_pushvalue(state, -1);
+    lua_setglobal(state, "launcher");
+    lua_setglobal(state, "glint");
 }
 
 void pushSetting(lua_State* state, const std::string& value) {
@@ -379,59 +466,72 @@ int pushSettings(lua_State* state, const std::map<std::string, std::string>& set
 std::string_view newConfigFile() {
     return R"(-- The launcher's settings. What is written here counts before what the settings window says, which is in settings.lua
 -- beside this file: its lines can be copied here. Both are read again when the launcher opens after a change.
+-- Only what is written here counts; glint.settings.width = 720 does the same for a single one.
 
-launcher.settings {
+glint.settings = {
     -- hotkey = "alt+space",
     -- results = 8,          -- rows at most, 1 to 20
     -- glass = "static",     -- or "none"
     -- font = "JetBrainsMono NF",  -- any installed font, by the name of its family
-    -- tint = "#3050a0",     -- a color for the glass
+    -- tint = "#3050a073",   -- a color for the glass; the last two digits say how much of it
     -- appearance = "auto",  -- or "light", "dark"
-    -- preview = false,      -- true shows the preview at once; F1 shows and hides it
+    -- preview = false,      -- true shows the preview at once; a key (F1) shows and hides it
     -- width = 680,          -- of the panel, 480 to 1000
     -- density = "normal",   -- or "compact", "large"
     -- radius = 14,          -- of the corners, 0 to 24
-    -- highlight = "#4080ff", -- a color for the selected row
+    -- highlight = "#4080ff99",  -- a color for the selected row
+    -- background = "#101014",   -- this one and those below count with glass = "none"
+    -- text = "#ffffff",
+    -- secondaryText = "#a0a0a8",
+    -- highlightText = "#ffffff",
+    -- border = "#ffffff20",
     -- remember = 0,         -- for how many seconds after closing the query is still there
     -- display = "main",     -- or "pointer", "active": where the pointer or the active window is
     -- editor = "code",      -- otherwise the program Windows opens .lua files with
 }
 
 -- Short names for programs, addresses and files. They match while they are being typed.
--- launcher.alias("vs", "Visual Studio")
--- launcher.alias("wiki", "https://en.wikipedia.org", "Wikipedia")
+-- glint.alias("vs", "Visual Studio")
+-- glint.alias("wiki", "https://en.wikipedia.org", "Wikipedia")
 
 -- More shortcuts that work everywhere, and what they type into the launcher. A space at the end calls the extension.
--- launcher.hotkey("alt+v", "c ")
+-- glint.hotkey("alt+v", "c ")
 -- Or what they do without opening it: anything the launcher finds, by its title.
--- launcher.hotkey("alt+shift+c", { run = "Pick Color from Screen" })
+-- glint.hotkey("alt+shift+c", { run = "Pick Color from Screen" })
+-- Or nothing, for one that an extension has:
+-- glint.hotkey("alt+shift+c", false)
 -- One thing that does several:
--- launcher.item { title = "Start Work", action = function()
---     launcher.start("Visual Studio Code")
---     launcher.open("https://github.com")
+-- glint.item { title = "Start Work", action = function()
+--     glint.start("Visual Studio Code")
+--     glint.open("https://github.com")
 -- end }
 
--- launcher.get reads a setting and launcher.set changes it, so a shortcut can do that too:
--- launcher.item { title = "Preview on or off", action = function() launcher.set("preview", not launcher.get("preview")) end }
--- launcher.hotkey("alt+shift+p", { run = "Preview on or off" })
+-- glint.settings can be read and written at any time, so a shortcut can do that too; nil takes back what was changed:
+-- glint.item { title = "Preview on or off", hotkey = "alt+shift+p", action = function()
+--     glint.settings.preview = not glint.settings.preview
+-- end }
 
 -- Something at a time of the launcher's own: "open", "close", "choose".
--- launcher.on("open", function()
---     launcher.set("tint", tonumber(os.date("%H")) >= 20 and "#a05020" or nil)
+-- glint.on("open", function()
+--     glint.settings.tint = tonumber(os.date("%H")) >= 20 and "#a0502073" or nil
 -- end)
 
--- Keys in the launcher: down, up, page down, page up, actions, back, close, complete, preview, settings,
--- recall (the query before), mark (a file, for what is done with several), open 1 to open 9.
--- launcher.key("ctrl+l", "actions")
--- launcher.key("ctrl+g", { query = "g " })
+-- Keys in the launcher, any of them: choose (Enter), actions, complete (Tab), back, leave (Escape), close, down, up,
+-- page down, page up, recall (the query before), preview, mark (a file, for what is done with several), settings,
+-- open 1 to open 9. The settings window lists them all, on its page Shortcuts.
+-- glint.key("ctrl+l", "actions")
+-- glint.key("f1", false)                             -- does nothing
+-- glint.key("ctrl+g", { query = "g " })
+-- glint.key("ctrl+t", { run = "Task Manager" })
+-- glint.key("ctrl+d", { action = "Show in Folder" }) -- of the selected row
 
--- Commands of your own, as in an extension (launcher.d.lua beside the launcher says what they can call).
--- launcher.item { title = "Backup", symbol = "externaldrive", action = function() launcher.run("C:/backup.cmd") end }
--- launcher.command("hi", function(query) return { { title = "Hello " .. query } } end)
+-- Commands of your own, as in an extension (glint.d.lua beside the launcher says what they can call).
+-- glint.item { title = "Backup", symbol = "externaldrive", action = function() glint.run("C:/backup.cmd") end }
+-- glint.command("hi", function(query) return { { title = "Hello " .. query } } end)
 
 -- What an extension is told, or false to switch it off.
--- launcher.extension("youtube", { folder = "D:/Videos" })
--- launcher.extension("emoji", false)
+-- glint.extension("youtube", { folder = "D:/Videos" })
+-- glint.extension("emoji", false)
 )";
 }
 

@@ -1,5 +1,5 @@
 -- "m" shows what is playing, in any program that Windows knows of. Enter pauses it or lets it go on.
--- Settings: home = true, to have it on the empty panel too while something plays
+-- Options: home = true, to have it on the empty panel too while something plays
 
 local function clock(seconds)
     if seconds >= 3600 then
@@ -10,14 +10,14 @@ end
 
 local function control(app, title, symbol, action, shortcut, seconds)
     return { title = title, symbol = symbol, shortcut = shortcut, keepOpen = true, action = function()
-        launcher.controlMedia(app, action, seconds)
-        launcher.wait(0.3) -- until the program tells what it does now
+        glint.controlMedia(app, action, seconds)
+        glint.wait(0.3) -- until the program tells what it does now
     end }
 end
 
 local function list(query)
     local rows = {}
-    for _, media in ipairs(launcher.media()) do
+    for _, media in ipairs(glint.media()) do
         local about = media.artist
         if media.album ~= "" and media.album ~= media.artist then
             about = about .. (about ~= "" and " · " or "") .. media.album
@@ -49,16 +49,16 @@ local function list(query)
     return rows
 end
 
-launcher.command("m", { title = "Now Playing", subtitle = "Music and videos", symbol = "music.note",
+glint.command("m", { title = "Now Playing", subtitle = "Music and videos", symbol = "music.note",
     words = "media song spotify pause" }, function(query)
     local rows = list(query)
     if #rows == 0 then rows[1] = { title = "Nothing is playing", symbol = "music.note" } end
     return rows
 end)
 
-if launcher.settings.home then
-    launcher.home(function()
-        for _, media in ipairs(launcher.media()) do
+if glint.options.home then
+    glint.home(function()
+        for _, media in ipairs(glint.media()) do
             if media.playing then return { list("")[1] } end
         end
     end)
@@ -69,9 +69,9 @@ for _, each in ipairs {
     { "Next Song", "arrow.right", "next", "music media skip track" },
     { "Previous Song", "arrow.counterclockwise", "previous", "music media back track" },
 } do
-    launcher.item { title = each[1], subtitle = "Music and videos", symbol = each[2], words = each[4], action = function()
-        for _, media in ipairs(launcher.media()) do
-            if media.current then launcher.controlMedia(media.app, each[3]) end
+    glint.item { title = each[1], subtitle = "Music and videos", symbol = each[2], words = each[4], action = function()
+        for _, media in ipairs(glint.media()) do
+            if media.current then glint.controlMedia(media.app, each[3]) end
         end
     end }
 end

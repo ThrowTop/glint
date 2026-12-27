@@ -13,10 +13,10 @@ local about = {
     symbol = "xmark.octagon",
 }
 
-launcher.command("kill", about, function(query)
+glint.command("kill", about, function(query)
     query = query:lower()
     local found, count = {}, {}
-    for _, process in ipairs(launcher.processes()) do
+    for _, process in ipairs(glint.processes()) do
         -- What Windows does not tell the memory of, it does not let us end either.
         if process.memory > 0 and process.name:lower():find(query, 1, true) then
             found[#found + 1] = process
@@ -35,7 +35,7 @@ launcher.command("kill", about, function(query)
             file = process.path ~= "" and process.path or nil,
             symbol = "app",
             actions = {
-                { title = "End", symbol = "xmark", keepOpen = true, action = function() launcher.endProcess(process.id, process.name) end },
+                { title = "End", symbol = "xmark", keepOpen = true, action = function() glint.endProcess(process.id, process.name) end },
             },
         }
         if count[process.name] > 1 then
@@ -43,9 +43,9 @@ launcher.command("kill", about, function(query)
                 title = ("End all %d"):format(count[process.name]),
                 symbol = "xmark.circle",
                 action = function()
-                    for _, other in ipairs(launcher.processes()) do
+                    for _, other in ipairs(glint.processes()) do
                         if other.name == process.name then
-                            launcher.endProcess(other.id, other.name)
+                            glint.endProcess(other.id, other.name)
                         end
                     end
                 end,

@@ -57,7 +57,7 @@ local function name(text)
     return other[text] or text
 end
 
-launcher.query(function(query)
+glint.query(function(query)
     local value, rest = query:match("^%s*(-?%d[%d.,]*)%s*(.+)$")
     value = value and tonumber((value:gsub(",", ".")))
     if not value then return end
@@ -74,7 +74,7 @@ launcher.query(function(query)
                 subtitle = ("%g %s"):format(value, shown[from] or from),
                 symbol = "ruler",
                 actionTitle = "Copy",
-                action = function() launcher.copy(text) end,
+                action = function() glint.copy(text) end,
             }
         end
     end

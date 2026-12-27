@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <string_view>
 
 namespace launcher {
@@ -15,5 +16,11 @@ struct Hotkey {
 
 // "alt+space", "ctrl+shift+k", "f13". Nothing without a key, or for a plain letter, which could then not be typed.
 std::optional<Hotkey> parseHotkey(std::string_view text);
+
+// The one way to write a shortcut: "Shift + Ctrl+K" is "ctrl+shift+k". Empty when it is none.
+std::string plainShortcut(std::string_view text);
+
+// The same for a key in the panel, where also "up" and "ctrl+," are possible. Empty for what types something.
+std::string panelShortcut(std::string_view text);
 
 } // namespace launcher

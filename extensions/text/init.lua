@@ -74,10 +74,10 @@ end
 
 local function row(text, what, symbol)
     return { title = text, subtitle = what, symbol = symbol or "textformat", actionTitle = "Copy",
-        action = function() launcher.copy(text) end }
+        action = function() glint.copy(text) end }
 end
 
-launcher.command("gen", { title = "Generate", subtitle = "UUID, password, time", symbol = "wand.and.stars", words = "uuid password random" },
+glint.command("gen", { title = "Generate", subtitle = "UUID, password, time", symbol = "wand.and.stars", words = "uuid password random" },
     function(query)
         local length = math.max(4, math.min(tonumber(query:match("%d+")) or 20, 128))
         local letters = "abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
@@ -92,9 +92,9 @@ launcher.command("gen", { title = "Generate", subtitle = "UUID, password, time",
         }
     end)
 
-launcher.command("tx", { title = "Change Text", subtitle = "Base64, hash, letters; takes the clipboard", symbol = "textformat",
+glint.command("tx", { title = "Change Text", subtitle = "Base64, hash, letters; takes the clipboard", symbol = "textformat",
     words = "encode decode base64 hash sha uppercase" }, function(query)
-        local text = query ~= "" and query or launcher.clipboard()
+        local text = query ~= "" and query or glint.clipboard()
         if text == "" or #text > 100000 then return end
         local rows = {}
         local decoded = decode64(text)
@@ -103,8 +103,8 @@ launcher.command("tx", { title = "Change Text", subtitle = "Base64, hash, letter
             rows[#rows + 1] = row(text:gsub("+", " "):gsub("%%(%x%x)", function(h) return string.char(tonumber(h, 16)) end),
                 "From a web address")
         end
-        local pretty = launcher.decode(text)
-        if type(pretty) == "table" then rows[#rows + 1] = row(launcher.encode(pretty), "JSON on one line", "curlybraces") end
+        local pretty = glint.decode(text)
+        if type(pretty) == "table" then rows[#rows + 1] = row(glint.encode(pretty), "JSON on one line", "curlybraces") end
         rows[#rows + 1] = row(text:upper(), "Capitals")
         rows[#rows + 1] = row(text:lower(), "Small letters")
         rows[#rows + 1] = row(encode64(text), "To Base64")

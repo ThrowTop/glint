@@ -8,11 +8,11 @@ local function count(number)
     return " · " .. number
 end
 
-launcher.command("tube", { title = "YouTube", subtitle = "Find a video", symbol = "play.rectangle", words = "video watch" },
+glint.command("tube", { title = "YouTube", subtitle = "Find a video", symbol = "play.rectangle", words = "video watch" },
     function(query)
         if query == "" then return end
-        launcher.wait(0.4)
-        local result, problem = launcher.execute { program = "yt-dlp", arguments = { "--encoding", "utf-8", "--flat-playlist",
+        glint.wait(0.4)
+        local result, problem = glint.execute { program = "yt-dlp", arguments = { "--encoding", "utf-8", "--flat-playlist",
             "--no-warnings", "--print", "%(id)s\t%(title)s\t%(uploader)s\t%(duration_string)s\t%(view_count)s", "--",
             "ytsearch15:" .. query } }
         local rows = { columns = 3 }
@@ -22,9 +22,9 @@ launcher.command("tube", { title = "YouTube", subtitle = "Find a video", symbol 
                 local address = "https://www.youtube.com/watch?v=" .. id
                 rows[#rows + 1] = { title = (long ~= "NA" and long .. "  " or "") .. title, icon = "https://i.ytimg.com/vi/" .. id .. "/mqdefault.jpg",
                     subtitle = by .. count(views), symbol = "play.rectangle", actions = {
-                        { title = "Play", symbol = "play", action = function() launcher.open(address) end },
+                        { title = "Play", symbol = "play", action = function() glint.open(address) end },
                         { title = "Download", symbol = "square.and.arrow.down", shortcut = "ctrl+enter", query = "dl " .. address },
-                        { title = "Copy Address", symbol = "doc.on.doc", shortcut = "ctrl+shift+c", action = function() launcher.copy(address) end },
+                        { title = "Copy Address", symbol = "doc.on.doc", shortcut = "ctrl+shift+c", action = function() glint.copy(address) end },
                     } }
             end
         end

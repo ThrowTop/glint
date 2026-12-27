@@ -1,6 +1,6 @@
 -- "watch" starts a stopwatch, then shows it: Enter takes a round, and it runs on while the launcher is closed.
 
-local state = launcher.load() or {}
+local state = glint.load() or {}
 
 local function shown(seconds)
     local hours, minutes = math.floor(seconds / 3600), math.floor(seconds / 60) % 60
@@ -10,11 +10,11 @@ end
 local function keep(change)
     return function()
         change()
-        launcher.save(state)
+        glint.save(state)
     end
 end
 
-launcher.command("watch", { title = "Stopwatch", subtitle = "Runs on while the launcher is closed", symbol = "stopwatch", words = "time measure lap" },
+glint.command("watch", { title = "Stopwatch", subtitle = "Runs on while the launcher is closed", symbol = "stopwatch", words = "time measure lap" },
     function()
         if not state.start then
             return { { title = "Start", symbol = "play", keepOpen = true, action = keep(function() state = { start = os.time(), rounds = {} } end) } }
@@ -33,14 +33,14 @@ launcher.command("watch", { title = "Stopwatch", subtitle = "Runs on while the l
                     end) } or { title = "Round", symbol = "plus", keepOpen = true, action = keep(function() table.insert(state.rounds, os.time()) end) },
                     not state.stopped and { title = "Stop", symbol = "stop", shortcut = "ctrl+s", keepOpen = true,
                         action = keep(function() state.stopped = os.time() end) }
-                        or { title = "Copy", symbol = "doc.on.doc", shortcut = "ctrl+s", action = function() launcher.copy(shown(now - state.start)) end },
+                        or { title = "Copy", symbol = "doc.on.doc", shortcut = "ctrl+s", action = function() glint.copy(shown(now - state.start)) end },
                     { title = "Set Back", symbol = "arrow.clockwise", shortcut = "ctrl+delete", keepOpen = true, action = keep(function() state = {} end) },
                 } } }
             for i = #rounds, 1, -1 do
                 rows[#rows + 1] = { title = "Round " .. i, subtitle = shown(rounds[i] - (rounds[i - 1] or state.start)), symbol = "flag" }
             end
             if state.stopped then return rows end
-            launcher.show(rows)
-            launcher.wait(1)
+            glint.show(rows)
+            glint.wait(1)
         end
     end)

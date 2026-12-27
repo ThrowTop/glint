@@ -15,14 +15,14 @@ local function age(time)
     return math.floor(seconds / 86400) .. " d"
 end
 
-launcher.command("c", about, function(query)
-    local entries = launcher.clipboardHistory()
+glint.command("c", about, function(query)
+    local entries = glint.clipboardHistory()
     if not entries then
         return { {
             title = "Windows keeps no clipboard history",
             subtitle = "Switch it on in its settings",
             symbol = "gear",
-            action = function() launcher.open("ms-settings:clipboard") end,
+            action = function() glint.open("ms-settings:clipboard") end,
         } }
     end
     query = query:lower()
@@ -39,17 +39,17 @@ launcher.command("c", about, function(query)
                 preview = entry.text and { text = text, code = true } or { file = entry.image },
                 actions = {
                     { title = "Paste", symbol = "doc.on.clipboard", action = function()
-                        if launcher.restoreClipboard(entry.id) then launcher.paste() end
+                        if glint.restoreClipboard(entry.id) then glint.paste() end
                     end },
                     { title = "Copy", symbol = "doc.on.doc", shortcut = "ctrl+enter",
-                        action = function() launcher.restoreClipboard(entry.id) end },
+                        action = function() glint.restoreClipboard(entry.id) end },
                     { title = "Remove", symbol = "trash", shortcut = "ctrl+delete", keepOpen = true,
-                        action = function() launcher.deleteClipboard(entry.id) end },
+                        action = function() glint.deleteClipboard(entry.id) end },
                 },
             }
             if text:match("^https?://%S+$") then
                 table.insert(rows[#rows].actions, 2, { title = "Open Address", symbol = "globe", shortcut = "ctrl+o",
-                    action = function() launcher.open(text) end })
+                    action = function() glint.open(text) end })
             end
         end
     end

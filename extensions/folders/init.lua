@@ -8,13 +8,13 @@ local function expand(text)
     return text
 end
 
-launcher.query(function(query)
+glint.query(function(query)
     local path = expand(query)
     if not path:match("^%a:\\") and not path:match("^\\\\[^\\]+\\[^\\]+\\") then
         return
     end
     local folder, wanted = path:match("^(.*\\)([^\\]*)$")
-    local entries = launcher.list(folder)
+    local entries = glint.list(folder)
     if not entries then
         return { { title = "No such folder", subtitle = folder, symbol = "questionmark.circle" } }
     end
@@ -31,11 +31,11 @@ launcher.query(function(query)
     local rows = {}
     if wanted == "" then
         rows[1] = { title = folder, subtitle = #entries .. " entries", iconOf = folder,
-            action = function() launcher.open(folder) end }
+            action = function() glint.open(folder) end }
     end
     for i = 1, math.min(#found, 200) do
         local entry = found[i]
-        local open = function() launcher.open(entry.path) end
+        local open = function() glint.open(entry.path) end
         local row = { title = entry.name, file = entry.path, symbol = entry.folder and "folder" or "doc", actions = {} }
         if entry.folder then
             row.actions[1] = { title = "Go Into", symbol = "arrow.right", query = entry.path .. "\\" }

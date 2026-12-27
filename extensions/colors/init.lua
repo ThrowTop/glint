@@ -39,7 +39,7 @@ local function parse(text)
     end
 end
 
-launcher.query(function(query)
+glint.query(function(query)
     local r, g, b = parse(query)
     if not r then return end
     local h, s, l = toHsl(r, g, b)
@@ -47,7 +47,7 @@ launcher.query(function(query)
     local rows = {}
     local function add(text, what, color)
         rows[#rows + 1] = { title = text, subtitle = what, color = color or hex, actionTitle = "Copy",
-            action = function() launcher.copy(text) end }
+            action = function() glint.copy(text) end }
     end
     add(hex, "Hex")
     add(("rgb(%d, %d, %d)"):format(r, g, b), "RGB")
