@@ -17,8 +17,8 @@ good for the size of a number, not for its last digit.
 | Starting from the launcher's own files, icons included | 27 to 29 ms, once at the start of the program |
 | Loading the saved index, 396 items with the settings pages | 1.8 ms |
 | One search over those 396 items | under 0.1 ms, 0.3 ms with a typing mistake |
-| Panel, from pressing the shortcut to its first picture on the screen, 23 extensions loaded | median 11 ms, slowest 14 ms, over 20 openings (2026-12-27) |
-| Launcher closed, 23 extensions loaded | 0 to 16 ms of CPU time in 10 s, 94 MB private (2026-12-27); 71 wakeups a second, NVIDIA's thread about 65 of them (12-26) |
+| Panel, from pressing the shortcut to its first picture on the screen, 37 extensions loaded | median 11 ms, slowest 13 ms, over 20 openings (2026-12-27) |
+| Launcher closed, 37 extensions loaded | 0 ms of CPU time in 10 s, 104 MB private (2026-12-27); with 23 of them 71 wakeups a second, NVIDIA's thread about 65 of them (12-26) |
 | Finding a file by name on all drives | about 0.6 s to read them the first time, then at once until the panel closes |
 
 Flow Launcher 2.1.4 closed, with the owner's settings: 204 to 219 MB private, 328 modules, about 0.04% of one core. It keeps a

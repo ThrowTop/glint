@@ -48,13 +48,19 @@ function Sync-Aui {
     Write-Host "AppleUIKit $($head.Substring(0, 7))."
 }
 
-# Windows cannot replace a program that runs.
+# Windows cannot replace a program that runs, and only one launcher runs at a time.
 $program = Join-Path $output 'launcher.exe'
-$running = @(Get-Process launcher -ErrorAction SilentlyContinue | Where-Object Path -EQ $program)
-if ($running) {
-    $running | Stop-Process -Force
-    $running | Wait-Process -Timeout 10
+$place = Join-Path $env:LOCALAPPDATA 'Programs/launcher'
+$installed = Join-Path $place 'launcher.exe'
+function Stop-Launcher([string]$Path) {
+    $found = @(Get-Process launcher -ErrorAction SilentlyContinue | Where-Object Path -EQ ([IO.Path]::GetFullPath($Path)))
+    if ($found) {
+        $found | Stop-Process -Force
+        $found | Wait-Process -Timeout 10
+    }
+    return $found.Count -gt 0
 }
+$running = Stop-Launcher $program
 if ($Task -eq 'stop') { return }
 
 Push-Location $PSScriptRoot
@@ -72,22 +78,23 @@ try {
     }
     if ($Task -eq 'install') {
         # So building does not stop the one in daily use.
-        $place = Join-Path $env:LOCALAPPDATA 'Programs/launcher'
-        $installed = Join-Path $place 'launcher.exe'
-        $old = @(Get-Process launcher -ErrorAction SilentlyContinue | Where-Object Path -EQ (Get-Item $installed -ErrorAction Ignore).FullName)
-        if ($old) {
-            $old | Stop-Process -Force
-            $old | Wait-Process -Timeout 10
-        }
+        [void](Stop-Launcher $installed)
         New-Item -ItemType Directory -Force -Path $place | Out-Null
-        Copy-Item -LiteralPath $program -Destination $place -Force
+        # Its file is still held for a moment after it has ended.
+        for ($try = 1; ; ++$try) {
+            try { Copy-Item -LiteralPath $program -Destination $place -Force; break }
+            catch { if ($try -eq 20) { throw }; Start-Sleep -Milliseconds 100 }
+        }
         # Anew, so what no longer comes with it goes. The owner's own are in the data folder.
         $extensions = Join-Path $place 'extensions'
         if (Test-Path -LiteralPath $extensions) { Remove-Item -LiteralPath $extensions -Recurse -Force }
         Copy-Item -LiteralPath (Join-Path $output 'extensions') -Destination $extensions -Recurse
         Start-Process -FilePath $installed
         Write-Host "Installed in $place."
-    } elseif ($Task -eq 'launch' -or $running) { Start-Process -FilePath $program }
+    } elseif ($Task -eq 'launch' -or $running) {
+        if ($Task -eq 'launch') { [void](Stop-Launcher $installed) }
+        Start-Process -FilePath $program
+    }
 } finally {
     Pop-Location
 }
