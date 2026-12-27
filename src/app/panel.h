@@ -30,4 +30,15 @@ private:
     bool cursorAtStart() const;
 };
 
+// How the panel looks with the settings of now: the field and two rows that do nothing, on the owner's wallpaper.
+struct PanelSample {
+    struct Props {
+        PanelModel* model;
+        bool operator==(const Props&) const = default;
+    } props;
+    static constexpr float height = 222; // of the largest rows, so that nothing below it moves
+
+    void body();
+};
+
 } // namespace launcher

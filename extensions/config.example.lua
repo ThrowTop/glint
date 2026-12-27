@@ -1,0 +1,70 @@
+-- What config.lua can say. This file comes with Glint and is never run: copy what you want into your config.lua.
+
+-- Every setting with its usual value or an example. Only what you write counts; glint.settings.width = 720 does the same
+-- for a single one.
+glint.settings = {
+    hotkey = "alt+space",
+    results = 8,              -- rows at most, 1 to 20
+    glass = "static",         -- or "none"
+    font = "JetBrainsMono NF", -- any installed font, by the name of its family
+    tint = "#3050a073",       -- a color for the glass; the last two digits say how much of it
+    appearance = "auto",      -- or "light", "dark"
+    preview = false,          -- true shows the preview at once; a key (F1) shows and hides it
+    width = 680,              -- of the panel, 480 to 1000
+    density = "normal",       -- or "compact", "large"
+    radius = 14,              -- of the corners, 0 to 24
+    highlight = "#4080ff99",  -- a color for the selected row
+    background = "#101014",   -- this one and those below count with glass = "none"
+    text = "#ffffff",
+    secondaryText = "#a0a0a8",
+    highlightText = "#ffffff",
+    border = "#ffffff20",
+    remember = 0,             -- for how many seconds after closing the query is still there
+    display = "main",         -- or "pointer", "active": where the pointer or the active window is
+    editor = "code",          -- otherwise the program Windows opens .lua files with
+}
+
+-- Short names for programs, addresses and files. They match while they are being typed.
+glint.alias("vs", "Visual Studio")
+glint.alias("wiki", "https://en.wikipedia.org", "Wikipedia")
+
+-- More shortcuts that work everywhere, and what they type into the launcher. A space at the end calls the extension.
+glint.hotkey("alt+v", "c ")
+-- Or what they do without opening it: anything the launcher finds, by its title.
+glint.hotkey("alt+shift+c", { run = "Pick Color from Screen" })
+-- Or nothing, for one that an extension has:
+glint.hotkey("alt+shift+x", false)
+-- One thing that does several:
+glint.item { title = "Start Work", action = function()
+    glint.start("Visual Studio Code")
+    glint.open("https://github.com")
+end }
+
+-- glint.settings can be read and written at any time, so a shortcut can do that too; nil takes back what was changed:
+glint.item { title = "Preview on or off", hotkey = "alt+shift+p", action = function()
+    glint.settings.preview = not glint.settings.preview
+end }
+
+-- Something at a time of the launcher's own: "open", "close", "choose".
+glint.on("open", function()
+    glint.settings.tint = tonumber(os.date("%H")) >= 20 and "#a0502073" or nil
+end)
+
+-- Keys in the launcher, any of them: choose (Enter), actions, complete (Tab), back, leave (Escape), close, down, up,
+-- page down, page up, recall (the query before), preview, mark (a file, for what is done with several), tasks, settings,
+-- open 1 to open 9. The settings window lists them all, on its page Shortcuts.
+glint.key("ctrl+l", "actions")
+glint.key("f1", false)                             -- does nothing
+glint.key("ctrl+g", { query = "g " })
+glint.key("ctrl+t", { run = "Task Manager" })
+glint.key("ctrl+d", { action = "Show in Folder" }) -- of the selected row
+
+-- Commands of your own, as in an extension (glint.d.lua beside this file says what they can call).
+glint.item { title = "Backup", symbol = "externaldrive", action = function() glint.run("C:/backup.cmd") end }
+glint.command("hi", function(query) return { { title = "Hello " .. query } } end)
+
+-- What an extension is told, or false to switch it off. The settings window lists what each one knows. "keywords" gives
+-- the words that call it other ones.
+glint.extension("youtube", { folder = "D:/Videos" })
+glint.extension("ask", { keywords = { ask = "claude" } })
+glint.extension("emoji", false)

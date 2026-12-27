@@ -43,7 +43,7 @@ std::string settingProblem(std::string_view name, std::string_view value);
 // nothing.
 void setGlint(lua_State* state, void* self, lua_CFunction get, lua_CFunction set, bool anyName = false);
 
-// What a new config.lua says: every setting with its default, commented out.
+// What a new config.lua says. Nothing that a later version could change: that is in extensions/config.example.lua.
 std::string_view newConfigFile();
 
 } // namespace launcher

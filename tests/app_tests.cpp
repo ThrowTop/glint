@@ -100,6 +100,10 @@ void testConfig() {
     replaceFile(file, newConfigFile());
     config = loadConfig(file);
     expect(config.problems.empty() && config.hotkey == "alt+space", "The new file is right");
+    config = loadConfig(std::filesystem::path(LAUNCHER_EXTENSIONS) / "config.example.lua");
+    expect(config.problems.empty(), config.problems.empty() ? "" : "The examples: " + config.problems.front());
+    for (const auto& [name, value] : settingsOf({}))
+        expect(config.written.contains(name), "The examples have every setting, also " + name);
 
     const Choices choices{
         {"font", "Arial"}, {"results", "5"}, {"extension:emoji", "false"}, {"extension:web", "false"}, {"gone", "1"}};

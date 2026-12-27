@@ -19,7 +19,7 @@ struct LauncherApp : App<LauncherApp> {
             .defaultSize(model->windowSize().width, model->windowSize().height);
         Window("Glint Settings", "settings", [] { View<launcher::SettingsWindow>({.model = model}); })
             .defaultLaunchBehavior(SceneLaunchBehavior::Suppressed)
-            .defaultSize(760, 560);
+            .defaultSize(820, 700);
         TrayIcon("Glint", "magnifyingglass", [] {
             Button("Open Glint", [] { model->show(); });
             Divider();

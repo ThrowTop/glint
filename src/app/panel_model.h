@@ -135,6 +135,8 @@ public:
 
     // For the settings window.
     void openSettings();
+    // The desktop's, for the sample of the panel. Empty until it is read.
+    aui::NSImage wallpaper();
     bool chosen(const std::string& name) const { return session_.choices().contains(name); }
     void choose(const std::string& name, std::optional<std::string> value);
     const std::vector<Session::ExtensionInfo>& extensions() const { return extensions_; }
@@ -261,6 +263,8 @@ private:
         aui::NSImage image;
     };
     std::unordered_map<std::string, CachedIcon> storeIcons_;
+    std::string wallpaperFile_;
+    aui::NSImage wallpaper_; // the pictures forget large ones when the panel closes
     Pictures pictures_{[this] { redraw(); }};
 
     Session session_;

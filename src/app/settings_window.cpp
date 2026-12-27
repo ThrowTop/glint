@@ -2,12 +2,14 @@
 
 #include "app/colors.h"
 #include "app/keys.h"
+#include "app/panel.h"
 #include "core/hotkey.h"
 #include "platform/windows_actions.h"
 #include "platform/windows_startup.h"
 #include "platform/windows_text.h"
 
 #include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <format>
 #include <string>
@@ -139,14 +141,18 @@ void SettingsWindow::general() {
             });
         LabeledContent(
             [&] {
-                Button("Open",
-                    [model] {
+                HStack({.spacing = 8}, [&] {
+                    Button("Examples", [model] {
+                        openInEditor(model->config().editor, {toUtf8((model->folders().extensions / L"config.example.lua").wstring())});
+                    });
+                    Button("Open", [model] {
                         openInEditor(model->config().editor, {toUtf8((model->folders().data / L"config.lua").wstring())});
                     });
+                });
             },
             [] {
                 Text("config.lua");
-                Text("Aliases and everything here, as Lua. What it says cannot be changed here.");
+                Text("Yours to write, as Lua. What it says counts before this window.");
             });
         LabeledContent(
             [&] {
@@ -160,23 +166,38 @@ void SettingsWindow::general() {
     });
 }
 
-// A choice among some numbers, and the one from the file.
-static void numbers(PanelModel* model, const char* title, const char* name, int now, std::vector<int> choices) {
-    if (!std::ranges::contains(choices, now)) {
-        choices.push_back(now);
-        std::ranges::sort(choices);
-    }
-    Picker(title,
-        Binding<std::string>([now] { return std::to_string(now); },
-            [model, name](std::string value) { model->choose(name, value); }),
-        [&] {
-            for (const int each : choices)
-                Text(std::to_string(each)).tag(std::to_string(each));
-        })
-        .pickerStyle(PickerStyle::Menu)
-        .disabled(model->config().written.contains(name));
+namespace {
+
+struct NumberRow {
+    const char* title;
+    const char* name;
+    int Config::*value;
+    int from, to, step;
+};
+constexpr NumberRow width{"Width", "width", &Config::width, 480, 1000, 40}, corners{"Corners", "radius", &Config::radius, 0, 24, 2},
+    results{"Rows at most", "results", &Config::results, 4, 14, 1};
+
+// A number on a slider that stops at every step. One from the file can lie between them.
+void numberRow(PanelModel* model, const NumberRow* row) {
+    const int now = model->config().*row->value;
+    LabeledContent(row->title, [&] {
+        HStack({.spacing = 10}, [&] {
+            Slider(Binding<double>([model, row] { return static_cast<double>(model->config().*row->value); },
+                       [model, row](double moved) {
+                           if (const int whole = static_cast<int>(std::lround(moved)); whole != model->config().*row->value)
+                               model->chooseSoon(row->name, std::to_string(whole));
+                       }),
+                {static_cast<double>(row->from), static_cast<double>(row->to)}, row->step)
+                .frame({.width = 240});
+            Text(std::to_string(now))
+                .monospacedDigit()
+                .foregroundStyle(ShapeStyle::Secondary)
+                .frame({.width = 34, .alignment = Alignment::Trailing});
+        });
+    }).disabled(model->config().written.contains(row->name));
 }
 
+} // namespace
 namespace {
 
 struct ColorRow {
@@ -218,6 +239,47 @@ void colorRow(PanelModel* model, const ColorRow* row) {
 
 } // namespace
 
+// Every font in its own letters. Choosing leaves the list open, as the sample above shows it at once.
+void SettingsWindow::fonts() {
+    PanelModel* model = props.model;
+    struct Family {
+        std::string name;
+    };
+    const std::string words = lower(wantedFont.get());
+    std::vector<Family> found;
+    if (words.empty())
+        found.push_back({""});
+    for (const std::string& family : fontFamilies()) {
+        if (lower(family).contains(words))
+            found.push_back({family});
+    }
+    VStack({.spacing = 0}, [&] {
+        HStack({.spacing = 6}, [&] {
+            Image({.systemName = "magnifyingglass"}).foregroundStyle(ShapeStyle::Secondary);
+            TextField("Search", wantedFont).textFieldStyle(TextFieldStyle::Plain).focused(findingFont);
+        })
+            .padding(12);
+        Divider();
+        ScrollViewReader([&](ScrollViewProxy scroll) {
+            List(choice(model, "font", [](const Config& now) { return now.font; }), [&] {
+                ForEach(found, &Family::name, [](const Family& family) {
+                    Text(family.name.empty() ? "System" : family.name)
+                        .font(family.name.empty() ? Font::system(14) : Font::custom(family.name, 14))
+                        .lineLimit(1)
+                        .tag(family.name);
+                });
+            })
+                .listStyle(ListStyle::Inset)
+                .onAppear([model, scroll] { scroll.scrollTo(model->font(), UnitPoint::Center); });
+        });
+    })
+        .frame({.width = 300, .height = 380})
+        .onAppear([this] {
+            wantedFont = "";
+            findingFont = true;
+        });
+}
+
 void SettingsWindow::look() {
     PanelModel* model = props.model;
     const Config& config = model->config();
@@ -238,17 +300,18 @@ void SettingsWindow::look() {
                 Text("Shows the screen behind the panel, as it was on opening.");
             })
             .disabled(config.written.contains("glass"));
-        Picker("Font", choice(model, "font", [](const Config& now) { return now.font; }),
-            [&] {
-                Text("System").tag(std::string());
-                for (const std::string& family : fontFamilies())
-                    Text(family).tag(family);
-                // Fonts are found by some other names too.
-                if (!config.font.empty() && !std::ranges::contains(fontFamilies(), config.font))
-                    Text(config.font).tag(config.font);
-            })
-            .pickerStyle(PickerStyle::Menu)
-            .disabled(config.written.contains("font"));
+        LabeledContent("Font", [&] {
+            Button([this] { choosingFont = !choosingFont.get(); },
+                [&] {
+                    HStack({.spacing = 6}, [&] {
+                        Text(config.font.empty() ? "System" : config.font)
+                            .font(config.font.empty() ? Font::system(13) : Font::custom(config.font, 13))
+                            .lineLimit(1);
+                        Image({.systemName = "chevron.right"}).font(Font::system(10, Font::Weight::Semibold));
+                    });
+                })
+                .popover(choosingFont, {.arrowEdges = Edge::Trailing, .excludePresenter = true}, [this] { fonts(); });
+        }).disabled(config.written.contains("font"));
     });
     Section("Colors", [&] {
         if (config.glass != GlassSetting::none)
@@ -269,18 +332,11 @@ void SettingsWindow::look() {
             })
             .pickerStyle(PickerStyle::Segmented)
             .disabled(config.written.contains("density"));
-        numbers(model, "Width", "width", config.width, {560, 620, 680, 740, 800, 900, 1000});
-        numbers(model, "Corners", "radius", config.radius, {0, 6, 10, 14, 18, 24});
+        numberRow(model, &width);
+        numberRow(model, &corners);
     });
     Section("Results", [&] {
-        Picker("Rows at most",
-            choice(model, "results", [](const Config& now) { return std::to_string(now.results); }),
-            [] {
-                for (int rows = 4; rows <= 14; ++rows)
-                    Text(std::to_string(rows)).tag(std::to_string(rows));
-            })
-            .pickerStyle(PickerStyle::Menu)
-            .disabled(config.written.contains("results"));
+        numberRow(model, &results);
         Toggle(Binding<bool>([on = config.preview] { return on; },
                    [model](bool on) { model->choose("preview", on ? "true" : "false"); }),
             [&] {
@@ -681,17 +737,22 @@ void SettingsWindow::body() {
             }).navigationSplitViewColumnWidth(200);
         },
         [&] {
-            ScrollViewReader([&](ScrollViewProxy scroll) {
-                Form([&] {
-                    switch (page.get()) {
-                    case Page::general: general(); break;
-                    case Page::look: look(); break;
-                    case Page::shortcuts: shortcuts(); break;
-                    case Page::aliases: aliases(); break;
-                    case Page::extensions: extensions(scroll); break;
-                    }
-                })
-                    .formStyle(FormStyle::Grouped);
+            VStack({.spacing = 0}, [&] {
+                // It stays while the settings below it scroll.
+                if (page.get() == Page::look)
+                    View<PanelSample>({.model = model});
+                ScrollViewReader([&](ScrollViewProxy scroll) {
+                    Form([&] {
+                        switch (page.get()) {
+                        case Page::general: general(); break;
+                        case Page::look: look(); break;
+                        case Page::shortcuts: shortcuts(); break;
+                        case Page::aliases: aliases(); break;
+                        case Page::extensions: extensions(scroll); break;
+                        }
+                    })
+                        .formStyle(FormStyle::Grouped);
+                });
             });
         })
         .navigationTitle(page.get() == Page::general     ? "General"

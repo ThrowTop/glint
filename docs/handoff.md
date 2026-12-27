@@ -52,7 +52,6 @@ works. **At the end Glint runs again without `GLINT_DATA`.**
 
 ## For the owner to decide
 
-- The data folder `C:\custom\config\launcher` could be called `glint` too.
 - The tray icon is a magnifying glass: AUI takes only symbols there. Our own picture would be a request.
 - Whether HyprWin covers window halves; then the extension `layout` can go.
 - Symbols: only those of `symbols.txt` are built in. AUI could read all of them from a file at run time; that would be a request.
@@ -61,4 +60,6 @@ works. **At the end Glint runs again without `GLINT_DATA`.**
 
 ## Waiting for AUI
 
-Nothing that blocks. `searchable` and a `Section` that expands are rows in its `docs/aui-notes.md`.
+- Materials with a variable blur (row "Materials" in its `docs/aui-notes.md`): the owner wants it for the panel without glass, as a slider on
+  the page Appearance, below Glass. No workaround (owner): the setting is left out until AUI has it.
+- Not blocking: `searchable` and a `Section` that expands .

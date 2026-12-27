@@ -183,6 +183,12 @@ std::string selectedText(std::stop_token stop) { return copySelection(stop, clip
 
 std::vector<std::string> selectedFiles(std::stop_token stop) { return copySelection(stop, clipboardFiles); }
 
+std::string wallpaperFile() {
+    wchar_t file[MAX_PATH] = {};
+    SystemParametersInfoW(SPI_GETDESKWALLPAPER, MAX_PATH, file, 0);
+    return toUtf8(file);
+}
+
 std::string knownFolder(const std::string& name) {
     const std::pair<const char*, const KNOWNFOLDERID*> folders[] = {{"downloads", &FOLDERID_Downloads},
         {"desktop", &FOLDERID_Desktop}, {"documents", &FOLDERID_Documents}, {"pictures", &FOLDERID_Pictures},

@@ -2,6 +2,7 @@
 
 #include "app/keys.h"
 #include "lua/config_file.h"
+#include "platform/windows_desktop.h"
 #include "platform/windows_text.h"
 
 #include <windows.h>
@@ -115,6 +116,10 @@ void PanelModel::listen(bool on) {
 void PanelModel::openSettings() {
     hide();
     extensions_ = session_.extensions();
+    if (std::string file = wallpaperFile(); file != wallpaperFile_) {
+        wallpaperFile_ = std::move(file);
+        wallpaper_ = {};
+    }
     redraw();
     if (const auto settings = NSApplication::window("settings"))
         settings->makeKeyAndOrderFront();
@@ -538,6 +543,12 @@ NSImage PanelModel::tile(const Row& row) {
     if (row.iconFile.empty())
         return icon(row);
     return pictures_.find(Pictures::Source::image, row.iconFile, 360);
+}
+
+NSImage PanelModel::wallpaper() {
+    if (!wallpaper_ && !wallpaperFile_.empty())
+        wallpaper_ = pictures_.find(Pictures::Source::image, wallpaperFile_, 1280);
+    return wallpaper_;
 }
 
 const Row* PanelModel::previewed() const {

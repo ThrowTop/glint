@@ -244,6 +244,32 @@ struct TileView {
     }
 };
 
+// What the panel is made of: the glass, or a color with a border.
+struct Surface {
+    struct Border {
+        std::optional<Color> color;
+        float radius;
+        void operator()() const {
+            if (color)
+                RoundedRectangle{radius}.strokeBorder(*color, 1);
+        }
+    };
+    ShapeStyle ink, background;
+    Glass glass;
+    Border border;
+
+    explicit Surface(const Config& config)
+        : ink(text(Look(config))), background(Color::Clear), glass(Glass::Identity), border{{}, Look(config).panelRadius()} {
+        if (config.glass == GlassSetting::none) {
+            background = colorOf(config.background).value_or(ShapeStyle::Background.color);
+            border.color = colorOf(config.border);
+        } else {
+            const std::optional<Color> tint = colorOf(config.tint);
+            glass = tint ? Glass::Regular.tint(*tint) : Glass::Regular;
+        }
+    }
+};
+
 struct TileLine {
     size_t index;
     std::vector<TileView::Props> tiles;
@@ -581,10 +607,7 @@ void Panel::body() {
     const Shown* shown = model->preview();
     const float width = look.width + (shown ? Look::previewWidth : 0);
     const float height = shown ? look.listHeight(model->visibleRows()) : heightOf(pages.back());
-    const bool glass = model->glass() != GlassSetting::none;
-    const Config& config = model->config();
-    const std::optional<Color> tint = colorOf(config.tint);
-    const std::optional<Color> border = glass ? std::nullopt : colorOf(config.border);
+    const Surface surface(model->config());
     const auto panel = [&] {
         VStack({.spacing = 0},
             [&] {
@@ -611,18 +634,10 @@ void Panel::body() {
             })
             .padding(Edge::Set::Horizontal, Look::padding)
             .frame({.width = width})
-            .foregroundStyle(text(look))
-            .background(glass ? ShapeStyle(Color::Clear)
-                              : ShapeStyle(colorOf(config.background).value_or(ShapeStyle::Background.color)),
-                RoundedRectangle{look.panelRadius()})
-            .overlay([&] {
-                if (border)
-                    RoundedRectangle{look.panelRadius()}.strokeBorder(*border, 1);
-            })
-            .glassEffect(!glass ? Glass::Identity
-                         : tint ? Glass::Regular.tint(*tint)
-                                : Glass::Regular,
-                RoundedRectangle{look.panelRadius()})
+            .foregroundStyle(surface.ink)
+            .background(surface.background, RoundedRectangle{look.panelRadius()})
+            .overlay(surface.border)
+            .glassEffect(surface.glass, RoundedRectangle{look.panelRadius()})
             .animation(Animation::snappy(0.2f), height)
             .animation(Animation::snappy(0.28f), width);
     };
@@ -638,6 +653,68 @@ void Panel::body() {
             if (!active)
                 model->hide();
         });
+}
+
+void PanelSample::body() {
+    PanelModel* model = props.model;
+    const Look look(model->config());
+    const Surface surface(model->config());
+    const RowView::Props rows[] = {{.model = model,
+                                       .look = look,
+                                       .index = 0,
+                                       .title = "Selected Row",
+                                       .subtitle = "Its second line",
+                                       .symbol = "gearshape",
+                                       .accessory = "Aa 123",
+                                       .more = true,
+                                       .chevron = true,
+                                       .selected = !look.highlightText.empty()},
+        {.model = model,
+            .look = look,
+            .index = 1,
+            .title = "Another Row",
+            .subtitle = "The quick brown fox",
+            .symbol = "folder",
+            .chevron = true}};
+    ZStack([&] {
+        VStack({.spacing = 0}, [&] {
+            HStack({.alignment = VerticalAlignment::Center, .spacing = 12}, [&] {
+                Image({.systemName = "magnifyingglass"})
+                    .font(Font::system(20, Font::Weight::Medium))
+                    .foregroundStyle(secondary(look))
+                    .frame({.width = 26, .height = 26});
+                Text("Glint").font(face(model, 22)).lineLimit(1);
+            })
+                .padding(Edge::Set::Horizontal, 12)
+                .frame({.maxWidth = infinity, .alignment = Alignment::Leading})
+                .frame({.height = Look::fieldHeight});
+            ZStack({.alignment = Alignment::Top}, [&] {
+                RoundedRectangle{look.rowRadius}.fill(highlight(look)).frame({.height = look.rowHeight});
+                VStack({.spacing = Look::rowSpacing}, [&] {
+                    ForEach(rows, &RowView::Props::index, [](const RowView::Props& row) { View<RowView>(RowView::Props(row)); });
+                });
+            });
+        })
+            .padding(Edge::Set::Horizontal, Look::padding)
+            .padding(Edge::Set::Bottom, Look::padding)
+            // Rows, corners and texts have their real size; only the width is a smaller one.
+            .frame({.maxWidth = look.width * 0.58f})
+            .foregroundStyle(surface.ink)
+            .background(surface.background, RoundedRectangle{look.panelRadius()})
+            .overlay(surface.border)
+            .glassEffect(surface.glass, RoundedRectangle{look.panelRadius()});
+    })
+        .padding(Edge::Set::Horizontal, 16)
+        .frame({.maxWidth = infinity})
+        .frame({.height = height})
+        .background([&] {
+            if (const NSImage image = model->wallpaper())
+                Image(image).resizable().scaledToFill();
+            else
+                Rectangle{}.fill(LinearGradient(Color::Indigo, Color::Teal, UnitPoint::TopLeading, UnitPoint::BottomTrailing));
+        })
+        .clipped()
+        .allowsHitTesting(false);
 }
 
 } // namespace launcher

@@ -27,6 +27,9 @@ struct SettingsWindow {
     aui::State<std::string> folderProblem, exported;
     aui::State<std::string> alias, target, imported;
     aui::State<std::string> wanted; // in the extensions
+    aui::State<bool> choosingFont = false;
+    aui::State<std::string> wantedFont;
+    aui::FocusState<bool> findingFont;
     aui::State<std::string> expanded; // the extension whose settings are shown
     aui::State<std::string> extensionProblem; // with it
     // The setting that a file or folder is chosen for, by its place.
@@ -44,6 +47,7 @@ struct SettingsWindow {
 private:
     void general();
     void look();
+    void fonts();
     void shortcuts();
     void keyButton(const Recording& key, const std::string& title);
     void keys(const std::string& place, const std::string& use, const std::string& title, const std::string& about);

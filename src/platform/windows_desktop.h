@@ -38,4 +38,7 @@ std::vector<std::string> selectedFiles(std::stop_token stop);
 // "downloads", "desktop", "documents", "pictures", "videos", "music", "home". Empty for others.
 std::string knownFolder(const std::string& name);
 
+// The picture on the desktop. Empty when there is only a color.
+std::string wallpaperFile();
+
 } // namespace launcher
