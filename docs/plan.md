@@ -65,6 +65,7 @@ One program, not elevated, that starts with Windows and stays running.
 | Panel | An AUI window without a frame: search field, results, glass. Made at the start, then only shown and hidden. |
 | Index | Start menu, Windows apps and settings pages, with their icons. Kept in memory and in a file for the next start. |
 | File names | One file for each drive in the cache folder, written after an answer. Read when files are searched, together with NTFS' own journal, which names the folders that changed since; only those are read again. Without a journal (not NTFS) everything is read each time. Files not written for 30 days go, and more than 3 million names are not saved. |
+| Preview | Opens by its key, in lists of files (or text, a setting) or always. Never by itself in the normal search. Its key counts until the panel closes. |
 | Search | Matching and ranking, on the main thread: a few hundred items. |
 | Extensions | LuaJIT on a thread of its own. |
 

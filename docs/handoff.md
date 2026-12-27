@@ -29,8 +29,8 @@ Glint is installed on the owner's laptop too, the same version as here. How to w
 - The owner may be using it: say so before windows open there, and leave nothing open. Flow Launcher is installed there too and
   also wants Alt+Space.
 
-Uninstalling was tried with an entry made for it, not with a real program; removing a Windows app (`Remove-AppxPackage`) only with
-one that does not exist.
+The owner has tried what changes the PC, and all of it works: wallpaper, resolution, dark mode, services, uninstalling, run as
+administrator.
 `apps` leaves out Windows components that cannot be opened (codecs, context menus).
 Not tried: Modify with the owner's real editor, and global shortcuts of extensions, which were tested without pressing them.
 
@@ -67,12 +67,11 @@ works. **At the end Glint runs again without `GLINT_DATA`.**
 
 ## Queue
 
-1. Try what was built but never tried: setting a wallpaper, resolution, dark mode, services, removing a startup program (all of them
-   change the owner's PC, so rather with them), Search Selected Text, winget install, run as administrator.
+1. Which extensions are on in a new installation: a list of 43 on and 32 off was proposed to the owner; nothing is changed before
+   they agree. Who has Glint already keeps all as it is.
 2. What the owner finds while using it: this goes first.
 3. More ideas of its own.
-4. Rename, Move and Compress are still among the actions of programs, where they make little sense.
-5. Live glass, once it no longer hides the launcher from OBS and screenshots.
+4. Live glass, once it no longer hides the launcher from OBS and screenshots.
 
 ## For the owner to decide
 

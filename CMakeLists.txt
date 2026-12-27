@@ -35,13 +35,13 @@ target_compile_options(launcher_platform PRIVATE -Wno-language-extension-token) 
 
 include(cmake/LuaJIT.cmake)
 add_library(launcher_lua STATIC 
-    src/lua/state.cpp src/lua/config_file.cpp src/lua/extension_host.cpp src/lua/extension_api.cpp src/lua/json.cpp
-    src/lua/flow_import.cpp)
+    src/lua/state.cpp src/lua/config_file.cpp src/lua/extension_host.cpp src/lua/extension_api.cpp src/lua/api_system.cpp
+    src/lua/api_waiting.cpp src/lua/json.cpp src/lua/flow_import.cpp)
 target_link_libraries(launcher_lua PUBLIC launcher_core luajit PRIVATE launcher_platform ole32)
 launcher_target(launcher_lua)
 
 # What the panel shows and does, without AppleUIKit.
-add_library(launcher_app STATIC src/app/session.cpp)
+add_library(launcher_app STATIC src/app/session.cpp src/app/session_rows.cpp src/app/session_settings.cpp)
 target_link_libraries(launcher_app PUBLIC launcher_lua launcher_platform PRIVATE ole32)
 launcher_target(launcher_app)
 

@@ -1,0 +1,384 @@
+#include "lua/api.h"
+
+#include "platform/windows_actions.h"
+#include "platform/windows_database.h"
+#include "platform/windows_desktop.h"
+#include "platform/windows_media.h"
+#include "platform/windows_program.h"
+#include "platform/windows_screen.h"
+#include "platform/windows_web.h"
+#include "platform/windows_winrt.h"
+
+#include <algorithm>
+#include <chrono>
+#include <condition_variable>
+#include <format>
+#include <mutex>
+
+namespace launcher {
+namespace {
+
+// What waits yields, and its results come from the thread that did the work. Not possible while init.lua runs.
+bool canWait(lua_State* state) {
+    const bool main = lua_pushthread(state);
+    lua_pop(state, 1);
+    const Extension& extension = extensionOf(state);
+    return !main && extension.running && extension.running->thread == state;
+}
+
+int waiting(lua_State* state, LuaWait wait) {
+    extensionOf(state).wait = std::move(wait);
+    return 0;
+}
+
+constexpr char onlyInHandlers[] = "can only be used in a query or an action";
+
+int wait(lua_State* state) {
+    const double seconds = luaL_checknumber(state, 1);
+    if (!canWait(state))
+        return luaL_error(state, onlyInHandlers);
+    waiting(state, [seconds](std::stop_token stop, const auto&) -> LuaResults {
+        std::mutex mutex;
+        std::condition_variable_any wake;
+        std::unique_lock lock(mutex);
+        wake.wait_for(lock, stop, std::chrono::duration<double>(seconds), [] { return false; });
+        return [](lua_State*) { return 0; };
+    });
+    return lua_yield(state, 0);
+}
+
+int paste(lua_State* state) {
+    luaL_optstring(state, 1, "");
+    if (!canWait(state))
+        return luaL_error(state, onlyInHandlers);
+    if (!lua_isnoneornil(state, 1) && !copyText(text(state, 1))) {
+        lua_pushboolean(state, false);
+        return 1;
+    }
+    waiting(state, [](std::stop_token stop, const auto&) -> LuaResults {
+        return [done = pasteIntoFront(stop)](lua_State* state) {
+            lua_pushboolean(state, done);
+            return 1;
+        };
+    });
+    return lua_yield(state, 0);
+}
+
+WebRequest readRequest(lua_State* state) {
+    WebRequest request{.address = text(state, 1)};
+    if (!lua_istable(state, 2))
+        return request;
+    lua_settop(state, 2);
+    if (std::string method = stringField(state, "method"); !method.empty())
+        request.method = std::move(method);
+    request.body = stringField(state, "body");
+    lua_pushstring(state, "headers");
+    lua_rawget(state, 2);
+    if (lua_istable(state, -1)) {
+        lua_pushnil(state);
+        while (lua_next(state, -2)) {
+            if (lua_type(state, -2) == LUA_TSTRING && lua_isstring(state, -1))
+                request.headers.emplace_back(lua_tostring(state, -2), lua_tostring(state, -1));
+            lua_pop(state, 1);
+        }
+    }
+    return request;
+}
+
+int fetch(lua_State* state) {
+    luaL_checkstring(state, 1);
+    if (!canWait(state))
+        return luaL_error(state, onlyInHandlers);
+    waiting(state, [request = readRequest(state)](std::stop_token stop, const auto&) -> LuaResults {
+        return [answer = launcher::fetch(request, stop)](lua_State* state) {
+            if (!answer.status) {
+                lua_pushnil(state);
+                push(state, answer.error);
+                return 2;
+            }
+            lua_createtable(state, 0, 3);
+            lua_pushnumber(state, answer.status);
+            lua_setfield(state, -2, "status");
+            lua_pushboolean(state, answer.status >= 200 && answer.status < 300);
+            lua_setfield(state, -2, "ok");
+            setField(state, "body", answer.body);
+            return 1;
+        };
+    });
+    return lua_yield(state, 0);
+}
+
+// Rows as tables by the names of the columns, or nil and why not.
+int database(lua_State* state) {
+    luaL_checkstring(state, 1);
+    luaL_checkstring(state, 2);
+    if (!canWait(state))
+        return luaL_error(state, onlyInHandlers);
+    waiting(state,
+        [file = text(state, 1), question = text(state, 2),
+            values = lua_istable(state, 3) ? texts(state, 3) : std::vector<std::string>()](
+            std::stop_token stop, const auto&) -> LuaResults {
+            return [answer = askDatabase(file, question, values, stop)](lua_State* state) {
+                if (!answer.error.empty()) {
+                    lua_pushnil(state);
+                    push(state, answer.error);
+                    return 2;
+                }
+                lua_createtable(state, static_cast<int>(answer.rows.size()), 0);
+                for (size_t i = 0; i < answer.rows.size(); ++i) {
+                    lua_createtable(state, 0, static_cast<int>(answer.columns.size()));
+                    for (size_t j = 0; j < answer.columns.size(); ++j) {
+                        push(state, answer.columns[j]);
+                        if (const auto number = std::get_if<double>(&answer.rows[i][j]))
+                            lua_pushnumber(state, *number);
+                        else if (const auto words = std::get_if<std::string>(&answer.rows[i][j]))
+                            push(state, *words);
+                        else
+                            lua_pushnil(state);
+                        lua_rawset(state, -3);
+                    }
+                    lua_rawseti(state, -2, static_cast<int>(i) + 1);
+                }
+                return 1;
+            };
+        });
+    return lua_yield(state, 0);
+}
+
+ProgramCall readCall(lua_State* state) {
+    ProgramCall call;
+    lua_settop(state, 1);
+    call.program = stringField(state, "program");
+    call.input = stringField(state, "input");
+    call.folder = stringField(state, "folder");
+    lua_pushstring(state, "arguments");
+    lua_rawget(state, 1);
+    if (lua_istable(state, -1)) {
+        call.arguments = texts(state, lua_gettop(state));
+    }
+    lua_pushstring(state, "line");
+    lua_rawget(state, 1);
+    if (lua_isfunction(state, -1))
+        extensionOf(state).running->lineFunction = luaL_ref(state, LUA_REGISTRYINDEX);
+    return call;
+}
+
+int execute(lua_State* state) {
+    luaL_checktype(state, 1, LUA_TTABLE);
+    if (!canWait(state))
+        return luaL_error(state, onlyInHandlers);
+    ProgramCall call = readCall(state);
+    const bool lines = extensionOf(state).running->lineFunction != 0;
+    waiting(state, [call = std::move(call), lines](std::stop_token stop, const auto& line) -> LuaResults {
+        const ProgramResult result = runForOutput(call, stop, lines ? line : std::function<void(std::string)>());
+        return [result](lua_State* state) {
+            if (!result.started) {
+                lua_pushnil(state);
+                push(state, result.errors);
+                return 2;
+            }
+            lua_createtable(state, 0, 3);
+            lua_pushnumber(state, result.code);
+            lua_setfield(state, -2, "code");
+            setField(state, "output", result.output);
+            setField(state, "errors", result.errors);
+            return 1;
+        };
+    });
+    return lua_yield(state, 0);
+}
+
+void pushFiles(lua_State* state, const std::vector<FoundFile>& files) {
+    lua_createtable(state, static_cast<int>(files.size()), 0);
+    int position = 0;
+    for (const FoundFile& file : files) {
+        lua_createtable(state, 0, 4);
+        setField(state, "path", file.path);
+        lua_pushboolean(state, file.folder);
+        lua_setfield(state, -2, "folder");
+        lua_pushnumber(state, static_cast<double>(file.size));
+        lua_setfield(state, -2, "size");
+        lua_pushnumber(state, static_cast<double>(file.time));
+        lua_setfield(state, -2, "time");
+        lua_rawseti(state, -2, ++position);
+    }
+}
+
+int findFiles(lua_State* state) {
+    luaL_checkstring(state, 1);
+    const double count = luaL_optnumber(state, 2, 50);
+    if (!canWait(state))
+        return luaL_error(state, onlyInHandlers);
+    std::vector<std::string> folders;
+    if (lua_istable(state, 3))
+        folders = texts(state, 3);
+    waiting(state,
+        [&files = extensionOf(state).files(), wanted = text(state, 1), folders = std::move(folders),
+            count = static_cast<size_t>(std::clamp(count, 1.0, 1000.0))](
+            std::stop_token stop, const auto&) -> LuaResults {
+            return [found = files.find(wanted, folders, count, stop)](lua_State* state) {
+                pushFiles(state, found);
+                return 1;
+            };
+        });
+    return lua_yield(state, 0);
+}
+
+// Gives nothing while Windows keeps no history.
+int clipboardHistoryOf(lua_State* state) {
+    if (!canWait(state))
+        return luaL_error(state, onlyInHandlers);
+    std::error_code error;
+    const std::string folder = toUtf8Text(std::filesystem::temp_directory_path(error) / "launcher-clipboard");
+    waiting(state, [folder](std::stop_token, const auto&) -> LuaResults {
+        return [history = clipboardHistory(folder)](lua_State* state) {
+            if (!history.enabled)
+                return 0;
+            lua_createtable(state, static_cast<int>(history.entries.size()), 0);
+            int position = 0;
+            for (const ClipboardEntry& entry : history.entries) {
+                lua_createtable(state, 0, 4);
+                setField(state, "id", entry.id);
+                if (!entry.text.empty())
+                    setField(state, "text", entry.text);
+                else
+                    setField(state, "image", entry.image);
+                lua_pushnumber(state, static_cast<double>(entry.time));
+                lua_setfield(state, -2, "time");
+                lua_rawseti(state, -2, ++position);
+            }
+            return 1;
+        };
+    });
+    return lua_yield(state, 0);
+}
+
+// For pictures that are only looked at.
+std::string temporaryFolder(const char* name) {
+    std::error_code error;
+    return toUtf8Text(std::filesystem::temp_directory_path(error) / name);
+}
+
+int mediaOf(lua_State* state) {
+    if (!canWait(state))
+        return luaL_error(state, onlyInHandlers);
+    waiting(state, [](std::stop_token, const auto&) -> LuaResults {
+        return [sessions = mediaSessions(temporaryFolder("launcher-media"))](lua_State* state) {
+            lua_createtable(state, static_cast<int>(sessions.size()), 0);
+            int position = 0;
+            for (const MediaSession& session : sessions) {
+                lua_createtable(state, 0, 9);
+                setField(state, "app", session.app);
+                setField(state, "title", session.title);
+                setField(state, "artist", session.artist);
+                setField(state, "album", session.album);
+                if (!session.picture.empty())
+                    setField(state, "picture", session.picture);
+                lua_pushboolean(state, session.playing);
+                lua_setfield(state, -2, "playing");
+                lua_pushboolean(state, session.current);
+                lua_setfield(state, -2, "current");
+                lua_pushnumber(state, session.position);
+                lua_setfield(state, -2, "position");
+                lua_pushnumber(state, session.duration);
+                lua_setfield(state, -2, "duration");
+                lua_rawseti(state, -2, ++position);
+            }
+            return 1;
+        };
+    });
+    return lua_yield(state, 0);
+}
+
+int controlMediaOf(lua_State* state) {
+    luaL_checkstring(state, 1);
+    luaL_checkstring(state, 2);
+    const double value = luaL_optnumber(state, 3, 0);
+    if (!canWait(state))
+        return luaL_error(state, onlyInHandlers);
+    waiting(state, [app = text(state, 1), action = text(state, 2), value](std::stop_token, const auto&) -> LuaResults {
+        return [done = controlMedia(app, action, value)](lua_State* state) {
+            lua_pushboolean(state, done);
+            return 1;
+        };
+    });
+    return lua_yield(state, 0);
+}
+
+// Waits for work that gives a text or nothing.
+int waitForText(lua_State* state, std::function<std::optional<std::string>(std::stop_token)> work) {
+    waiting(state, [work = std::move(work)](std::stop_token stop, const auto&) -> LuaResults {
+        return [found = work(stop)](lua_State* state) {
+            if (found)
+                push(state, *found);
+            else
+                lua_pushnil(state);
+            return 1;
+        };
+    });
+    return lua_yield(state, 0);
+}
+
+int pickColorOf(lua_State* state) {
+    if (!canWait(state))
+        return luaL_error(state, onlyInHandlers);
+    return waitForText(state, pickColor);
+}
+
+int captureRegionOf(lua_State* state) {
+    if (!canWait(state))
+        return luaL_error(state, onlyInHandlers);
+    return waitForText(
+        state, [](std::stop_token stop) { return captureRegion(temporaryFolder("launcher-screen"), stop); });
+}
+
+int clipboardPictureOf(lua_State* state) {
+    if (!canWait(state))
+        return luaL_error(state, onlyInHandlers);
+    return waitForText(state, [](std::stop_token) { return clipboardPicture(temporaryFolder("launcher-screen")); });
+}
+
+int textInPictureOf(lua_State* state) {
+    luaL_checkstring(state, 1);
+    if (!canWait(state))
+        return luaL_error(state, onlyInHandlers);
+    return waitForText(state, [file = text(state, 1)](std::stop_token) { return textInPicture(file); });
+}
+
+int selectedTextOf(lua_State* state) {
+    if (!canWait(state))
+        return luaL_error(state, onlyInHandlers);
+    return waitForText(state, [](std::stop_token stop) -> std::optional<std::string> {
+        std::string found = selectedText(stop);
+        return found.empty() ? std::nullopt : std::optional(std::move(found));
+    });
+}
+
+int selectedFilesOf(lua_State* state) {
+    if (!canWait(state))
+        return luaL_error(state, onlyInHandlers);
+    waiting(state, [](std::stop_token stop, const auto&) -> LuaResults {
+        return [files = selectedFiles(stop)](lua_State* state) {
+            lua_createtable(state, static_cast<int>(files.size()), 0);
+            for (int i = 0; const std::string& file : files) {
+                push(state, file);
+                lua_rawseti(state, -2, ++i);
+            }
+            return 1;
+        };
+    });
+    return lua_yield(state, 0);
+}
+
+constexpr ApiFunction functions[] = {
+    {"paste", paste}, {"wait", wait}, {"fetch", fetch}, {"database", database}, {"execute", execute},
+    {"findFiles", findFiles}, {"clipboardHistory", clipboardHistoryOf}, {"media", mediaOf},
+    {"controlMedia", controlMediaOf}, {"pickColor", pickColorOf}, {"captureRegion", captureRegionOf},
+    {"clipboardPicture", clipboardPictureOf}, {"textInPicture", textInPictureOf}, {"selectedText", selectedTextOf},
+    {"selectedFiles", selectedFilesOf}};
+
+} // namespace
+
+std::span<const ApiFunction> waitingFunctions() { return functions; }
+
+} // namespace launcher

@@ -393,7 +393,7 @@ void SettingsWindow::look() {
             kind("previewText", config.previewText, "Lists with Text or Pictures", "Such as the clipboard, snippets and documentation.");
         }
         if (!key.empty())
-            Text(key + " opens and closes it at any time, until Glint closes.").foregroundStyle(ShapeStyle::Secondary);
+            Text(key + " opens and closes it at any time. The next opening is as set here again.").foregroundStyle(ShapeStyle::Secondary);
     });
 }
 

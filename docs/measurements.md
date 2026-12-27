@@ -21,6 +21,7 @@ good for the size of a number, not for its last digit.
 | Launcher closed, 36 extensions loaded | 0 ms of CPU time in 10 s, 104 MB private (2026-12-27); with 23 of them 71 wakeups a second, NVIDIA's thread about 65 of them (12-26) |
 | Finding a file by name on all drives, 437,000 names | about 0.1 s for the first letters after opening, then at once until the panel closes (2026-12-27) |
 | The same in CPU time | about 80 ms, and 6 MB on the disk. Without the saved names, or when the journal does not reach back: 0.5 to 0.8 s and about 4 s of CPU time |
+| Memory while the panel is open and files were searched | about 90 MB more, 9 MB more once it is closed (2026-12-27) |
 | How far back NTFS' journal of 32 MB reaches | 40 minutes on C: while much is built here, 23 hours on the laptop, months on D: |
 | Panel or settings open, nothing touched | 0 ms of CPU time (2026-12-27) |
 | Memory after a file search, closed again | about 145 MB private, 84 MB before it. Collecting Lua's garbage and `_heapmin` on closing gave nothing, so that is not done |

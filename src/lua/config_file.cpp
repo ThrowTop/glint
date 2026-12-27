@@ -99,10 +99,10 @@ void readSetting(Config& config, std::string_view name, std::string_view value) 
                                 : value == "dark" ? AppearanceSetting::dark
                                                   : AppearanceSetting::automatic;
     } else if (name == "preview") {
-        // It was only on or off once.
+        // It was only on or off once; off opened it where there was something to show.
         good = value == "key" || value == "auto" || value == "always" || value == "true" || value == "false";
         if (good)
-            config.preview = value == "auto"                       ? PreviewSetting::automatic
+            config.preview = value == "auto" || value == "false"   ? PreviewSetting::automatic
                              : value == "always" || value == "true" ? PreviewSetting::always
                                                                     : PreviewSetting::key;
     } else if (name == "previewFiles" || name == "previewText") {
