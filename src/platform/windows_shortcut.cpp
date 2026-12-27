@@ -141,4 +141,11 @@ bool isOnlyLauncher(const std::string& query) {
     return false;
 }
 
+void earnForeground() {
+    // Windows lets the program come to the front that made the last input. This one moves the mouse by nothing: no key,
+    // so what is typed or held elsewhere stays as it is.
+    INPUT nothing{.type = INPUT_MOUSE, .mi = {.dwFlags = MOUSEEVENTF_MOVE}};
+    SendInput(1, &nothing, sizeof(nothing));
+}
+
 } // namespace launcher

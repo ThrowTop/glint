@@ -44,4 +44,8 @@ std::string queryOf(const std::wstring& commandLine);
 // and this one should end.
 bool isOnlyLauncher(const std::string& query);
 
+// Lets this program come to the front just after, as if it had been given the last input. Only for one that was asked for
+// by another program: that one often has no such right to pass on.
+void earnForeground();
+
 } // namespace launcher

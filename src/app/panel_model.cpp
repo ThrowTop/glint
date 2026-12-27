@@ -376,6 +376,8 @@ void PanelModel::request(Shortcut::Request what) {
     opened_ = what.shortcut;
     if (!wanted.empty())
         leftQuery_.clear(); // instead of it
+    if (!what.query.empty())
+        earnForeground();
     // Another program that asks can have come before an open one.
     if (!shown_ || !what.query.empty())
         show();
