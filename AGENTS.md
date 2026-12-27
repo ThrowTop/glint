@@ -1,6 +1,6 @@
 # Glint
 
-The owner's own app launcher for Windows, in place of Flow Launcher. The code, its folder and the Lua table are
+The owner's own app launcher for Windows, in place of Flow Launcher. The code's namespace and the Lua table are
 still called `launcher`. It stays running, opens on a shortcut, and is drawn with AppleUIKit (AUI).
 
 Build with `./dev.ps1`, test with `./dev.ps1 test`, start with `./dev.ps1 launch`, put in its own place with
@@ -28,7 +28,7 @@ compacted, and keep them current, without history.
 AUI is a separate repository with its own rules: `C:\custom\code\AppleUIKit`. As in keetv2 (owner):
 
 - Use its public API (`src/aui.h`) only. Reading all of it is allowed; changing its code from here is not.
-- What it lacks or gets wrong gets a row under `launcher` in its `docs/aui-notes.md`, blocking or not. No workaround: leave
+- What it lacks or gets wrong gets a row under `glint` in its `docs/aui-notes.md`, blocking or not. No workaround: leave
   that part out or plain until AUI has it.
 - What it has built for us is in its `docs/aui-changes.md`: adopt the oldest first, check it, take our name out; the last
   name deletes the entry. No message only to confirm.

@@ -195,6 +195,11 @@ function launcher.start(title) end
 ---@param value? string|number|boolean
 function launcher.set(name, value) end
 
+---A setting of the launcher as it is now, whoever gave it; nil for an empty one. Without a name all of them.
+---@param name? "hotkey"|"appearance"|"glass"|"tint"|"font"|"width"|"density"|"radius"|"highlight"|"results"|"preview"|"remember"|"display"|"editor"
+---@return any
+function launcher.get(name) end
+
 ---Opens the settings window.
 function launcher.openSettings() end
 
@@ -398,6 +403,12 @@ function launcher.decode(json) end
 ---@param value any
 ---@return string
 function launcher.encode(value) end
+
+---The same with more to it: local json = require("json"). A json.lua of the extension's own comes before it.
+---@class json
+---@field null lightuserdata Written as null; also what decode can give for one.
+---@field decode fun(text: string, null?: any): any, string? The value, or nil and where the text is wrong. null is what stands for a null, nil without it.
+---@field encode fun(value: any, indent?: integer|string): string With an indent (spaces, or a text) every value has a line of its own.
 
 ---What `save` kept the last time; nil before that.
 ---@return any

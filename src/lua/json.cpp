@@ -10,11 +10,26 @@ namespace {
 
 constexpr int deepest = 100;
 
+// How far a string goes before its end or something to replace.
+size_t plainLength(std::string_view text) {
+    size_t i = 0;
+    while (i < text.size() && text[i] != '"' && text[i] != '\\')
+        ++i;
+    return i;
+}
+
 struct Reader {
     lua_State* state;
     std::string_view rest;
 
-    void skip() { rest.remove_prefix(std::min(rest.find_first_not_of(" \t\r\n"), rest.size())); }
+    int null = 0; // where on the stack the value for null is; nil without one
+
+    void skip() {
+        size_t i = 0;
+        while (i < rest.size() && (rest[i] == ' ' || rest[i] == '\n' || rest[i] == '\r' || rest[i] == '\t'))
+            ++i;
+        rest.remove_prefix(i);
+    }
 
     bool take(char c) {
         skip();
@@ -60,18 +75,18 @@ struct Reader {
         }
     }
 
+    // What follows the opening quotation mark.
     bool string(std::string& text) {
-        if (!take('"'))
-            return false;
         while (!rest.empty()) {
+            const size_t plain = plainLength(rest);
+            text.append(rest.substr(0, plain));
+            rest.remove_prefix(plain);
+            if (rest.empty())
+                return false;
             const char c = rest.front();
             rest.remove_prefix(1);
             if (c == '"')
                 return true;
-            if (c != '\\') {
-                text += c;
-                continue;
-            }
             if (rest.empty())
                 return false;
             const char escape = rest.front();
@@ -101,6 +116,22 @@ struct Reader {
         return false;
     }
 
+    // Most strings have nothing to replace and go to Lua from where they are.
+    bool pushString() {
+        if (!take('"'))
+            return false;
+        if (const size_t plain = plainLength(rest); plain < rest.size() && rest[plain] == '"') {
+            lua_pushlstring(state, rest.data(), plain);
+            rest.remove_prefix(plain + 1);
+            return true;
+        }
+        std::string text;
+        if (!string(text))
+            return false;
+        lua_pushlstring(state, text.data(), text.size());
+        return true;
+    }
+
     // Leaves one value on the stack when true, and possibly some when false.
     bool value(int depth) {
         if (depth > deepest || !lua_checkstack(state, 4))
@@ -108,24 +139,14 @@ struct Reader {
         skip();
         if (rest.empty())
             return false;
-        if (rest.front() == '"') {
-            std::string text;
-            if (!string(text))
-                return false;
-            lua_pushlstring(state, text.data(), text.size());
-            return true;
-        }
+        if (rest.front() == '"')
+            return pushString();
         if (take('{')) {
             lua_newtable(state);
             if (take('}'))
                 return true;
             do {
-                std::string name;
-                skip();
-                if (!string(name) || !take(':'))
-                    return false;
-                lua_pushlstring(state, name.data(), name.size());
-                if (!value(depth + 1))
+                if (!pushString() || !take(':') || !value(depth + 1))
                     return false;
                 lua_rawset(state, -3);
             } while (take(','));
@@ -148,7 +169,10 @@ struct Reader {
             return true;
         }
         if (word("null")) {
-            lua_pushnil(state);
+            if (null)
+                lua_pushvalue(state, null);
+            else
+                lua_pushnil(state);
             return true;
         }
         double number = 0;
@@ -163,29 +187,44 @@ struct Reader {
 
 void writeString(std::string& out, std::string_view text) {
     out += '"';
-    for (const char c : text) {
+    size_t from = 0;
+    for (size_t i = 0; i < text.size(); ++i) {
+        const char c = text[i];
+        if (static_cast<unsigned char>(c) >= 0x20 && c != '"' && c != '\\')
+            continue;
+        out.append(text.substr(from, i - from));
+        from = i + 1;
         switch (c) {
         case '"': out += "\\\""; break;
         case '\\': out += "\\\\"; break;
         case '\n': out += "\\n"; break;
         case '\r': out += "\\r"; break;
         case '\t': out += "\\t"; break;
-        default:
-            if (static_cast<unsigned char>(c) < 0x20)
-                out += std::format("\\u{:04x}", static_cast<int>(c));
-            else
-                out += c;
+        default: out += std::format("\\u{:04x}", static_cast<int>(c));
         }
     }
+    out.append(text.substr(from));
     out += '"';
 }
 
-void write(lua_State* state, std::string& out, int depth) {
+void newLine(std::string& out, std::string_view indent, int depth) {
+    if (indent.empty())
+        return;
+    out += '\n';
+    for (int i = 0; i < depth; ++i)
+        out += indent;
+}
+
+void write(lua_State* state, std::string& out, std::string_view indent, int depth) {
     switch (lua_type(state, -1)) {
     case LUA_TBOOLEAN: out += lua_toboolean(state, -1) ? "true" : "false"; return;
     case LUA_TNUMBER: {
         const double number = lua_tonumber(state, -1);
-        out += std::isfinite(number) ? std::format("{}", number) : "null";
+        char text[32];
+        if (std::isfinite(number))
+            out.append(text, std::to_chars(text, text + sizeof text, number).ptr);
+        else
+            out += "null";
         return;
     }
     case LUA_TSTRING: {
@@ -210,10 +249,13 @@ void write(lua_State* state, std::string& out, int depth) {
         out += '[';
         for (size_t i = 1; i <= length; ++i) {
             out += i > 1 ? "," : "";
+            newLine(out, indent, depth + 1);
             lua_rawgeti(state, -1, static_cast<int>(i));
-            write(state, out, depth + 1);
+            write(state, out, indent, depth + 1);
             lua_pop(state, 1);
         }
+        if (length)
+            newLine(out, indent, depth);
         out += ']';
         return;
     }
@@ -226,37 +268,75 @@ void write(lua_State* state, std::string& out, int depth) {
         if (const char* const name = lua_tostring(state, -1)) {
             out += first ? "" : ",";
             first = false;
+            newLine(out, indent, depth + 1);
             writeString(out, name);
-            out += ':';
+            out += indent.empty() ? ":" : ": ";
             lua_pop(state, 1);
-            write(state, out, depth + 1);
+            write(state, out, indent, depth + 1);
             lua_pop(state, 1);
         } else {
             lua_pop(state, 2);
         }
     }
+    if (!first)
+        newLine(out, indent, depth);
     out += '}';
+}
+
+int decode(lua_State* state) {
+    size_t length = 0;
+    const char* const text = luaL_checklstring(state, 1, &length);
+    lua_settop(state, 2);
+    size_t failed = 0;
+    if (pushJson(state, {text, length}, lua_isnil(state, 2) ? 0 : 2, &failed))
+        return 1;
+    lua_pushnil(state);
+    lua_pushfstring(state, "no JSON at character %d", static_cast<int>(failed) + 1);
+    return 2;
+}
+
+int encode(lua_State* state) {
+    luaL_checkany(state, 1);
+    const char* const indent = lua_type(state, 2) == LUA_TNUMBER ? "" : luaL_optstring(state, 2, "");
+    const int spaces = lua_type(state, 2) == LUA_TNUMBER ? static_cast<int>(lua_tointeger(state, 2)) : 0;
+    luaL_argcheck(state, spaces >= 0 && spaces <= 16, 2, "has to be 0 to 16 spaces or a text");
+    const std::string text = toJson(state, 1, spaces ? std::string(static_cast<size_t>(spaces), ' ') : indent);
+    lua_pushlstring(state, text.data(), text.size());
+    return 1;
 }
 
 } // namespace
 
-bool pushJson(lua_State* state, std::string_view text) {
+bool pushJson(lua_State* state, std::string_view text, int null, size_t* failed) {
     const int top = lua_gettop(state);
-    Reader reader{state, text};
+    Reader reader{state, text, null};
     const bool good = reader.value(0);
     reader.skip();
     if (good && reader.rest.empty())
         return true;
     lua_settop(state, top);
+    if (failed)
+        *failed = text.size() - reader.rest.size();
     return false;
 }
 
-std::string toJson(lua_State* state, int index) {
+std::string toJson(lua_State* state, int index, std::string_view indent) {
     std::string out;
     lua_pushvalue(state, index);
-    write(state, out, 0);
+    write(state, out, indent, 0);
     lua_pop(state, 1);
     return out;
+}
+
+int openJson(lua_State* state) {
+    lua_createtable(state, 0, 3);
+    lua_pushcfunction(state, decode);
+    lua_setfield(state, -2, "decode");
+    lua_pushcfunction(state, encode);
+    lua_setfield(state, -2, "encode");
+    lua_pushlightuserdata(state, nullptr);
+    lua_setfield(state, -2, "null");
+    return 1;
 }
 
 } // namespace launcher

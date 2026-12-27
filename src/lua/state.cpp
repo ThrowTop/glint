@@ -1,6 +1,7 @@
 #include "lua/state.h"
 
 #include "core/store.h"
+#include "lua/json.h"
 
 #include <format>
 #include <optional>
@@ -50,6 +51,10 @@ int findModule(lua_State* state) {
     const std::filesystem::path file = stateOf(state).folder() / (std::filesystem::path(wide) += ".lua");
     std::error_code error;
     if (!std::filesystem::exists(file, error)) {
+        if (name == "json") {
+            lua_pushcfunction(state, openJson);
+            return 1;
+        }
         lua_pushfstring(state, "\n\tno file '%s'", toUtf8Text(file).c_str());
         return 1;
     }

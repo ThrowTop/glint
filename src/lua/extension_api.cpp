@@ -1,6 +1,7 @@
 #include "lua/extension.h"
 
 #include "core/store.h"
+#include "lua/config_file.h"
 #include "lua/json.h"
 #include "platform/windows_actions.h"
 #include "platform/windows_database.h"
@@ -796,6 +797,11 @@ int set(lua_State* state) {
     return 0;
 }
 
+int get(lua_State* state) {
+    luaL_optstring(state, 1, "");
+    return pushSettings(state, extensionOf(state).host.launcherSettings());
+}
+
 int edit(lua_State* state) {
     if (!lua_istable(state, 1))
         luaL_checkstring(state, 1);
@@ -826,7 +832,7 @@ constexpr std::pair<const char*, lua_CFunction> api[] = {{"command", command}, {
     {"wait", wait}, {"fetch", fetch}, {"database", database}, {"execute", execute}, {"findFiles", findFiles},
     {"clipboardHistory", clipboardHistoryOf}, {"restoreClipboard", restoreClipboard},
     {"deleteClipboard", deleteClipboard}, {"notify", notifyOwner}, {"openSettings", openSettings},
-    {"openWith", openWith}, {"start", start}, {"set", set}, {"fileActions", fileActions}, {"filesActions", filesActions}, {"home", home}, {"on", on}, {"commands", ExtensionApi::commands}, {"media", mediaOf}, {"controlMedia", controlMediaOf},
+    {"openWith", openWith}, {"start", start}, {"set", set}, {"get", get}, {"fileActions", fileActions}, {"filesActions", filesActions}, {"home", home}, {"on", on}, {"commands", ExtensionApi::commands}, {"media", mediaOf}, {"controlMedia", controlMediaOf},
     {"pickColor", pickColorOf}, {"captureRegion", captureRegionOf}, {"clipboardPicture", clipboardPictureOf},
     {"textInPicture", textInPictureOf}, {"selectedText", selectedTextOf}, {"selectedFiles", selectedFilesOf}, {"showActions", showActionsOf}, {"copyFiles", copyFilesOf},
     {"recycle", recycleOf}, {"move", move}, {"info", info}, {"makeFolder", makeFolder}};

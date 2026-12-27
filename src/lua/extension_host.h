@@ -131,7 +131,7 @@ public:
     // Every folder in these with an init.lua is an extension; a later one replaces an earlier one of the same name. The
     // storage folder is for what they save. The config.lua beside it is an extension too when it has commands.
     ExtensionHost(std::vector<std::filesystem::path> folders, std::filesystem::path storage, Settings settings,
-        Callbacks callbacks);
+        Callbacks callbacks, Settings launcherSettings = {});
     // Ends what is running and waits for it.
     ~ExtensionHost();
 
@@ -178,7 +178,21 @@ public:
         if (callbacks_.start)
             callbacks_.start(std::move(title));
     }
-    void choose(std::string name, std::optional<std::string> value) const {
+    // The launcher's settings, for launcher.get.
+    void use(Settings launcherSettings) {
+        const std::lock_guard lock(mutex_);
+        launcherSettings_ = std::move(launcherSettings);
+    }
+    Settings launcherSettings() {
+        const std::lock_guard lock(mutex_);
+        return launcherSettings_;
+    }
+    void choose(std::string name, std::optional<std::string> value) {
+        // So launcher.get knows it at once. What really counts comes with use a moment later.
+        if (value) {
+            const std::lock_guard lock(mutex_);
+            launcherSettings_[name] = *value;
+        }
         if (callbacks_.choose)
             callbacks_.choose(std::move(name), std::move(value));
     }
@@ -231,6 +245,7 @@ private:
     uint64_t nextTask_ = 0;
 
     std::mutex mutex_;
+    Settings launcherSettings_;
     std::condition_variable wake_;
     std::optional<Query> next_;
     std::deque<Run> runs_;

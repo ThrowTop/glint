@@ -102,7 +102,7 @@ void Session::readData() {
     };
     read("history.tsv", loadHistory, history_);
     read("pins.tsv", loadPins, pins_);
-    read("settings.tsv", loadChoices, choices_);
+    read("settings.lua", loadChoices, choices_);
     if (dataAvailable_ && !std::filesystem::exists(folders_.data / L"config.lua", error) && !error)
         replaceFile(folders_.data / L"config.lua", newConfigFile());
 }
@@ -136,15 +136,18 @@ std::vector<std::string> Session::problems() const {
 void Session::loadConfiguration() {
     config_ = loadConfig(folders_.data / L"config.lua", choices_);
     stamp_ = dataStamp();
+    if (extensions_)
+        extensions_->use(settingsOf(config_));
 }
 
 void Session::choose(const std::string& name, std::optional<std::string> value) {
+    Choices choices = choices_;
     if (value)
-        choices_[name] = std::move(*value);
+        choices[name] = std::move(*value);
     else
-        choices_.erase(name);
-    if (mayWrite("settings.tsv"))
-        saveChoices(folders_.data / L"settings.tsv", choices_);
+        choices.erase(name);
+    if (choices != std::exchange(choices_, choices) && mayWrite("settings.lua"))
+        saveChoices(folders_.data / L"settings.lua", choices_);
     const Config before = config_;
     loadConfiguration();
     if (config_.aliases != before.aliases)
@@ -326,7 +329,8 @@ void Session::startExtensions() {
                         callbacks_.changed();
                     });
                 },
-        });
+        },
+        settingsOf(config_));
     ask(top());
 }
 
@@ -895,6 +899,7 @@ std::string Session::dataStamp() const {
             stamp += std::format("{} {}\n", toUtf8(file.wstring()), time.time_since_epoch().count());
     };
     add(folders_.data / L"config.lua");
+    add(folders_.data / L"settings.lua");
     std::filesystem::recursive_directory_iterator files(folders_.data / L"extensions", error);
     for (; !error && files != std::filesystem::recursive_directory_iterator(); files.increment(error)) {
         if (files->path().extension() == L".lua")
@@ -921,7 +926,16 @@ void Session::refresh() {
             post([this, windows = openWindows()]() mutable { takeWindows(std::move(windows)); });
             if (dataStamp() != stamp) {
                 post([this] {
+                    // It can have been a change of the launcher's own meanwhile.
+                    if (dataStamp() == stamp_)
+                        return;
+                    // The owner can have written into it. With a mistake there the choices stay as they were.
+                    auto choices = loadChoices(folders_.data / L"settings.lua");
+                    if (choices)
+                        choices_ = std::move(*choices);
                     loadConfiguration();
+                    if (!choices && !choices.error().empty())
+                        config_.problems.push_back(choices.error());
                     setItems(std::move(indexed_));
                     startExtensions();
                     callbacks_.changed();

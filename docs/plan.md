@@ -37,7 +37,9 @@ Enter does a row's first action; the right arrow, with the cursor at the end of 
 - If the chosen folder is not there, the launcher works and saves nothing, instead of beginning anew elsewhere.
 - `config.lua` is the owner's to write; the launcher only makes the first one. It is read again on opening after a change.
 - Files open in the editor of `editor` in `config.lua`, or else in the program Windows has for .lua files (`openInEditor`).
-- The settings window writes `settings.tsv` beside it. `config.lua` counts first, and what it sets is gray in the window.
+- The settings window writes `settings.lua` beside it, with the calls of `config.lua` and what is not chosen as comments, so
+  lines can be copied over. `config.lua` counts first, and what it sets is gray in the window. An edit of `settings.lua` counts
+  too, until the window writes the file again.
 - With the environment variable `GLINT_DATA` another data folder is used, to try things without the owner's history.
 
 ## Shape

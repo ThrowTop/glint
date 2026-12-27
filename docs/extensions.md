@@ -21,8 +21,9 @@ end)
   its icon, preview and the usual actions with it.
 - `launcher.filesActions` does it for several files, marked with Ctrl+Space.
 - `launcher.home` gives rows for the empty panel. It is asked while the panel is open only, so its rows come a moment later.
-- `launcher.start` does what the launcher finds by a title and `launcher.set` changes its settings, so an item in
-  `config.lua` can do several things at once.
+- `launcher.start` does what the launcher finds by a title and `launcher.set` changes its settings (`launcher.get`
+  reads them), so an item in `config.lua` can do several things at once.
+- `require("json")` is built in: our own reader and writer in C++ (`src/lua/json.cpp`), about 260 MB/s and 340 MB/s.
 - `launcher.on` is told when the launcher opens or closes and what is chosen, such as another look in the evening. Without
   such a function in any extension nothing is sent.
 - `config.lua` can use all of these too, for what is not worth a folder of its own.

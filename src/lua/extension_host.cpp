@@ -152,11 +152,13 @@ std::pair<std::string, std::string> splitCommand(std::string_view text) {
 }
 
 ExtensionHost::ExtensionHost(
-    std::vector<std::filesystem::path> folders, std::filesystem::path storage, Settings settings, Callbacks callbacks)
+    std::vector<std::filesystem::path> folders, std::filesystem::path storage, Settings settings, Callbacks callbacks,
+    Settings launcherSettings)
     : folders_(std::move(folders)),
       storage_(std::move(storage)),
       settings_(std::move(settings)),
       callbacks_(std::move(callbacks)),
+      launcherSettings_(std::move(launcherSettings)),
       thread_([this] { work(); }) {}
 
 ExtensionHost::~ExtensionHost() {

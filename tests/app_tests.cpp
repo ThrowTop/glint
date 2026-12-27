@@ -102,9 +102,34 @@ void testConfig() {
                config.extensions["emoji"] == "false" && config.extensions["web"] == "true",
         "also for extensions");
     expect(loadConfig(root / "config" / "none.lua", choices).results == 5, "There can be only choices");
-    expect(saveChoices(root / "config" / "settings.tsv", choices) &&
-               loadChoices(root / "config" / "settings.tsv") == choices,
-        "Choices are kept");
+    const auto chosen = root / "config" / "settings.lua";
+    Choices odd = choices;
+    odd["font"] = "A \"b\" \\c\n\t1";
+    odd["a-b"] = "007";
+    odd["preview"] = "true";
+    odd["alias:v \"s"] = "C:\\x";
+    expect(saveChoices(chosen, odd) && loadChoices(chosen) == odd, "Choices are kept");
+    expect(loadConfig(chosen).results == 5 && loadConfig(chosen).preview && loadConfig(chosen).extensions["emoji"] == "false",
+        "Their file can be config.lua too");
+    expect(saveChoices(chosen, {}) && loadChoices(chosen) == Choices(), "There can be none");
+    expect(loadConfig(root / "config" / "none.lua", settingsOf({})).problems.empty() &&
+               settingsOf(loadConfig(root / "config" / "none.lua", settingsOf(config))) == settingsOf(config),
+        "Every setting has a text that is read again");
+    replaceFile(chosen, "launcher.settings {");
+    expect(!loadChoices(chosen) && !loadChoices(chosen).error().empty() && loadChoices(root / "none.lua").error().empty(),
+        "A mistake in it is told");
+    replaceFile(root / "config" / "get.lua", R"(
+        local json = require("json")
+        launcher.settings { preview = not launcher.get("preview"), width = launcher.get().width + 20 }
+        local value, problem = json.decode('{"a": [1, nul]}')
+        assert(value == nil and problem == "no JSON at character 11", problem)
+        local list = json.decode('[1, null, "\\u00e9x\\n"]', json.null)
+        assert(#list == 3 and list[2] == json.null and list[3] == "éx\n")
+        assert(json.decode("null") == nil and json.encode { a = json.null } == '{"a":null}')
+        assert(json.encode({ { 1.5, "a\"b\1" }, {} }, 2) == '[\n  [\n    1.5,\n    "a\\"b\\u0001"\n  ],\n  []\n]'))");
+    config = loadConfig(root / "config" / "get.lua");
+    expect(config.problems.empty() && config.preview && config.width == 700,
+        config.problems.empty() ? "config.lua reads settings" : config.problems.front());
     expect(loadConfig(file, {{"alias:vs", "Visual Studio"}}).aliases == std::vector<Alias>{{"vs", "Visual Studio", ""}},
         "An alias can be a choice");
     replaceFile(root / "alias.lua", "launcher.alias('VS', 'Code')");
@@ -342,6 +367,10 @@ void testWaiting() {
             launcher.save({ text = query, list = { 1, 2.5, true } })
             return { { title = before and before.text .. #before.list or "nothing" } }
         end)
+        launcher.command("setget", function()
+            launcher.set("width", 900)
+            return { { title = tostring(launcher.get("width")) .. tostring(launcher.get("tint")) .. type(launcher.get()) } }
+        end)
         launcher.command("json", function()
             local value = launcher.decode('{"a":[1,{"b":"\\u00e9\\n"}],"c":null,"d":-1.5e2}')
             return { { title = value.a[2].b .. value.d }, { title = launcher.encode { 1, "\"x\"" } },
@@ -365,7 +394,7 @@ void testWaiting() {
     Host host({root / "extensions"});
     auto rows = host.ask("wait x");
     expect(rows.size() == 1 && rows[0].title == "late x" && host.shows() == 2, "Rows can come first and be replaced");
-    expect(host.commands().size() == 10 && std::ranges::contains(host.commands(), ExtensionCommand{.keyword = "wait",
+    expect(host.commands().size() == 11 && std::ranges::contains(host.commands(), ExtensionCommand{.keyword = "wait",
                                                                                       .extension = "work",
                                                                                       .title = "Works",
                                                                                       .subtitle = "for a test",
@@ -395,6 +424,7 @@ void testWaiting() {
     expect(host.ask("written ").at(0).title == "nil missing 4", "A file with any name is written and read as it is");
     expect(host.ask("saved Ж").at(0).title == "nothing" && host.ask("saved y").at(0).title == "Ж3",
         "Saved data comes back");
+    expect(host.ask("setget ").at(0).title == "900niltable", "A changed setting is read back");
     rows = host.ask("json ");
     expect(rows.size() == 3 && rows[0].title == "é\n-150" && rows[1].title == "[1,\"\\\"x\\\"\"]" &&
                rows[2].title == "nil",
@@ -756,6 +786,20 @@ void testWindows() {
         std::println("{} time: {} items and {} icons in {:.0f} ms", round, session.itemCount(),
             session.icons().icons.size(), seconds(start) * 1000);
     }
+    session.choose("results", "5");
+    const auto chosen = root / "data" / "settings.lua";
+    const std::string written = readFile(chosen).value_or("");
+    expect(written.contains("\n    results = 5,\n") && written.contains("\n    -- width = 680,\n"),
+        "The choices are written as Lua, with the other settings as comments");
+    replaceFile(chosen, "launcher.settings { width = 900 }");
+    session.refresh();
+    loop.runWhile([&] { return session.refreshing(); });
+    expect(session.config().width == 900 && session.config().results == 8, "What is written there by hand counts");
+    replaceFile(chosen, "launcher.settings {");
+    session.refresh();
+    loop.runWhile([&] { return session.refreshing(); });
+    expect(session.config().width == 900 && !session.config().problems.empty(), "A mistake there changes nothing");
+    session.choose("width", std::nullopt);
     size_t without = 0;
     for (const char letter : std::string_view("abcdefghijklmnopqrstuvwxyz")) {
         session.setQuery(std::string(1, letter));
