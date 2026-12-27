@@ -45,7 +45,8 @@ Not tried: Modify with the owner's real editor, and global shortcuts of extensio
 When the owner says not to stop, go on with the queue without a closing report.
 
 Look with `tools/trial-panel.ps1`: a trial copy on a hidden desktop, its data apart, no real keys. A copy with `GLINT_DATA` set
-runs beside the one in use. Notifications of a trial are real ones and show on the owner's screen.
+runs beside the one in use. It opens nothing, only writes `opened.txt` in its data: a browser once
+started on that desktop took all addresses of the PC unseen. Notifications of a trial are real ones and show on the owner's screen.
 
 **Real keys only while a window of ours is in front** (one Escape too many went to the owner's Paint), and not while the owner
 works. **At the end Glint runs again without `GLINT_DATA`.**
@@ -69,7 +70,6 @@ works. **At the end Glint runs again without `GLINT_DATA`.**
 
 ## Queue
 
-1. Whether Ctrl+G should count everywhere in Windows: offered to the owner (`glint.hotkey`), it would take the key from editors.
 2. What the owner finds while using it: this goes first.
 3. More ideas of its own.
 4. Live glass, once it no longer hides the launcher from OBS and screenshots.

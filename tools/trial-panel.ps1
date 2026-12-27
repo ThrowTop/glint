@@ -2,7 +2,8 @@
 .SYNOPSIS
 Pictures of the panel without disturbing whoever uses the PC: a trial copy of the launcher runs on a desktop of its own
 that is never shown, with its own data, and gets its keys as messages to its window. No real key or click, no focus taken.
-The one in use goes on. What it does to the PC is real all the same: do not press Enter on what changes something.
+The one in use goes on. What would open a program, file or address is only written to opened.txt in its data. All else
+is real: do not press Enter on what changes something.
 
 Once closed, by an action too, it does not open again there: start another. {ctrl+g} holds Ctrl for one key.
 A letter right after a key that was handled is lost, so send it twice. Times are not those of the real screen (test-panel.ps1).

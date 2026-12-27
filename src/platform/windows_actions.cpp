@@ -19,6 +19,7 @@
 #include <chrono>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <format>
 #include <functional>
 #include <future>
@@ -52,6 +53,12 @@ std::wstring withBackslashes(std::wstring target) {
 }
 
 bool execute(const std::wstring& file, const std::wstring& arguments, const wchar_t* verb, int show) {
+    // A trial runs on a desktop that nobody sees. A browser that started there would take every address opened later, by
+    // any program, so it only writes down what it would open.
+    if (wchar_t trial[MAX_PATH] = L""; GetEnvironmentVariableW(L"GLINT_DATA", trial, MAX_PATH)) {
+        std::ofstream(std::filesystem::path(trial) / L"opened.txt", std::ios::app) << toUtf8(file + L" " + arguments) << '\n';
+        return true;
+    }
     // In the file's own folder, as from Explorer; some programs look for their parts there.
     const std::filesystem::path path = file;
     const std::wstring folder = path.is_absolute() ? path.parent_path().wstring() : L"";

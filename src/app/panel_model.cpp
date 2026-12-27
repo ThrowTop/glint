@@ -350,6 +350,11 @@ void PanelModel::request(Shortcut::Request what) {
     const std::string use =
         what.shortcut && what.shortcut <= hotkeys_.size() ? hotkeys_[what.shortcut - 1].use : std::string();
     if (use.starts_with("run ")) {
+        // With the panel open it is about what is typed there, as a key of the panel.
+        if (shown_) {
+            command(use);
+            return;
+        }
         if (!session_.run(use.substr(4)))
             MessageBeep(MB_ICONWARNING);
         return;
