@@ -40,6 +40,7 @@ struct LauncherApp : App<LauncherApp> {
 int main() {
     if (!launcher::isOnlyLauncher())
         return 0;
+    launcher::workInHomeFolder();
     launcher::PanelModel panel;
     model = &panel;
     DispatchQueue::main.async([] { model->start(); });

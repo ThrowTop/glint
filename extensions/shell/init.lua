@@ -63,7 +63,9 @@ local function rowFor(command, subtitle)
             end },
             { title = "Run in a Terminal", symbol = "macwindow", shortcut = "ctrl+enter", action = function()
                 remember(command)
-                launcher.run(shell, { "-NoExit", "-Command", command })
+                local folder = launcher.settings.folder
+                local there = folder and "Set-Location -LiteralPath '" .. folder:gsub("'", "''") .. "'; " or ""
+                launcher.run(shell, { "-NoExit", "-Command", there .. command })
             end },
             { title = "Change", symbol = "pencil", query = "> " .. command },
         },

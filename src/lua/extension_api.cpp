@@ -3,6 +3,7 @@
 #include "core/store.h"
 #include "lua/json.h"
 #include "platform/windows_actions.h"
+#include "platform/windows_database.h"
 #include "platform/windows_desktop.h"
 #include "platform/windows_program.h"
 #include "platform/windows_web.h"
@@ -406,6 +407,43 @@ int fetch(lua_State* state) {
     return lua_yield(state, 0);
 }
 
+// Rows as tables by the names of the columns, or nil and why not.
+int database(lua_State* state) {
+    luaL_checkstring(state, 1);
+    luaL_checkstring(state, 2);
+    if (!canWait(state))
+        return luaL_error(state, onlyInHandlers);
+    waiting(state,
+        [file = text(state, 1), question = text(state, 2),
+            values = lua_istable(state, 3) ? texts(state, 3) : std::vector<std::string>()](
+            std::stop_token stop, const auto&) -> LuaResults {
+            return [answer = askDatabase(file, question, values, stop)](lua_State* state) {
+                if (!answer.error.empty()) {
+                    lua_pushnil(state);
+                    push(state, answer.error);
+                    return 2;
+                }
+                lua_createtable(state, static_cast<int>(answer.rows.size()), 0);
+                for (size_t i = 0; i < answer.rows.size(); ++i) {
+                    lua_createtable(state, 0, static_cast<int>(answer.columns.size()));
+                    for (size_t j = 0; j < answer.columns.size(); ++j) {
+                        push(state, answer.columns[j]);
+                        if (const auto number = std::get_if<double>(&answer.rows[i][j]))
+                            lua_pushnumber(state, *number);
+                        else if (const auto words = std::get_if<std::string>(&answer.rows[i][j]))
+                            push(state, *words);
+                        else
+                            lua_pushnil(state);
+                        lua_rawset(state, -3);
+                    }
+                    lua_rawseti(state, -2, static_cast<int>(i) + 1);
+                }
+                return 1;
+            };
+        });
+    return lua_yield(state, 0);
+}
+
 ProgramCall readCall(lua_State* state) {
     ProgramCall call;
     lua_settop(state, 1);
@@ -543,7 +581,7 @@ constexpr std::pair<const char*, lua_CFunction> api[] = {{"command", command}, {
     {"writeFile", writeWhole}, {"showFile", showFile}, {"copy", copy}, {"paste", paste}, {"clipboard", clipboard},
     {"processes", processes}, {"endProcess", endProcess}, {"windows", windows}, {"showWindow", showWindow},
     {"closeWindow", closeWindow}, {"userFolder", userFolder}, {"list", list}, {"decode", decode}, {"encode", encode},
-    {"wait", wait}, {"fetch", fetch}, {"execute", execute}, {"findFiles", findFiles},
+    {"wait", wait}, {"fetch", fetch}, {"database", database}, {"execute", execute}, {"findFiles", findFiles},
     {"clipboardHistory", clipboardHistoryOf}, {"restoreClipboard", restoreClipboard},
     {"deleteClipboard", deleteClipboard}, {"notify", notifyOwner}, {"openSettings", openSettings}};
 

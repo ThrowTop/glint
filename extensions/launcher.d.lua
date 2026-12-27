@@ -161,6 +161,14 @@ function launcher.readFile(path) end
 ---@return boolean
 function launcher.writeFile(path, content) end
 
+---Waits. Asks an SQLite file, which is only read, also while another program uses it. The rows are tables by the names of
+---the columns; nil and why when it cannot be asked.
+---@param file string
+---@param question string With "?1" and so on for the values.
+---@param values? string[]
+---@return table<string, string|number>[]?, string?
+function launcher.database(file, question, values) end
+
 ---Waits. Runs a program without a window until it ends; nil and why when it does not start.
 ---@param call launcher.Call
 ---@return { code: integer, output: string, errors: string }?, string?

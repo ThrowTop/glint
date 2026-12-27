@@ -7,10 +7,11 @@ launcher: build and test with little output.
 ./dev.ps1 test                     # build, then run the tests
 ./dev.ps1 rebuild                  # build from nothing
 ./dev.ps1 launch                   # build, then start it
+./dev.ps1 install                  # build, copy it to its own place and start it there
 ./dev.ps1 stop                     # end the one started from here
 #>
 param(
-    [ValidateSet('build', 'rebuild', 'test', 'launch', 'stop')]
+    [ValidateSet('build', 'rebuild', 'test', 'launch', 'install', 'stop')]
     [string]$Task = 'build'
 )
 
@@ -69,7 +70,24 @@ try {
     if ($Task -eq 'test') {
         Invoke-Step 'Tests' 'ctest' @('--test-dir', $work, '--output-on-failure', '--parallel', '6')
     }
-    if ($Task -eq 'launch' -or $running) { Start-Process -FilePath $program }
+    if ($Task -eq 'install') {
+        # So building does not stop the one in daily use.
+        $place = Join-Path $env:LOCALAPPDATA 'Programs/launcher'
+        $installed = Join-Path $place 'launcher.exe'
+        $old = @(Get-Process launcher -ErrorAction SilentlyContinue | Where-Object Path -EQ (Get-Item $installed -ErrorAction Ignore).FullName)
+        if ($old) {
+            $old | Stop-Process -Force
+            $old | Wait-Process -Timeout 10
+        }
+        New-Item -ItemType Directory -Force -Path $place | Out-Null
+        Copy-Item -LiteralPath $program -Destination $place -Force
+        # Anew, so what no longer comes with it goes. The owner's own are in the data folder.
+        $extensions = Join-Path $place 'extensions'
+        if (Test-Path -LiteralPath $extensions) { Remove-Item -LiteralPath $extensions -Recurse -Force }
+        Copy-Item -LiteralPath (Join-Path $output 'extensions') -Destination $extensions -Recurse
+        Start-Process -FilePath $installed
+        Write-Host "Installed in $place."
+    } elseif ($Task -eq 'launch' -or $running) { Start-Process -FilePath $program }
 } finally {
     Pop-Location
 }

@@ -11,16 +11,21 @@
 #include <tlhelp32.h>
 
 #include <cstring>
+#include <filesystem>
 
 namespace launcher {
 namespace {
 
 bool execute(const std::wstring& file, const std::wstring& arguments, const wchar_t* verb, int show) {
+    // In the file's own folder, as from Explorer; some programs look for their parts there.
+    const std::filesystem::path path = file;
+    const std::wstring folder = path.is_absolute() ? path.parent_path().wstring() : L"";
     SHELLEXECUTEINFOW info = {.cbSize = sizeof(info)};
     info.fMask = SEE_MASK_FLAG_NO_UI | SEE_MASK_NOASYNC;
     info.lpVerb = verb;
     info.lpFile = file.c_str();
     info.lpParameters = arguments.empty() ? nullptr : arguments.c_str();
+    info.lpDirectory = folder.empty() ? nullptr : folder.c_str();
     info.nShow = show;
     return ShellExecuteExW(&info) != FALSE;
 }

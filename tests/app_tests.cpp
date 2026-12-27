@@ -7,6 +7,7 @@
 #include "lua/flow_import.h"
 #include "lua/state.h"
 #include "platform/windows_actions.h"
+#include "platform/windows_database.h"
 #include "platform/windows_files.h"
 #include "platform/windows_program.h"
 
@@ -598,6 +599,20 @@ void testCommandLine() {
         "Arguments are quoted as programs take them apart");
 }
 
+void testDatabase() {
+    std::filesystem::create_directories(root);
+    const std::string file = toUtf8Text(root / "a #1.db");
+    const DatabaseAnswer missing = askDatabase(file, "SELECT 1", {}, {});
+    expect(!missing.error.empty() && !std::filesystem::exists(root / "a #1.db"), "A missing file is said and not made");
+    // The smallest there is: an empty file is an empty database.
+    replaceFile(root / "a #1.db", "");
+    const DatabaseAnswer answer = askDatabase(file, "SELECT ?1 AS word, 1.5 AS number, NULL AS none", {"it's"}, {});
+    expect(answer.error.empty() && answer.columns == std::vector<std::string>{"word", "number", "none"} &&
+               answer.rows == std::vector<std::vector<DatabaseValue>>{{"it's", 1.5, std::monostate()}},
+        "A database answers");
+    expect(!askDatabase(file, "SELEC", {}, {}).error.empty(), "A wrong question is an error");
+}
+
 void testProcesses() {
     const uint32_t self = GetCurrentProcessId();
     bool found = false;
@@ -685,8 +700,8 @@ void testWindows() {
 int main(int count, char** arguments) {
     constexpr std::pair<std::string_view, void (*)()> parts[] = {{"config", testConfig}, {"limit", testTimeLimit},
         {"extensions", testExtensions}, {"waiting", testWaiting}, {"session", testSession}, {"pages", testPages},
-        {"files", testFiles}, {"command", testCommandLine}, {"processes", testProcesses}, {"kill", testKill},
-        {"folder", testDataFolder}, {"windows", testWindows}};
+        {"files", testFiles}, {"command", testCommandLine}, {"database", testDatabase}, {"processes", testProcesses},
+        {"kill", testKill}, {"folder", testDataFolder}, {"windows", testWindows}};
     const std::string_view name = count == 2 ? arguments[1] : "";
     // What the kill part starts and ends.
     if (name == "wait") {

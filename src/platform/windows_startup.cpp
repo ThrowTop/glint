@@ -36,4 +36,10 @@ bool setStartsWithWindows(bool starts) {
         static_cast<DWORD>((value.size() + 1) * sizeof(wchar_t)));
 }
 
+void workInHomeFolder() {
+    wchar_t home[MAX_PATH] = L"";
+    if (GetEnvironmentVariableW(L"USERPROFILE", home, MAX_PATH))
+        SetCurrentDirectoryW(home);
+}
+
 } // namespace launcher
