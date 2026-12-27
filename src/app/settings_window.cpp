@@ -153,7 +153,7 @@ void SettingsWindow::look() {
             .disabled(config.written.contains("font"));
     });
     Section("Results", [&] {
-        Picker("Rows at most, from the next start",
+        Picker("Rows at most",
             choice(model, "results", [](const Config& now) { return std::to_string(now.results); }),
             [] {
                 for (int rows = 4; rows <= 14; ++rows)

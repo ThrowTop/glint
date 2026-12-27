@@ -65,6 +65,11 @@ public:
     void togglePreview();
 
     size_t visibleRows() const { return static_cast<size_t>(maximumRows_); }
+    // Of the window, with the most rows and the shadow around the panel.
+    aui::CGSize windowSize() const {
+        return {layout::width + layout::previewWidth + 2 * layout::margin,
+            layout::fieldHeight + layout::listHeight(visibleRows()) + layout::noticeHeight + 2 * layout::margin};
+    }
     // Read in a body, it runs again when a setting changes.
     const Config& config() const {
         (void)revision_.get();

@@ -177,6 +177,11 @@ void PanelModel::hide() {
 }
 
 void PanelModel::changed() {
+    if (const int rows = session_.config().results; rows != maximumRows_) {
+        maximumRows_ = rows;
+        if (const auto panel = window())
+            panel->setContentSize(windowSize());
+    }
     const bool finished = wasRefreshing_ && !session_.refreshing();
     wasRefreshing_ = session_.refreshing();
     if (finished) {

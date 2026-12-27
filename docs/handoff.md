@@ -36,5 +36,4 @@ end start it again without the variable.**
 
 ## Waiting for AUI
 
-Rows of `launcher` in AUI's `docs/aui-notes.md`: the height of a Toggle's row (long descriptions of extensions overlap), and
-resizing a window (a new number of rows counts from the next start).
+Nothing.

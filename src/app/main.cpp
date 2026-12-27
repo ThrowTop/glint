@@ -11,15 +11,12 @@ launcher::PanelModel* model = nullptr;
 
 struct LauncherApp : App<LauncherApp> {
     void body() {
-        namespace layout = launcher::layout;
         Window("Launcher", "launcher", [] { View<launcher::Panel>({.model = model}); })
             .windowStyle(WindowStyle::Plain)
             .windowLevel(WindowLevel::Floating)
             .windowGlassBackdrop(WindowGlassBackdrop::ScreenSnapshot)
             .defaultLaunchBehavior(SceneLaunchBehavior::Suppressed)
-            .defaultSize(layout::width + layout::previewWidth + 2 * layout::margin,
-                layout::fieldHeight + layout::listHeight(model->visibleRows()) + layout::noticeHeight +
-                    2 * layout::margin);
+            .defaultSize(model->windowSize().width, model->windowSize().height);
         Window("Launcher Settings", "settings", [] { View<launcher::SettingsWindow>({.model = model}); })
             .defaultLaunchBehavior(SceneLaunchBehavior::Suppressed)
             .defaultSize(760, 560);
