@@ -14,9 +14,9 @@ What is being worked on, so a new or compacted session can go on. Rewrite it wit
 
 ## Now
 
-The repository was moved here by a copy of `C:\custom\code\launcher` (same commits, all but `build`). First: compare the heads,
-look that nothing there is uncommitted or missing here, then delete that folder and its T3 project "launcher" (the owner asked
-for it), and take this paragraph out.
+The repository was moved here by a copy of `C:\custom\code\launcher` (all but `build`). First: look
+that its last commit (`e2e22ab`) is in the history here and nothing there is uncommitted, then delete that folder and its T3
+project "launcher" (the owner asked for it), and take this paragraph out.
 
 The queue, from the top. Everything up to the core customization (sizes, hotkeys that run, recall, `?`) is built.
 
