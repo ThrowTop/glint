@@ -15,7 +15,7 @@
 ---@class glint.Preview
 ---@field file? string A file, shown as what it is.
 ---@field text? string
----@field code? boolean The text in a font with equal widths.
+---@field code? boolean|"lua" The text in a font with equal widths; "lua" also gives it colors.
 
 ---@class glint.Row: glint.Action What the row itself says of an action is what Enter does.
 ---@field title string
@@ -126,6 +126,27 @@ glint.dataFolder = ""
 ---What the owner's config.lua gives this extension: `glint.extension("name", { ... })`. Empty otherwise.
 ---@type table
 glint.options = {}
+
+---@class glint.Option
+---@field title? string What the settings call it; otherwise its name.
+---@field about? string A line below the title.
+---@field default? boolean|number|string|string[] Also says which control it gets: a switch, a number, a text field, or a text
+---field for a list with commas.
+---@field min? number With `max` a number gets a slider.
+---@field max? number
+---@field step? number
+---@field choices? (string|number|{ [1]: string|number, [2]: string })[] A menu; `{ "a", "Title" }` shows another text than the value.
+---@field kind? "folder"|"file"|"color" For a text: a button that chooses one.
+---@field action? fun() Makes it a button, which does this and has no value.
+---@field label? string What is on that button.
+
+---Something the owner can set for this extension: it shows in the settings, below the extension's row. Gives its value: what
+---`config.lua` says, or what was set in the window, or `default`. Only while init.lua runs; after a change the extensions are
+---loaded again, so the value can be kept in a local.
+---@param name string
+---@param option glint.Option
+---@return any
+function glint.option(name, option) end
 
 ---@class glint.Settings
 ---@field hotkey string|nil "alt+space", which opens the launcher.

@@ -1,5 +1,4 @@
 -- "todo milk" writes something down to do; "todo" lists what is left. Enter ticks one off.
--- Options: home = true shows them on the empty panel.
 
 local function all() return glint.load() or {} end
 
@@ -41,7 +40,7 @@ glint.command("todo", { title = "To Do", subtitle = "Write down and tick off", s
         return rows
     end)
 
-if glint.options.home then
+if glint.option("home", { title = "On the empty panel", default = false }) then
     glint.home(function()
         local left = {}
         for _, row in ipairs(rowsOf("")) do

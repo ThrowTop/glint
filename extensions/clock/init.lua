@@ -1,8 +1,7 @@
 -- "time tokyo" tells the time in other places; "time" shows those of the settings. "time 15:00 tokyo" says when that is
 -- here. Daylight saving time comes from Windows' own list of time zones.
--- Options: places = { "London", "New York", "Tokyo" }
 
-local places = glint.options.places or { "London", "New York", "Los Angeles", "Tokyo", "Sydney" }
+local places = glint.option("places", { title = "Places", default = { "London", "New York", "Los Angeles", "Tokyo", "Sydney" } })
 -- Cities and countries that Windows' names of the zones do not have.
 local also = {
     ["new york"] = "Eastern Standard Time", ["boston"] = "Eastern Standard Time", ["miami"] = "Eastern Standard Time",

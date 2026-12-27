@@ -17,6 +17,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstring>
+#include <format>
 #include <mutex>
 
 namespace launcher {
@@ -106,10 +107,121 @@ int command(lua_State* state) {
     Extension& extension = extensionOf(state);
     command.shown.extension = extension.name;
     command.shown.index = extension.index;
+    if (const auto word = extension.words.find(command.shown.keyword); word != extension.words.end())
+        command.shown.was = std::exchange(command.shown.keyword, word->second);
     if (command.shown.title.empty())
         command.shown.title = extension.name;
     extension.commands[command.shown.keyword] = std::move(command);
     return 0;
+}
+
+constexpr char optionsTable[] = "glint.options";
+
+// Declares a setting and gives its value: the owner's, or else the one here.
+int option(lua_State* state) {
+    luaL_checkstring(state, 1);
+    luaL_checktype(state, 2, LUA_TTABLE);
+    static const char* const kinds[] = {"", "folder", "file", "color", nullptr};
+    lua_settop(state, 2);
+    lua_getfield(state, 2, "kind");
+    const int kind = luaL_checkoption(state, 3, "", kinds);
+    lua_getfield(state, 2, "action");
+    luaL_argcheck(state, lua_isnil(state, 4) || lua_isfunction(state, 4), 2, "action has to be a function");
+    lua_getfield(state, 2, "choices");
+    luaL_argcheck(state, lua_isnil(state, 5) || lua_istable(state, 5), 2, "choices have to be a table");
+    lua_getfield(state, 2, "default");
+    lua_getfield(state, LUA_REGISTRYINDEX, optionsTable);
+    lua_pushvalue(state, 1);
+    lua_rawget(state, 7);
+    // At 6 is the usual value, at 8 the owner's.
+    using Kind = ExtensionOption::Kind;
+    ExtensionOption option;
+    option.name = text(state, 1);
+    option.usual = optionAt(state, 6);
+    option.kind = !lua_isnil(state, 4)                              ? Kind::button
+                  : !lua_isnil(state, 5)                            ? Kind::choice
+                  : kind == 1                                       ? Kind::folder
+                  : kind == 2                                       ? Kind::file
+                  : kind == 3                                       ? Kind::color
+                  : std::holds_alternative<bool>(option.usual)      ? Kind::toggle
+                  : std::holds_alternative<double>(option.usual)    ? Kind::number
+                  : lua_istable(state, 6)                           ? Kind::list
+                                                                    : Kind::text;
+    lua_pushvalue(state, 2);
+    const auto number = [&](const char* name) -> std::optional<double> {
+        lua_getfield(state, 2, name);
+        const auto given = lua_isnumber(state, -1) ? std::optional(lua_tonumber(state, -1)) : std::nullopt;
+        lua_pop(state, 1);
+        return given;
+    };
+    option.title = stringField(state, "title");
+    if (option.title.empty())
+        option.title = option.name;
+    option.about = stringField(state, "about");
+    option.label = stringField(state, "label");
+    option.least = number("min");
+    option.most = number("max");
+    if (const auto step = number("step"); step && *step > 0)
+        option.step = *step;
+    lua_pop(state, 1);
+    for (size_t i = 1; option.kind == Kind::choice && i <= lua_objlen(state, 5); ++i) {
+        lua_rawgeti(state, 5, static_cast<int>(i));
+        // { "value", "Title" }, or only the value.
+        std::string title;
+        if (lua_istable(state, -1)) {
+            lua_rawgeti(state, -1, 2);
+            title = text(state, -1);
+            lua_pop(state, 1);
+            lua_rawgeti(state, -1, 1);
+            lua_remove(state, -2);
+        }
+        OptionValue value = optionAt(state, -1);
+        if (title.empty())
+            title = text(state, -1);
+        option.choices.emplace_back(std::move(value), std::move(title));
+        lua_pop(state, 1);
+    }
+
+    Extension& extension = extensionOf(state);
+    option.extension = extension.name;
+    option.index = extension.index;
+    const bool known = std::ranges::contains(extension.options, option.name, &ExtensionOption::name);
+    if (option.kind == Kind::button) {
+        if (!known) {
+            lua_pushvalue(state, 4);
+            option.function = luaL_ref(state, LUA_REGISTRYINDEX);
+            extension.options.push_back(std::move(option));
+        }
+        return 0;
+    }
+    bool good = true;
+    switch (option.kind) {
+    case Kind::toggle: good = lua_isboolean(state, 8); break;
+    case Kind::number: good = lua_type(state, 8) == LUA_TNUMBER; break;
+    case Kind::list: good = lua_istable(state, 8); break;
+    case Kind::choice: good = lua_type(state, 8) == LUA_TNUMBER || lua_type(state, 8) == LUA_TSTRING; break;
+    default: good = lua_type(state, 8) == LUA_TSTRING; break;
+    }
+    if (!good && !lua_isnil(state, 8))
+        extension.report(std::format("the setting {} cannot be of the type {}", option.name, luaL_typename(state, 8)));
+    int result = good ? 8 : 6;
+    option.value = optionAt(state, result);
+    if (auto* const value = std::get_if<double>(&option.value); value && option.kind == Kind::number) {
+        const double inside = std::max(option.least.value_or(*value), std::min(option.most.value_or(*value), *value));
+        if (inside != *value) {
+            *value = inside;
+            lua_pushnumber(state, inside);
+            result = lua_gettop(state);
+        }
+    }
+    if (!known)
+        extension.options.push_back(std::move(option));
+    // glint.options has it from now on too.
+    lua_pushvalue(state, 1);
+    lua_pushvalue(state, result);
+    lua_rawset(state, 7);
+    lua_pushvalue(state, result);
+    return 1;
 }
 
 int item(lua_State* state) {
@@ -852,7 +964,7 @@ int openSettings(lua_State* state) {
     return 0;
 }
 
-constexpr std::pair<const char*, lua_CFunction> api[] = {{"command", command}, {"item", item}, {"query", query},
+constexpr std::pair<const char*, lua_CFunction> api[] = {{"command", command}, {"option", option}, {"item", item}, {"query", query},
     {"show", show}, {"activity", activity}, {"open", open}, {"edit", edit}, {"run", run}, {"readFile", readWhole},
     {"writeFile", writeWhole}, {"showFile", showFile}, {"copy", copy}, {"paste", paste}, {"clipboard", clipboard},
     {"processes", processes}, {"endProcess", endProcess}, {"windows", windows}, {"showWindow", showWindow},
@@ -935,6 +1047,22 @@ void ExtensionApi::install(Extension& extension) {
         lua_settop(state, 1);
         lua_newtable(state);
     }
+    lua_getfield(state, -1, "keywords");
+    if (lua_istable(state, -1)) {
+        lua_pushnil(state);
+        while (lua_next(state, -2)) {
+            if (lua_type(state, -2) == LUA_TSTRING && lua_type(state, -1) == LUA_TSTRING) {
+                std::string word = lowercase(lua_tostring(state, -1));
+                const std::string was = lowercase(lua_tostring(state, -2));
+                if (!word.empty() && !word.contains(' ') && word != was)
+                    extension.words[was] = std::move(word);
+            }
+            lua_pop(state, 1);
+        }
+    }
+    lua_pop(state, 1);
+    lua_pushvalue(state, -1);
+    lua_setfield(state, LUA_REGISTRYINDEX, optionsTable);
     lua_setfield(state, -2, "options");
     push(state, toUtf8Text(extension.lua.folder()));
     lua_setfield(state, -2, "folder");

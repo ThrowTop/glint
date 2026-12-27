@@ -98,7 +98,11 @@ std::vector<ExtensionRow> Extension::readRows(lua_State* state, uint64_t query) 
             lua_pushstring(state, "preview");
             lua_rawget(state, -2);
             if (lua_istable(state, -1))
-                row.preview = {filePath("file"), stringField(state, "text"), booleanField(state, "code")};
+                {
+                // true, or "lua".
+                const std::string code = stringField(state, "code");
+                row.preview = {filePath("file"), stringField(state, "text"), booleanField(state, "code"), code == "lua"};
+            }
             else if (lua_isstring(state, -1))
                 row.preview.text = lua_tostring(state, -1);
             lua_pop(state, 1);
@@ -198,6 +202,10 @@ void ExtensionHost::run(const ExtensionCommand& item) {
         runs_.push_back({item.index, 0, {.function = item.function}});
     }
     wake_.notify_one();
+}
+
+void ExtensionHost::run(const ExtensionOption& button) {
+    run(ExtensionCommand{.function = button.function, .index = button.index});
 }
 
 void ExtensionHost::closed() { files_.forget(); }
@@ -309,7 +317,8 @@ std::map<std::string, std::filesystem::path> findExtensions(const std::vector<st
 }
 
 void ExtensionHost::load(
-    const std::string& name, const std::filesystem::path& file, std::vector<ExtensionCommand>& commands) {
+    const std::string& name, const std::filesystem::path& file, std::vector<ExtensionCommand>& commands,
+    std::vector<ExtensionOption>& options) {
     auto extension = std::make_unique<Extension>(name, file.parent_path(), extensions_.size(), *this);
     ExtensionApi::install(*extension);
     const bool config = file.filename() == "config.lua";
@@ -326,6 +335,7 @@ void ExtensionHost::load(
     for (const auto& [keyword, command] : extension->commands)
         commands.push_back(command.shown);
     commands.append_range(extension->items);
+    options.append_range(extension->options);
     extensions_.push_back(std::move(extension));
 }
 
@@ -333,18 +343,21 @@ void ExtensionHost::load() {
     constexpr std::string_view ownCommands[] = {
         ".command", ".item", ".query", ".fileActions", ".filesActions", ".home", ".on("};
     std::vector<ExtensionCommand> commands;
+    std::vector<ExtensionOption> options;
     for (const auto& [name, folder] : findExtensions(folders_)) {
         if (stop_)
             return;
         if (const auto setting = settings_.find(name); setting != settings_.end() && setting->second == "false")
             continue;
-        load(name, folder / "init.lua", commands);
+        load(name, folder / "init.lua", commands, options);
     }
     const std::filesystem::path config = storage_.parent_path() / "config.lua";
     if (const auto content = readFile(config);
         content && std::ranges::any_of(ownCommands, [&](const auto& name) { return content->contains(name); }))
-        load("config", config, commands);
+        load("config", config, commands, options);
     hooked_ = std::ranges::any_of(extensions_, [](const auto& extension) { return !extension->hooks.empty(); });
+    if (callbacks_.options)
+        callbacks_.options(std::move(options));
     callbacks_.commands(std::move(commands));
 }
 
@@ -412,7 +425,8 @@ void ExtensionHost::act(const Run& run) {
         return;
     Extension& extension = *extensions_[run.extension];
     if (!run.query) {
-        if (std::ranges::contains(extension.items, run.action.function, &ExtensionCommand::function))
+        if (std::ranges::contains(extension.items, run.action.function, &ExtensionCommand::function) ||
+            std::ranges::contains(extension.options, run.action.function, &ExtensionOption::function))
             start(extension, run.action.function, nullptr, 0, 0, false);
         return;
     }

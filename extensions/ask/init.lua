@@ -1,5 +1,6 @@
 -- "ask question" asks Claude through its own program (claude). Nothing is sent before Enter, and it counts toward your use.
--- Options: model = "haiku"
+
+local model = glint.option("model", { title = "Model", choices = { { "haiku", "Haiku" }, { "sonnet", "Sonnet" }, { "opus", "Opus" } }, default = "haiku" })
 
 local function answer(question)
     local text
@@ -8,7 +9,7 @@ local function answer(question)
         if not text then
             glint.show { { title = "Thinking", subtitle = question, symbol = "wand.and.stars" } }
             local result, problem = glint.execute { program = "claude", folder = os.getenv("TEMP"), arguments = { "-p",
-                "--model", glint.options.model or "haiku", "--tools", "", "--append-system-prompt",
+                "--model", model, "--tools", "", "--append-system-prompt",
                 "Answer in plain text without Markdown, as short as the question allows." }, input = question }
             text = result and (result.output ~= "" and result.output or result.errors) or problem or ""
         end

@@ -9,6 +9,7 @@
 #include "lua/extension_host.h"
 #include "platform/windows_desktop.h"
 #include "platform/windows_folders.h"
+#include "platform/windows_text.h"
 
 #include <algorithm>
 #include <atomic>
@@ -100,8 +101,8 @@ public:
         std::string query;
         std::optional<Row> origin;
         size_t left = 0; // the row below from which it was opened
-        // What it lists: the search, the origin's actions and what extensions can do with its file, or what an extension's function gives.
-        enum class Kind { search, actions, extension } kind = Kind::search;
+        // What it lists: the search, the origin's actions and what extensions can do with its file, what an extension's function gives, or the activities.
+        enum class Kind { search, actions, extension, tasks } kind = Kind::search;
         size_t extension = 0;
         int function = 0;
 
@@ -148,14 +149,41 @@ public:
     // Takes over aliases, the font and programs kept on top. Says what came of it.
     std::string importFlow();
 
+    // A word that calls an extension.
+    struct Keyword {
+        std::string was, now; // in its file, and as the owner has it
+        std::string other;    // another extension that it calls too
+    };
     struct ExtensionInfo {
         std::string name;
         std::string about; // the comment its init.lua begins with
-        std::string keywords; // that call it: "startup, service"; empty when it has none
+        std::vector<Keyword> keywords;
+        std::vector<ExtensionOption> options; // none while it is off
         bool on = true;
-        bool own = false; // in the data folder, not one that comes with the launcher
+        bool own = false;     // in the data folder
+        bool bundled = false; // one of this name came with the launcher
     };
     std::vector<ExtensionInfo> extensions() const;
+    // Gives a word that calls an extension another one in its place, or itself again when that is empty.
+    void nameKeyword(const std::string& extension, const std::string& was, const std::string& now);
+    void press(const ExtensionOption& button) { extensions_->run(button); }
+    // Copies one that came with the launcher into the data folder, where it counts instead and can be changed. Returns
+    // what went wrong.
+    std::optional<std::string> modify(const std::string& extension);
+    // The way back; the owner's copy goes into the recycle bin.
+    std::optional<std::string> revert(const std::string& extension);
+    std::filesystem::path folderOf(const std::string& extension) const { return folders_.data / L"extensions" / toWide(extension); }
+    // Puts the activities on top. False when there are none.
+    bool showTasks();
+    // Ends one that goes on.
+    void stopTask(uint64_t activity) { extensions_->stop(activity & 0xffffffff); }
+    // Work of extensions, also some that has ended. What is chosen for them counts once it has ended, because loading them
+    // again would end it.
+    const std::vector<Activity>& activities() const { return activities_; }
+    bool startsLater() const { return startsLater_; }
+    bool loadsExtensions() const { return loadingCommands_ || startsLater_; }
+    // The query with the owner's word in place of an extension's own.
+    std::string renamed(std::string query) const;
 
     const Choices& choices() const { return choices_; }
     const Folders& folders() const { return folders_; }
@@ -243,6 +271,7 @@ private:
     void readData();
     void loadConfiguration();
     void startExtensions();
+    void startExtensionsSoon();
     void setItems(std::vector<Item> items);
     void takeRows(uint64_t query, size_t handler, std::vector<ExtensionRow> rows);
     void takeAnswered(uint64_t query);
@@ -267,7 +296,9 @@ private:
     std::string stamp_;         // of the configuration and extensions in use
     std::vector<Item> indexed_; // without aliases
     std::vector<ExtensionCommand> commands_;
+    std::vector<ExtensionOption> options_;
     size_t commandLoads_ = 0;
+    bool startsLater_ = false;
     bool unsaved_ = false; // choices
     bool loadingCommands_ = false; // those of before are still shown
     std::string chosenMeanwhile_;  // the id of one of them, which runs once they are there

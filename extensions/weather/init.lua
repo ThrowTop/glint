@@ -1,4 +1,6 @@
--- "weather amsterdam", from open-meteo.com. Options: place = "Amsterdam"
+-- "weather amsterdam", from open-meteo.com.
+
+local place = glint.option("place", { title = "Place", about = "When none is typed" })
 
 local kinds = {
     [0] = { "Clear", "☀️" }, [1] = { "Mostly clear", "🌤️" }, [2] = { "Partly cloudy", "⛅" }, [3] = { "Cloudy", "☁️" },
@@ -20,7 +22,7 @@ local function get(address)
 end
 
 glint.command("weather", { title = "Weather", subtitle = "weather and a place", symbol = "sun.max" }, function(query)
-    query = query ~= "" and query or glint.options.place
+    query = query ~= "" and query or place
     if not query then return { { title = "Where?", subtitle = "weather and a place", symbol = "map" } } end
     glint.wait(0.35)
     local place, problem = get("https://geocoding-api.open-meteo.com/v1/search?count=1&name=" ..

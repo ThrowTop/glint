@@ -1,5 +1,4 @@
 -- "m" shows what is playing, in any program that Windows knows of. Enter pauses it or lets it go on.
--- Options: home = true, to have it on the empty panel too while something plays
 
 local function clock(seconds)
     if seconds >= 3600 then
@@ -56,7 +55,7 @@ glint.command("m", { title = "Now Playing", subtitle = "Music and videos", symbo
     return rows
 end)
 
-if glint.options.home then
+if glint.option("home", { title = "On the empty panel", about = "While something plays", default = false }) then
     glint.home(function()
         for _, media in ipairs(glint.media()) do
             if media.playing then return { list("")[1] } end

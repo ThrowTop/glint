@@ -1,5 +1,5 @@
 -- "g words" searches Google, "wiki", "gh", "yt" and others their places. For anything else a search is offered last.
--- Options: engines = { { keyword = "x", title = "Name", address = "https://.../?q=%s" } }, fallback = "g"
+-- Options: engines = { { keyword = "x", title = "Name", address = "https://.../?q=%s" } }
 
 local engines = {
     { keyword = "g", title = "Google", address = "https://www.google.com/search?q=%s" },
@@ -11,10 +11,13 @@ local engines = {
     { keyword = "maps", title = "Google Maps", address = "https://www.google.com/maps/search/%s" },
     { keyword = "img", title = "Google Images", address = "https://www.google.com/search?udm=2&q=%s" },
     { keyword = "steamdb", title = "SteamDB", address = "https://steamdb.info/search/?a=all&q=%s" },
-    { keyword = "npm", title = "npm", address = "https://www.npmjs.com/search?q=%s" },
     { keyword = "cpp", title = "cppreference", address = "https://duckduckgo.com/?q=site%3Acppreference.com+%s" },
 }
 for _, engine in ipairs(glint.options.engines or {}) do engines[#engines + 1] = engine end
+
+local choices = {}
+for i, engine in ipairs(engines) do choices[i] = { engine.keyword, engine.title } end
+local fallback = glint.option("fallback", { title = "For anything else", choices = choices, default = "g" })
 
 local function encode(text)
     return (text:gsub("[^%w%-._~]", function(c) return ("%%%02X"):format(c:byte()) end))
@@ -57,6 +60,6 @@ glint.query(function(query)
     end
     if #query < 3 or query:match("^%a:[\\/]") or query:match("^[>#%d(~]") then return end
     for _, engine in ipairs(engines) do
-        if engine.keyword == (glint.options.fallback or "g") then return { rowFor(engine, query) } end
+        if engine.keyword == fallback then return { rowFor(engine, query) } end
     end
 end)

@@ -19,6 +19,7 @@ struct Panel {
 
 private:
     void field();
+    void tasks();
     bool key(const aui::KeyPress& press);
     void list(const Session::Page& page, bool top, float height);
     void tiles(const Session::Page& page, bool top, float height);

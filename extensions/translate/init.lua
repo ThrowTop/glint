@@ -1,6 +1,5 @@
 -- "tr dutch good morning" translates through Google's web service; "tr good morning" into the first language of the
 -- settings. What is typed is sent there when typing pauses.
--- Options: to = { "en", "nl", "de" }
 
 local codes = { english = "en", dutch = "nl", german = "de", french = "fr", spanish = "es", portuguese = "pt", italian = "it",
     russian = "ru", polish = "pl", japanese = "ja", chinese = "zh-CN", korean = "ko", arabic = "ar", turkish = "tr", swedish = "sv",
@@ -8,7 +7,7 @@ local codes = { english = "en", dutch = "nl", german = "de", french = "fr", span
     hindi = "hi", latin = "la", hebrew = "iw", thai = "th", vietnamese = "vi", indonesian = "id" }
 local names = {}
 for name, code in pairs(codes) do names[code] = name:gsub("^%l", string.upper) end
-local to = glint.options.to or { "en", "nl", "de", "fr", "es" }
+local to = glint.option("to", { title = "Languages", about = "The first one is the usual one", default = { "en", "nl", "de", "fr", "es" } })
 
 glint.command("tr", { title = "Translate", subtitle = "Through Google", symbol = "character.bubble", words = "language dutch german" },
     function(query)

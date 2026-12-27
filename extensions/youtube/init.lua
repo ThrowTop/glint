@@ -1,6 +1,5 @@
 -- "dl address" downloads a video or its sound with yt-dlp, from YouTube and the many other sites it knows. Without an
 -- address, the one on the clipboard is taken. It goes on while the launcher is closed and shows how far it is.
--- Options: folder = "D:/Videos" (otherwise Downloads)
 
 local about = {
     title = "Download Video",
@@ -9,7 +8,7 @@ local about = {
     words = "youtube yt-dlp mp3 mp4 audio",
 }
 
-local folder = glint.options.folder or glint.userFolder("downloads")
+local folder = glint.option("folder", { title = "Folder", kind = "folder", default = glint.userFolder("downloads") })
 
 local function sizeText(bytes)
     if bytes >= 2 ^ 30 then return ("%.1f GB"):format(bytes / 2 ^ 30) end

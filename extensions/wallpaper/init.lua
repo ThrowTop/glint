@@ -1,5 +1,4 @@
 -- "wall mountains" finds wallpapers on wallhaven.cc. Enter puts one on the desktop; it is kept in Pictures\Wallpapers.
--- Options: folder = "D:/Wallpapers", least = "2560x1440"
 
 local ffi = require("ffi")
 ffi.cdef [[
@@ -7,7 +6,8 @@ int SystemParametersInfoW(unsigned action, unsigned number, const wchar_t* text,
 int MultiByteToWideChar(unsigned page, unsigned flags, const char* text, int length, wchar_t* wide, int room);
 ]]
 local user32 = ffi.load("user32")
-local folder = glint.options.folder or glint.userFolder("pictures") .. "\\Wallpapers"
+local folder = glint.option("folder", { title = "Folder", kind = "folder", default = glint.userFolder("pictures") .. "\\Wallpapers" })
+local least = glint.option("least", { title = "Smallest size", choices = { "1920x1080", "2560x1440", "3840x2160" }, default = "1920x1080" })
 
 local function onDesktop(path)
     local wide = ffi.new("wchar_t[1024]")
@@ -38,7 +38,7 @@ glint.command("wall", { title = "Wallpapers", subtitle = "From wallhaven.cc", sy
     function(query)
         glint.wait(0.35)
         local answer, problem = glint.fetch("https://wallhaven.cc/api/v1/search?purity=100&atleast="
-            .. (glint.options.least or "1920x1080") .. (query == "" and "&sorting=toplist" or "&sorting=relevance&q=")
+            .. least .. (query == "" and "&sorting=toplist" or "&sorting=relevance&q=")
             .. query:gsub("[^%w]", function(c) return ("%%%02X"):format(c:byte()) end))
         local found = answer and answer.ok and glint.decode(answer.body)
         if not found then

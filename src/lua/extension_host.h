@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/config.h"
 #include "platform/windows_files.h"
 
 #include <lua.hpp>
@@ -39,6 +40,7 @@ struct ExtensionPreview {
     std::string file; // shown as what it is
     std::string text;
     bool code = false; // the text, in a font with equal widths
+    bool lua = false;  // and in the colors of Lua
     bool operator==(const ExtensionPreview&) const = default;
 };
 
@@ -64,6 +66,7 @@ struct ExtensionRow {
 // What the search finds of an extension: the word that calls it, or something it does at once.
 struct ExtensionCommand {
     std::string keyword; // empty for an item
+    std::string was; // the keyword its file gives, where the owner has another one in its place
     std::string extension;
     int function = 0; // of an item
     std::string title;
@@ -76,6 +79,22 @@ struct ExtensionCommand {
     // Shortcuts it would like: in the panel, and everywhere. The owner's choice counts before them.
     std::string key, hotkey;
     bool operator==(const ExtensionCommand&) const = default;
+};
+
+// A setting of an extension, for the settings window.
+struct ExtensionOption {
+    enum class Kind { toggle, number, choice, text, list, folder, file, color, button };
+    std::string extension;
+    std::string name;
+    std::string title, about;
+    Kind kind = Kind::text;
+    OptionValue value, usual; // as it is now, and without the owner
+    std::optional<double> least, most; // of a number
+    double step = 1;
+    std::vector<std::pair<OptionValue, std::string>> choices; // with their titles
+    std::string label; // of the button
+    int function = 0;  // of the button
+    size_t index = 0;  // of the extension
 };
 
 // The first word, in small letters, and what follows it. Both empty while no space ends the first word: "kill" can still
@@ -107,6 +126,8 @@ public:
     struct Callbacks {
         // The commands, once all extensions are loaded.
         std::function<void(std::vector<ExtensionCommand>)> commands;
+        // Before them, the settings that the extensions have. Can be left out.
+        std::function<void(std::vector<ExtensionOption>)> options;
         // The rows of one handler for a query, in place of those it gave before.
         std::function<void(uint64_t query, size_t handler, std::vector<ExtensionRow> rows)> rows;
         // No more rows come for the query.
@@ -157,6 +178,8 @@ public:
 
     // Does what an item does.
     void run(const ExtensionCommand& item);
+    // Does what the button among an extension's settings is for.
+    void run(const ExtensionOption& button);
     // The panel has closed: what was only kept to answer faster can go.
     void closed();
     // Something extensions can wait for has happened: "open", "close" or "choose" with a title.
@@ -221,7 +244,8 @@ private:
     void work();
     void load();
     // Runs a file and keeps the extension if that works.
-    void load(const std::string& name, const std::filesystem::path& file, std::vector<ExtensionCommand>& commands);
+    void load(const std::string& name, const std::filesystem::path& file, std::vector<ExtensionCommand>& commands,
+        std::vector<ExtensionOption>& options);
     void answer(Query query);
     void act(const Run& run);
     void take(const Event& event);

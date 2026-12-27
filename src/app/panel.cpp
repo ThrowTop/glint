@@ -2,8 +2,10 @@
 
 #include "app/colors.h"
 #include "app/keys.h"
+#include "app/lua_syntax.h"
 
 #include <algorithm>
+#include <format>
 #include <optional>
 #include <string>
 
@@ -31,6 +33,14 @@ void picture(const NSImage& image, const std::string& symbol, float size, ShapeS
             .foregroundStyle(style)
             .frame({.width = size, .height = size});
     }
+}
+
+// AUI's have keywords and texts in nearly the same red.
+SyntaxTheme codeColors() {
+    SyntaxTheme theme = SyntaxTheme::automatic();
+    theme[SyntaxToken::String] = Color::Orange;
+    theme[SyntaxToken::Function] = Color::Cyan;
+    return theme;
 }
 
 // Of the selected row.
@@ -116,6 +126,52 @@ struct RowView {
             .foregroundStyle(secondary())
             .lineLimit(1)
             .truncationMode(TextTruncationMode::Middle);
+    }
+};
+
+// Work that goes on, above the panel. A click shows all of it, and the cross ends it.
+struct TaskView {
+    struct Props {
+        PanelModel* model;
+        uint64_t id;
+        std::string title, text;
+        double progress;
+        bool glass;
+        std::optional<Color> color; // the glass's tint, or the background without it
+        bool operator==(const Props&) const = default;
+    } props;
+
+    void body() {
+        HStack({.alignment = VerticalAlignment::Center, .spacing = 8}, [&] {
+            HStack({.alignment = VerticalAlignment::Center, .spacing = 8}, [&] {
+                if (props.progress < 0)
+                    ProgressView().controlSize(ControlSize::Small);
+                Text(props.title).font(face(props.model, 12, Font::Weight::Medium)).lineLimit(1);
+                if (props.progress >= 0)
+                    ProgressView(props.progress).controlSize(ControlSize::Small).frame({.width = 72});
+                const std::string percent = props.progress >= 0 ? std::format("{:.0f} %", props.progress * 100) : "";
+                if (const std::string& said = percent.empty() ? props.text : percent; !said.empty())
+                    Text(said)
+                        .font(face(props.model, 12))
+                        .monospacedDigit()
+                        .foregroundStyle(ShapeStyle::Secondary)
+                        .lineLimit(1)
+                        .layoutPriority(1);
+            })
+                .contentShape(Rectangle{})
+                .onClick([this] { props.model->showTasks(); });
+            Image({.systemName = "xmark.circle.fill"})
+                .foregroundStyle(ShapeStyle::Secondary)
+                .contentShape(Rectangle{})
+                .onClick([this] { props.model->stopTask(props.id); });
+        })
+            .padding(Edge::Set::Horizontal, 12)
+            .frame({.height = Look::taskHeight})
+            .background(!props.glass && props.color ? ShapeStyle(*props.color) : ShapeStyle(Color::Clear), Capsule{})
+            .glassEffect(!props.glass  ? Glass::Identity
+                         : props.color ? Glass::Regular.tint(*props.color)
+                                       : Glass::Regular,
+                Capsule{});
     }
 };
 
@@ -419,10 +475,12 @@ void Panel::preview(const Shown& shown, float height) {
                     Text(shown.text)
                         .font(shown.code ? Font::system(11, Font::Weight::Regular, Font::Design::Monospaced)
                                          : face(props.model, 13))
+                        .textDecoration(SyntaxHighlighting(shown.lua ? &luaLine : &plainLine).theme(codeColors()))
                         .padding(10)
                         .frame({.maxWidth = infinity, .alignment = Alignment::Leading});
                 })
-                    .background(Color::Primary.withOpacity(0.05), RoundedRectangle{look.rowRadius})
+                    .background(shown.lua ? Color(NSColor::windowBackgroundColor).withOpacity(0.6) : Color::Primary.withOpacity(0.05),
+                        RoundedRectangle{look.rowRadius})
                     .clipShape(RoundedRectangle{look.rowRadius})
                     .frame({.maxWidth = infinity, .maxHeight = infinity});
             }
@@ -446,6 +504,41 @@ void Panel::preview(const Shown& shown, float height) {
         .frame({.width = Look::previewWidth, .height = height});
 }
 
+void Panel::tasks() {
+    PanelModel* model = props.model;
+    const bool glass = model->glass() != GlassSetting::none;
+    const Config& config = model->config();
+    const std::optional<Color> tint = colorOf(config.tint);
+    std::vector<TaskView::Props> shown;
+    size_t more = 0;
+    for (const Activity& activity : model->session().activities()) {
+        if (activity.state != Activity::State::running)
+            continue;
+        if (shown.size() == 3) {
+            ++more;
+            continue;
+        }
+        shown.push_back({.model = model,
+            .id = activity.id,
+            .title = activity.title,
+            .text = activity.text,
+            .progress = activity.progress,
+            .glass = glass,
+            .color = glass ? tint : colorOf(config.background).value_or(ShapeStyle::Background.color)});
+    }
+    HStack({.spacing = 8}, [&] {
+        ForEach(shown, &TaskView::Props::id, [](const TaskView::Props& task) {
+            View<TaskView>(TaskView::Props(task)).transition(Transition::opacity);
+        });
+        if (more)
+            Text(std::format("{} more", more)).font(face(model, 12)).foregroundStyle(ShapeStyle::Secondary);
+    })
+        .foregroundStyle(text(model->look()))
+        .animation(Animation::snappy(0.25f), shown.size())
+        .frame({.maxWidth = model->look().width, .alignment = Alignment::Center})
+        .frame({.height = Look::taskRoom, .alignment = Alignment::Top});
+}
+
 void Panel::body() {
     PanelModel* model = props.model;
     const std::vector<Session::Page>& pages = model->pages();
@@ -458,45 +551,51 @@ void Panel::body() {
     const Config& config = model->config();
     const std::optional<Color> tint = colorOf(config.tint);
     const std::optional<Color> border = glass ? std::nullopt : colorOf(config.border);
-    VStack({.spacing = 0},
-        [&] {
-            field();
-            HStack({.alignment = VerticalAlignment::Top, .spacing = 0},
-                [&] {
-                    lists(height);
-                    if (shown)
-                        preview(*shown, height);
-                })
-                .frame({.width = width - 2 * Look::padding, .height = height, .alignment = Alignment::TopLeading})
-                .clipped();
-            if (!notice.empty()) {
-                HStack({.alignment = VerticalAlignment::Center, .spacing = 8},
+    const auto panel = [&] {
+        VStack({.spacing = 0},
+            [&] {
+                field();
+                HStack({.alignment = VerticalAlignment::Top, .spacing = 0},
                     [&] {
-                        Image({.systemName = model->marking() ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"}).foregroundStyle(secondary(look));
-                        Text(notice).lineLimit(1).frame({.maxWidth = infinity, .alignment = Alignment::Leading});
+                        lists(height);
+                        if (shown)
+                            preview(*shown, height);
                     })
-                    .font(face(props.model, 12))
-                    .foregroundStyle(secondary(look))
-                    .padding(Edge::Set::Horizontal, 14)
-                    .frame({.height = Look::noticeHeight});
-            }
-        })
-        .padding(Edge::Set::Horizontal, Look::padding)
-        .frame({.width = width})
-        .foregroundStyle(text(look))
-        .background(glass ? ShapeStyle(Color::Clear)
-                          : ShapeStyle(colorOf(config.background).value_or(ShapeStyle::Background.color)),
-            RoundedRectangle{look.panelRadius()})
-        .overlay([&] {
-            if (border)
-                RoundedRectangle{look.panelRadius()}.strokeBorder(*border, 1);
-        })
-        .glassEffect(!glass ? Glass::Identity
-                     : tint ? Glass::Regular.tint(*tint)
-                            : Glass::Regular,
-            RoundedRectangle{look.panelRadius()})
-        .animation(Animation::snappy(0.2f), height)
-        .animation(Animation::snappy(0.28f), width)
+                    .frame({.width = width - 2 * Look::padding, .height = height, .alignment = Alignment::TopLeading})
+                    .clipped();
+                if (!notice.empty()) {
+                    HStack({.alignment = VerticalAlignment::Center, .spacing = 8},
+                        [&] {
+                            Image({.systemName = model->marking() ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"}).foregroundStyle(secondary(look));
+                            Text(notice).lineLimit(1).frame({.maxWidth = infinity, .alignment = Alignment::Leading});
+                        })
+                        .font(face(props.model, 12))
+                        .foregroundStyle(secondary(look))
+                        .padding(Edge::Set::Horizontal, 14)
+                        .frame({.height = Look::noticeHeight});
+                }
+            })
+            .padding(Edge::Set::Horizontal, Look::padding)
+            .frame({.width = width})
+            .foregroundStyle(text(look))
+            .background(glass ? ShapeStyle(Color::Clear)
+                              : ShapeStyle(colorOf(config.background).value_or(ShapeStyle::Background.color)),
+                RoundedRectangle{look.panelRadius()})
+            .overlay([&] {
+                if (border)
+                    RoundedRectangle{look.panelRadius()}.strokeBorder(*border, 1);
+            })
+            .glassEffect(!glass ? Glass::Identity
+                         : tint ? Glass::Regular.tint(*tint)
+                                : Glass::Regular,
+                RoundedRectangle{look.panelRadius()})
+            .animation(Animation::snappy(0.2f), height)
+            .animation(Animation::snappy(0.28f), width);
+    };
+    VStack({.spacing = 0}, [&] {
+        tasks();
+        panel();
+    })
         .scaleEffect(model->settled.get() ? 1.0f : 0.97f, UnitPoint::Top)
         .padding(Look::margin)
         .frame({.maxWidth = infinity, .maxHeight = infinity, .alignment = Alignment::Top})

@@ -1,6 +1,5 @@
 -- Puts the window in front into a half, a third or a corner of the screen: "Left Half", "Center", "Next Screen".
 -- With glint.hotkey("ctrl+alt+left", { run = "Left Half" }) in config.lua it happens without opening the launcher.
--- Options: gap = 0
 
 local ffi = require("ffi")
 ffi.cdef [[
@@ -16,7 +15,7 @@ ffi.cdef [[
     long DwmGetWindowAttribute(void* window, unsigned attribute, void* value, unsigned size);
 ]]
 local user, dwm = ffi.load("user32"), ffi.load("dwmapi")
-local gap = glint.options.gap or 0
+local gap = glint.option("gap", { title = "Gap", about = "Between the windows", default = 0, min = 0, max = 40, step = 2 })
 
 local function front()
     for _, window in ipairs(glint.windows()) do

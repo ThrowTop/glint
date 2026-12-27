@@ -1,8 +1,8 @@
 -- "beam" sends files to your other PCs, or to anyone with a link: those marked here, copied, or downloaded last. It is
 -- also among what can be done with any file.
--- Options: program = "C:/somewhere/beam.exe"
 
-local program = glint.options.program or os.getenv("LOCALAPPDATA") .. "\\Programs\\beam\\beam.exe"
+local program = glint.option("program", { title = "Program", kind = "file",
+    default = os.getenv("LOCALAPPDATA") .. "\\Programs\\beam\\beam.exe" })
 if not glint.info(program) then return end
 
 -- The paired PCs, asked from beam once and again each time "beam" is typed.

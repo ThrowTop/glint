@@ -1,7 +1,10 @@
 -- "rec" records the main monitor with ffmpeg, "rec 30" for 30 seconds. "Stop Recording" or stopping the activity ends it.
--- Options: folder = "D:/Recordings", rate = 60, sound = "name of a microphone as ffmpeg knows it"
 
-local folder = glint.options.folder or glint.userFolder("videos") .. "\\Recordings"
+local folder = glint.option("folder", { title = "Folder", kind = "folder", default = glint.userFolder("videos") .. "\\Recordings" })
+local rate = glint.option("rate", { title = "Pictures a second", choices = { 30, 60, 120 }, default = 60 })
+local sound = glint.option("sound", { title = "Microphone", about = "By the name ffmpeg has for it; without one there is no sound" })
+local encoder = glint.option("encoder", { title = "Made by", choices = { { "h264_nvenc", "Nvidia" }, { "h264_amf", "AMD" },
+    { "h264_qsv", "Intel" }, { "libx264", "The processor" } }, default = "h264_nvenc" })
 
 local function record(seconds)
     return function()
@@ -10,15 +13,15 @@ local function record(seconds)
         glint.activity { title = "Recording", text = "Starting" }
         glint.wait(0.4) -- the panel is gone by then
         local arguments = { "-hide_banner", "-nostdin", "-v", "error", "-progress", "pipe:1", "-f", "lavfi", "-i",
-            "ddagrab=framerate=" .. (glint.options.rate or 60) }
-        if glint.options.sound then
-            for _, each in ipairs { "-f", "dshow", "-i", "audio=" .. glint.options.sound } do arguments[#arguments + 1] = each end
+            "ddagrab=framerate=" .. rate }
+        if sound then
+            for _, each in ipairs { "-f", "dshow", "-i", "audio=" .. sound } do arguments[#arguments + 1] = each end
         end
         if seconds then
             arguments[#arguments + 1] = "-t"
             arguments[#arguments + 1] = tostring(seconds)
         end
-        for _, each in ipairs { "-c:v", glint.options.encoder or "h264_nvenc", "-cq", "23", "-c:a", "aac", file } do
+        for _, each in ipairs { "-c:v", encoder, "-cq", "23", "-c:a", "aac", file } do
             arguments[#arguments + 1] = each
         end
         local result, problem = glint.execute { program = "ffmpeg", arguments = arguments, line = function(line)

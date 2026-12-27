@@ -41,7 +41,7 @@ bool sameText(std::string_view a, std::string_view b) {
 // How the history knows a command or item.
 std::string idOf(const ExtensionCommand& command) {
     return command.keyword.empty() ? std::format("item:{}:{}", command.extension, command.title)
-                                   : "command:" + command.keyword;
+                                   : "command:" + (command.was.empty() ? command.keyword : command.was);
 }
 
 } // namespace
@@ -220,7 +220,7 @@ std::string Session::usualGlobalUse(std::string_view shortcut) const {
 std::string Session::titleOf(const std::string& use) const {
     if (const auto command = std::ranges::find(panelCommands, use, &PanelCommand::name); command != std::end(panelCommands))
         return std::string(command->title);
-    if (const auto command = std::ranges::find(commands_, use, useOf); command != commands_.end())
+    if (const auto command = std::ranges::find(commands_, use.starts_with("query ") ? "query " + renamed(use.substr(6)) : use, useOf); command != commands_.end())
         return command->title;
     const std::string what = use.substr(std::min(use.find(' ') + 1, use.size()));
     return use.starts_with("query ") ? std::format("Type \"{}\"", what) : what;
@@ -262,7 +262,7 @@ void Session::choose(const std::string& name, std::optional<std::string> value, 
     if (config_.aliases != before.aliases)
         setItems(std::move(indexed_));
     if (config_.extensions != before.extensions)
-        startExtensions();
+        startExtensionsSoon();
     callbacks_.changed();
 }
 
@@ -303,14 +303,21 @@ std::vector<Session::ExtensionInfo> Session::extensions() const {
         const auto setting = config_.extensions.find(name);
         ExtensionInfo info{.name = name, .on = setting == config_.extensions.end() || setting->second != "false",
             .own = folder.parent_path() == folders_.data / L"extensions"};
+        std::error_code error;
+        info.bundled = !info.own || std::filesystem::exists(folders_.extensions / folder.filename() / L"init.lua", error);
         std::ifstream file(folder / L"init.lua");
-        const auto keyword = [&](std::string_view word) {
-            info.keywords.append(info.keywords.empty() ? "" : ", ").append(word);
+        const auto keyword = [&](std::string was, std::string now) {
+            const auto other = std::ranges::find_if(
+                commands_, [&](const auto& command) { return command.keyword == now && command.extension != name; });
+            info.keywords.push_back({std::move(was), std::move(now), other == commands_.end() ? "" : other->extension});
         };
         for (const ExtensionCommand& command : commands_) {
             if (command.extension == name && !command.keyword.empty())
-                keyword(command.keyword);
+                keyword(command.was.empty() ? command.keyword : command.was, command.keyword);
         }
+        if (info.on)
+            std::ranges::copy_if(options_, std::back_inserter(info.options),
+                [&](const auto& option) { return option.extension == name; });
         // One that is switched off is not run, so its file says it.
         const bool known = !info.keywords.empty();
         std::string line;
@@ -326,7 +333,7 @@ std::vector<Session::ExtensionInfo> Session::extensions() const {
             if (const size_t at = line.find(command); at != std::string::npos && line.find_first_of(" (") > at) {
                 const std::string_view word = std::string_view(line).substr(at + command.size());
                 if (const size_t end = word.find('"'); end != std::string_view::npos && !word.contains('%'))
-                    keyword(word.substr(0, end));
+                    keyword(std::string(word.substr(0, end)), std::string(word.substr(0, end)));
             }
         }
         all.push_back(std::move(info));
@@ -334,17 +341,76 @@ std::vector<Session::ExtensionInfo> Session::extensions() const {
     return all;
 }
 
+void Session::nameKeyword(const std::string& extension, const std::string& was, const std::string& now) {
+    std::map<std::string, std::string> words;
+    for (const ExtensionCommand& command : commands_) {
+        if (command.extension == extension && !command.was.empty())
+            words[command.was] = command.keyword;
+    }
+    if (now.empty() || now == was)
+        words.erase(was);
+    else
+        words[was] = now;
+    choose("option:" + extension + ":keywords", words.empty() ? std::nullopt : std::optional(jsonOf(words)));
+}
+
+std::string Session::renamed(std::string query) const {
+    const std::string word = splitCommand(query).first;
+    if (word.empty() || std::ranges::contains(commands_, word, &ExtensionCommand::keyword))
+        return query;
+    const auto command = std::ranges::find(commands_, word, &ExtensionCommand::was);
+    if (command != commands_.end())
+        query.replace(query.find_first_not_of(' '), word.size(), command->keyword);
+    return query;
+}
+
+std::optional<std::string> Session::modify(const std::string& extension) {
+    const std::filesystem::path from = folders_.extensions / toWide(extension), to = folderOf(extension);
+    std::error_code error;
+    if (std::filesystem::exists(to, error))
+        return std::format("There is a folder {} already.", toUtf8(to.wstring()));
+    std::filesystem::create_directories(to.parent_path(), error);
+    std::filesystem::copy(from, to, std::filesystem::copy_options::recursive, error);
+    if (error) {
+        // Half of one would count in its place. This made the folder, so nothing of the owner's is in it.
+        std::error_code ignored;
+        std::filesystem::remove_all(to, ignored);
+        return std::format("{} could not be copied: {}", extension, error.message());
+    }
+    stamp_ = dataStamp();
+    startExtensionsSoon();
+    return std::nullopt;
+}
+
+std::optional<std::string> Session::revert(const std::string& extension) {
+    std::error_code error;
+    if (!std::filesystem::exists(folders_.extensions / toWide(extension) / L"init.lua", error))
+        return std::format("No {} came with Glint.", extension);
+    if (!recycle(toUtf8(folderOf(extension).make_preferred().wstring())))
+        return std::format("Your {} could not be moved to the recycle bin.", extension);
+    stamp_ = dataStamp();
+    startExtensionsSoon();
+    return std::nullopt;
+}
+
 std::vector<std::filesystem::path> Session::extensionFolders() const {
     return {folders_.extensions, folders_.data / L"extensions"};
 }
 
+void Session::startExtensionsSoon() {
+    startsLater_ = std::ranges::contains(activities_, Activity::State::running, &Activity::state);
+    if (!startsLater_)
+        startExtensions();
+}
+
 void Session::startExtensions() {
+    startsLater_ = false;
     extensionProblems_.clear();
     extensions_.reset();
     // Their pages and rows go with them, and what they were doing.
     pages_.resize(1);
     top().given.clear();
-    activities_.clear();
+    std::erase_if(activities_, [](const Activity& activity) { return activity.state == Activity::State::running; });
     const bool again = host_++ != 0;
     // The commands stay until the new ones are there, so the list does not change twice.
     loadingCommands_ = true;
@@ -377,6 +443,10 @@ void Session::startExtensions() {
                         callbacks_.changed();
                     });
                 },
+            .options =
+                [this, post](std::vector<ExtensionOption> options) {
+                    post([this, options = std::move(options)]() mutable { options_ = std::move(options); });
+                },
             .rows =
                 [this, post](uint64_t query, size_t handler, std::vector<ExtensionRow> rows) {
                     post([this, query, handler, rows = std::move(rows)]() mutable {
@@ -393,7 +463,11 @@ void Session::startExtensions() {
                 },
             .activity =
                 [this, post](Activity activity) {
-                    post([this, activity = std::move(activity)]() mutable { takeActivity(std::move(activity)); });
+                    // Each host counts from one.
+                    post([this, activity = std::move(activity)]() mutable {
+                        activity.id += host_ << 32;
+                        takeActivity(std::move(activity));
+                    });
                 },
             .settings =
                 [this, post] {
@@ -642,12 +716,19 @@ void Session::ask(Page& page) {
             page.own.push_back(std::move(row));
         }
     }
+    if (page.kind == Page::Kind::tasks) {
+        const std::u32string wanted = fold(page.query).letters;
+        for (const Activity& activity : activities_) {
+            if (wanted.empty() || matchScore(wanted, fold(activity.title)))
+                page.own.push_back(rowFor(activity));
+        }
+    }
     page.old = true;
     page.number = ++number_;
     // Also the actions of extensions, for a file.
     const std::string file = page.kind == Page::Kind::actions ? page.origin->item.path : "";
     const bool all = page.kind == Page::Kind::actions && page.origin->actions.empty();
-    page.waiting = page.kind != Page::Kind::actions || !file.empty() || all;
+    page.waiting = (page.kind != Page::Kind::actions && page.kind != Page::Kind::tasks) || !file.empty() || all;
     arrange(page);
     if (page.kind == Page::Kind::search && page.query.empty() && !open_)
         page.waiting = false;
@@ -677,8 +758,11 @@ void Session::tell(ExtensionHost::Query asked) {
 
 void Session::fillSearch(Page& page) {
     if (page.query.empty()) {
-        for (const Activity& activity : activities_)
-            page.own.push_back(rowFor(activity));
+        // What still goes on is shown above the panel.
+        for (const Activity& activity : activities_) {
+            if (activity.state != Activity::State::running)
+                page.own.push_back(rowFor(activity));
+        }
     }
     const std::string keyword = splitCommand(page.query).first;
     if (!keyword.empty() && std::ranges::contains(commands_, keyword, &ExtensionCommand::keyword))
@@ -753,13 +837,29 @@ void Session::takeActivity(Activity activity) {
         activities_.insert(activities_.begin(), std::move(activity));
     else
         *known = std::move(activity);
+    if (startsLater_)
+        startExtensionsSoon();
     Page& search = pages_.front();
     if (search.query.empty()) {
         search.own.clear();
         fillSearch(search);
         arrange(search);
     }
+    if (top().kind == Page::Kind::tasks)
+        ask(top());
     callbacks_.changed();
+}
+
+bool Session::showTasks() {
+    if (top().kind == Page::Kind::tasks)
+        return true;
+    if (activities_.empty())
+        return false;
+    Row origin;
+    origin.title = "What Is Going On";
+    origin.symbol = "arrow.triangle.2.circlepath";
+    push({.title = origin.title, .origin = std::move(origin), .kind = Page::Kind::tasks});
+    return true;
 }
 
 void Session::takeWindows(std::vector<OpenWindow> windows) {
@@ -991,7 +1091,7 @@ bool Session::perform(const Row& row, const RowAction& action, size_t index) {
         if (known == activities_.end())
             return true;
         if (known->state == Activity::State::running)
-            extensions_->stop(row.activity);
+            stopTask(row.activity);
         else
             activities_.erase(known);
         setQuery(std::string(query()));
@@ -1009,7 +1109,7 @@ bool Session::perform(const Row& row, const RowAction& action, size_t index) {
                 .function = given.function});
         } else if (!given.query.empty()) {
             pages_.resize(1);
-            setQuery(given.query);
+            setQuery(renamed(given.query));
         } else {
             extensions_->run(row.extension, action.index);
         }

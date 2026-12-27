@@ -1,7 +1,7 @@
 -- "> command" runs a command of PowerShell and shows what it writes. Ctrl+Enter opens a terminal with it.
--- Options: shell = "pwsh", folder = "C:/custom"
 
-local shell = glint.options.shell or "pwsh"
+local shell = glint.option("shell", { title = "Shell", choices = { { "pwsh", "PowerShell 7" }, { "powershell", "Windows PowerShell" } }, default = "pwsh" })
+local folder = glint.option("folder", { title = "Folder it runs in", kind = "folder" })
 local about = { title = "Run Command", subtitle = "And see here what it says", symbol = "terminal",
     words = "shell powershell terminal cmd" }
 
@@ -26,7 +26,7 @@ local function output(command)
             local problem
             result, problem = glint.execute { program = shell, arguments = { "-NoLogo", "-NoProfile", "-Command",
                 "[Console]::OutputEncoding = [Text.Encoding]::UTF8; $PSStyle.OutputRendering = 'PlainText'; " .. command },
-                folder = glint.options.folder }
+                folder = folder }
             result = result or { code = -1, output = "", errors = problem }
             done = true
         end
@@ -63,7 +63,6 @@ local function rowFor(command, subtitle)
             end },
             { title = "Run in a Terminal", symbol = "macwindow", shortcut = "ctrl+enter", action = function()
                 remember(command)
-                local folder = glint.options.folder
                 local there = folder and "Set-Location -LiteralPath '" .. folder:gsub("'", "''") .. "'; " or ""
                 glint.run(shell, { "-NoExit", "-Command", there .. command })
             end },

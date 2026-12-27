@@ -1,8 +1,7 @@
 -- "coin" shows prices of cryptocurrencies from coingecko.com; "coin sol" finds others. "coin 0.5 btc" counts.
--- Options: coins = { "bitcoin", "ethereum" }, currency = "eur"
 
-local coins = glint.options.coins or { "bitcoin", "ethereum", "solana", "monero" }
-local currency = glint.options.currency or "eur"
+local coins = glint.option("coins", { title = "Coins", default = { "bitcoin", "ethereum", "solana", "monero" } })
+local currency = glint.option("currency", { title = "Currency", choices = { { "eur", "Euro" }, { "usd", "Dollar" }, { "gbp", "Pound" } }, default = "eur" })
 local kept = {}
 
 local function ask(address)

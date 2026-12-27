@@ -27,6 +27,15 @@ struct SettingsWindow {
     aui::State<std::string> folderProblem, exported;
     aui::State<std::string> alias, target, imported;
     aui::State<std::string> wanted; // in the extensions
+    aui::State<std::string> expanded; // the extension whose settings are shown
+    aui::State<std::string> extensionProblem; // with it
+    // The setting that a file or folder is chosen for, by its place.
+    struct Place {
+        size_t extension = 0, option = 0;
+        bool operator==(const Place&) const = default;
+    };
+    aui::State<Place> choosingFor;
+    aui::State<bool> choosingPlace = false, choosingFile = false;
     aui::FocusState<std::string> recorder;
     aui::Environment<&aui::EnvironmentValues::appearsActive> appearsActive;
 
@@ -40,6 +49,8 @@ private:
     void keys(const std::string& place, const std::string& use, const std::string& title, const std::string& about);
     void aliases();
     void extensions();
+    void extension(size_t index);
+    void option(size_t extension, size_t index);
     bool record(const aui::KeyPress& press);
     void stopRecording();
 };

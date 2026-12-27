@@ -23,6 +23,14 @@ end)
 - `glint.home` gives rows for the empty panel. It is asked while the panel is open only, so its rows come a moment later.
 - Everything is in the global table `glint`, which is there without a `require`. `glint.options` has what `config.lua` gives
   this extension with `glint.extension("name", { ... })`.
+- `glint.option("gap", { title = "Gap", default = 0, min = 0, max = 40 })` makes a setting and gives its value. The settings
+  window shows it when the extension's row is expanded, with the control that fits: switch, slider, menu, text, folder, file, color
+  or button. What is changed there goes to `settings.lua`; `config.lua` counts before it.
+- The owner can give a command another keyword, in the box beside the switch or with
+  `glint.extension("ask", { keywords = { ask = "claude" } })`. The extension does not notice. The window says when another one has it too.
+- Modify copies an extension that came with the launcher into the owner's folder, where it counts instead; Revert to Original
+  puts the copy into the recycle bin.
+- `preview = { text = "...", code = "lua" }` shows Lua with colors.
 - `glint.settings` are the launcher's own: reading a field gives what counts now, writing one changes it as the settings
   window does, and nil takes that back. `glint.settings = { width = 720 }` writes only what is in the table.
 - An item or command can ask for a `key` in the panel and a `hotkey` everywhere. It gets them if they are free; the owner can
@@ -41,7 +49,10 @@ end)
 - Each extension has its own Lua state. All are loaded in the background at the start, because running `init.lua` is what
   tells the keywords. One that fails is reported and the others work.
 - `ext` lists them all, makes a new one, installs from GitHub, updates and removes; `lua` tries out a line; `?` lists every command.
-- After a change to a file they are loaded again on the next opening. That ends what they were doing, downloads too.
+- After a change to a file they are loaded again on the next opening, and after a change in the settings at once. If one of them
+  is still doing something, such as a download, that waits until it is done.
+- What `glint.activity` tells shows as a pill above the panel, with its progress and a button that stops it. A click on it, or
+  Ctrl+T, shows all of them.
 - Nothing runs while the launcher is closed, except an action that the owner started and that is not done.
 - Limits: 5 s of Lua to load, 1 s to answer and 10 s for an action, each time without waiting. LuaJIT is built with
   `LUAJIT_ENABLE_CHECKHOOK`, so they also stop loops it has compiled. Nothing can stop a C function called through FFI; the

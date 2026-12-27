@@ -1,7 +1,6 @@
 -- "n text" writes a line down; "n" lists what was written. Kept in notes.md in Documents, one line each.
--- Options: file = "C:/notes.md"
 
-local file = glint.options.file or glint.userFolder("documents") .. "/notes.md"
+local file = glint.option("file", { title = "File", kind = "file", default = glint.userFolder("documents") .. "/notes.md" })
 
 local function read()
     local content, problem = glint.readFile(file)

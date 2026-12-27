@@ -9,8 +9,10 @@
 
 #include <algorithm>
 #include <chrono>
+#include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <thread>
 #include <unordered_map>
@@ -34,6 +36,8 @@ struct Look {
     static constexpr float noticeHeight = 32;
     static constexpr float previewWidth = 380;
     static constexpr float margin = 48; // around the panel, for its shadow
+    static constexpr float taskHeight = 34; // of the pills above the panel
+    static constexpr float taskRoom = taskHeight + 10;
     static constexpr float tileSpacing = 6;
     static constexpr float tileCaption = 18;
 
@@ -84,7 +88,7 @@ struct Shown {
     std::string symbol, color;
     bool icon = true; // the image is only that
     std::string text;
-    bool code = false;
+    bool code = false, lua = false;
     std::vector<std::pair<std::string, std::string>> facts;
 };
 
@@ -117,7 +121,7 @@ public:
     aui::CGSize windowSize() const {
         const Look look = this->look();
         return {look.width + Look::previewWidth + 2 * Look::margin,
-            Look::fieldHeight + look.listHeight(visibleRows()) + Look::noticeHeight + 2 * Look::margin};
+            Look::taskRoom + Look::fieldHeight + look.listHeight(visibleRows()) + Look::noticeHeight + 2 * Look::margin};
     }
     Look look() const { return Look(session_.config()); }
     // Read in a body, it runs again when a setting changes.
@@ -136,6 +140,18 @@ public:
     const std::vector<Session::ExtensionInfo>& extensions() const { return extensions_; }
     bool extensionOn(size_t index) const { return index < extensions_.size() && extensions_[index].on; }
     void turnExtension(size_t index, bool on);
+    // The settings of an extension and the words that call it, by their places in extensions(). What is changed shows at
+    // once, and counts a moment after the last change, because the extensions are loaded again for it.
+    OptionValue optionValue(size_t extension, size_t option) const;
+    // As it is typed: several are divided by semicolons.
+    std::string optionText(size_t extension, size_t option) const;
+    void setOption(size_t extension, size_t option, OptionValue value);
+    std::string keyword(size_t extension, size_t word) const;
+    void setKeyword(size_t extension, size_t word, std::string now);
+    // Return what went wrong.
+    std::optional<std::string> modifyExtension(const std::string& name);
+    std::optional<std::string> revertExtension(const std::string& name);
+    void press(const ExtensionOption& button) { session_.press(button); }
     // The same for something that changes many times a second, as a color does while it is dragged.
     void chooseSoon(const std::string& name, std::optional<std::string> value);
     const Session& session() const { return session_; }
@@ -170,6 +186,9 @@ public:
     bool command(const std::string& use);
     // Lists the selected row's actions. False when there are no others than Enter's.
     bool showActions();
+    // What is going on, as a page.
+    bool showTasks();
+    void stopTask(uint64_t activity) { session_.stopTask(activity); }
     // Puts a command's word into the field, or lists the actions.
     void complete();
     // Puts an earlier query into the field. False when there is none.
@@ -202,6 +221,8 @@ private:
     void putAway();
     void open(size_t row, size_t action);
     void watchBusy();
+    void setDraft(const std::string& name, OptionValue value);
+    void takeDrafts();
     const Row* previewed() const;
     // For what other threads and timers call back: it does nothing once the model is gone.
     template <class F> auto whileAlive(F function) const { return guard(alive_, std::move(function)); }
@@ -243,6 +264,11 @@ private:
     aui::CGSize size_;
     bool listening_ = true;
     std::vector<Session::ExtensionInfo> extensions_;
+    // What is changed of extensions, by its name among the choices, until they are loaded with it. The new ones are not
+    // chosen yet.
+    std::map<std::string, OptionValue> drafts_;
+    std::set<std::string> newDrafts_;
+    int draftNumber_ = 0;
     std::shared_ptr<const char> alive_ = std::make_shared<const char>();
     Shortcut shortcut_;
 };

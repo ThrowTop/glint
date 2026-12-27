@@ -1,8 +1,8 @@
 -- "shots" shows your screenshots and pictures as tiles, the latest first.
--- Options: folders = { "D:/Captures" }
 
 local pictures = glint.userFolder("pictures")
-local folders = glint.options.folders or { pictures .. "\\Screenshots", pictures .. "\\Captures", pictures }
+local folders = glint.option("folders", { title = "Folders",
+    default = { pictures .. "\\Screenshots", pictures .. "\\Captures", pictures } })
 local endings = { png = true, jpg = true, jpeg = true, webp = true, gif = true, bmp = true }
 
 glint.command("shots", { title = "Screenshots", subtitle = "And other pictures, the latest first", symbol = "photo",

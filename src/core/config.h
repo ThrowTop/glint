@@ -7,6 +7,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace launcher {
@@ -34,7 +35,7 @@ struct PanelCommand {
 inline constexpr PanelCommand panelCommands[] = {{"choose", "Open"}, {"actions", "Actions"},
     {"complete", "Complete, or Actions"}, {"back", "Back"}, {"leave", "Back, or Close"}, {"close", "Close"},
     {"down", "Down"}, {"up", "Up, or What Was Typed Before"}, {"page down", "Page Down"}, {"page up", "Page Up"},
-    {"recall", "What Was Typed Before"}, {"preview", "Preview"}, {"mark", "Mark a File"}, {"settings", "Settings"},
+    {"recall", "What Was Typed Before"}, {"preview", "Preview"}, {"mark", "Mark a File"}, {"tasks", "What Is Going On"}, {"settings", "Settings"},
     {"open 1", "Open Row 1"}, {"open 2", "Open Row 2"}, {"open 3", "Open Row 3"}, {"open 4", "Open Row 4"},
     {"open 5", "Open Row 5"}, {"open 6", "Open Row 6"}, {"open 7", "Open Row 7"}, {"open 8", "Open Row 8"},
     {"open 9", "Open Row 9"}};
@@ -49,7 +50,7 @@ struct UsualKey {
 inline constexpr UsualKey usualKeys[] = {{"enter", "choose"}, {"escape", "leave"}, {"tab", "complete"},
     {"right", "actions"}, {"left", "back"}, {"backspace", "back"}, {"down", "down"}, {"up", "up"},
     {"pagedown", "page down"}, {"pageup", "page up"}, {"ctrl+j", "down"}, {"ctrl+n", "down"}, {"ctrl+k", "up"},
-    {"ctrl+p", "up"}, {"f1", "preview"}, {"ctrl+y", "preview"}, {"ctrl+space", "mark"}, {"ctrl+,", "settings"},
+    {"ctrl+p", "up"}, {"f1", "preview"}, {"ctrl+y", "preview"}, {"ctrl+space", "mark"}, {"ctrl+t", "tasks"}, {"ctrl+,", "settings"},
     {"ctrl+1", "open 1"}, {"ctrl+2", "open 2"}, {"ctrl+3", "open 3"}, {"ctrl+4", "open 4"}, {"ctrl+5", "open 5"},
     {"ctrl+6", "open 6"}, {"ctrl+7", "open 7"}, {"ctrl+8", "open 8"}, {"ctrl+9", "open 9"}};
 // Those of the launcher's own actions of a row, which come before the ones above. Extensions give theirs with the row.
@@ -68,8 +69,11 @@ struct Alias {
 };
 
 // What the settings window has changed: names and values as in config.lua, "extension:emoji" with "false",
-// "alias:vs" with its target, and "key:ctrl+l" or "hotkey:alt+v" with its use.
+// "option:ask:model" with its value as JSON, "alias:vs" with its target, and "key:ctrl+l" or "hotkey:alt+v" with its use.
 using Choices = std::map<std::string, std::string>;
+
+// What an extension's setting is: nothing, a switch, a number, a text or several.
+using OptionValue = std::variant<std::monostate, bool, double, std::string, std::vector<std::string>>;
 
 struct Config {
     std::string hotkey = "alt+space";
@@ -91,7 +95,7 @@ struct Config {
     std::map<std::string, std::string> hotkeys;
     std::map<std::string, std::string> keys;
     std::vector<Alias> aliases;
-    std::set<std::string> written; // the settings that config.lua gives, by name; "extension:emoji" or "key:f1" for one of those
+    std::set<std::string> written; // the settings that config.lua gives, by name; "extension:emoji", "option:ask:model" or "key:f1" for one of those
     std::map<std::string, std::string> extensions; // what each is given, as JSON; "false" for one that is off
 
     // What is wrong in the file, for the owner to read. The settings it concerns keep their defaults.

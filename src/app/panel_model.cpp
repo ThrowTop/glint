@@ -1,6 +1,7 @@
 #include "app/panel_model.h"
 
 #include "app/keys.h"
+#include "lua/config_file.h"
 #include "platform/windows_text.h"
 
 #include <windows.h>
@@ -10,6 +11,7 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <ranges>
 #include <thread>
 #include <utility>
 
@@ -219,6 +221,125 @@ void PanelModel::turnExtension(size_t index, bool on) {
         choose("extension:" + extensions_[index].name, on ? std::nullopt : std::optional<std::string>("false"));
 }
 
+namespace {
+
+std::string optionName(const ExtensionOption& option) { return "option:" + option.extension + ":" + option.name; }
+std::string wordName(const std::string& extension, const std::string& was) { return "word:" + extension + ":" + was; }
+
+std::string trimmed(std::string_view text) {
+    const size_t start = std::min(text.find_first_not_of(" \t"), text.size());
+    return std::string(text.substr(start, text.find_last_not_of(" \t") + 1 - start));
+}
+
+} // namespace
+
+OptionValue PanelModel::optionValue(size_t extension, size_t option) const {
+    if (extension >= extensions_.size() || option >= extensions_[extension].options.size())
+        return {};
+    const ExtensionOption& wanted = extensions_[extension].options[option];
+    const auto draft = drafts_.find(optionName(wanted));
+    return draft == drafts_.end() ? wanted.value : draft->second;
+}
+
+std::string PanelModel::optionText(size_t extension, size_t option) const {
+    const OptionValue value = optionValue(extension, option);
+    if (const auto text = std::get_if<std::string>(&value))
+        return *text;
+    if (const auto number = std::get_if<double>(&value))
+        return std::format("{}", *number);
+    std::string all;
+    if (const auto list = std::get_if<std::vector<std::string>>(&value)) {
+        for (const std::string& each : *list)
+            all += (all.empty() ? "" : "; ") + each;
+    }
+    return all;
+}
+
+void PanelModel::setOption(size_t extension, size_t option, OptionValue value) {
+    if (extension < extensions_.size() && option < extensions_[extension].options.size() &&
+        value != optionValue(extension, option))
+        setDraft(optionName(extensions_[extension].options[option]), std::move(value));
+}
+
+std::string PanelModel::keyword(size_t extension, size_t word) const {
+    if (extension >= extensions_.size() || word >= extensions_[extension].keywords.size())
+        return "";
+    const Session::Keyword& wanted = extensions_[extension].keywords[word];
+    const auto draft = drafts_.find(wordName(extensions_[extension].name, wanted.was));
+    return draft == drafts_.end() ? wanted.now : std::get<std::string>(draft->second);
+}
+
+void PanelModel::setKeyword(size_t extension, size_t word, std::string now) {
+    if (extension >= extensions_.size() || word >= extensions_[extension].keywords.size())
+        return;
+    // It is one word, in small letters.
+    std::erase(now, ' ');
+    for (char& c : now)
+        c = c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
+    if (now != keyword(extension, word))
+        setDraft(wordName(extensions_[extension].name, extensions_[extension].keywords[word].was), std::move(now));
+}
+
+void PanelModel::setDraft(const std::string& name, OptionValue value) {
+    drafts_[name] = std::move(value);
+    newDrafts_.insert(name);
+    DispatchQueue::main.asyncAfter(DispatchTime::now() + 0.7, whileAlive([this, number = ++draftNumber_] {
+        if (number == draftNumber_)
+            takeDrafts();
+    }));
+    redraw();
+}
+
+void PanelModel::takeDrafts() {
+    const size_t loads = session_.commandLoads();
+    for (const std::string& name : std::exchange(newDrafts_, {})) {
+        const OptionValue value = drafts_[name];
+        for (const Session::ExtensionInfo& extension : extensions_) {
+            for (const Session::Keyword& word : extension.keywords) {
+                if (wordName(extension.name, word.was) == name)
+                    session_.nameKeyword(extension.name, word.was, std::get<std::string>(value));
+            }
+            for (const ExtensionOption& option : extension.options) {
+                if (optionName(option) != name)
+                    continue;
+                OptionValue chosen = value;
+                const auto text = std::get_if<std::string>(&value);
+                if (text && option.kind == ExtensionOption::Kind::list) {
+                    std::vector<std::string> list;
+                    for (const auto part : std::views::split(*text, ';')) {
+                        if (std::string each = trimmed(std::string_view(part)); !each.empty())
+                            list.push_back(std::move(each));
+                    }
+                    chosen = list.empty() ? OptionValue() : OptionValue(std::move(list));
+                } else if (text && trimmed(*text).empty() && option.kind != ExtensionOption::Kind::choice) {
+                    chosen = {};
+                }
+                session_.choose(name, chosen == OptionValue() || chosen == option.usual ? std::nullopt
+                                                                                       : std::optional(jsonOf(chosen)));
+            }
+        }
+    }
+    // Otherwise they stay until the extensions are there again.
+    if (loads == session_.commandLoads() && !session_.loadsExtensions())
+        drafts_.clear();
+    useShortcut();
+    redraw();
+}
+
+std::optional<std::string> PanelModel::modifyExtension(const std::string& name) {
+    auto problem = session_.modify(name);
+    extensions_ = session_.extensions();
+    redraw();
+    return problem;
+}
+
+std::optional<std::string> PanelModel::revertExtension(const std::string& name) {
+    auto problem = session_.revert(name);
+    extensions_ = session_.extensions();
+    redraw();
+    return problem;
+}
+
 void PanelModel::request(Shortcut::Request what) {
     const std::string use =
         what.shortcut && what.shortcut <= hotkeys_.size() ? hotkeys_[what.shortcut - 1].use : std::string();
@@ -243,7 +364,7 @@ void PanelModel::request(Shortcut::Request what) {
 void PanelModel::openWith(std::string text) {
     session_.reset();
     recalled_ = 0;
-    session_.setQuery(std::move(text));
+    session_.setQuery(session_.renamed(std::move(text)));
     // Also puts the cursor behind it.
     follow(0);
 }
@@ -257,7 +378,7 @@ void PanelModel::show() {
         const CGRect area = screen.visibleFrame();
         const float width = windowSize().width;
         panel->setFrameTopLeftPoint({std::round(area.origin.x + (area.size.width - width) / 2),
-                                        std::round(area.origin.y + area.size.height * 0.2f) - Look::margin},
+                                        std::round(area.origin.y + area.size.height * 0.2f) - Look::margin - Look::taskRoom},
             screen);
     }
     shown_ = true;
@@ -340,8 +461,14 @@ void PanelModel::changed() {
     const bool finished = wasRefreshing_ && !session_.refreshing();
     wasRefreshing_ = session_.refreshing();
     // With them come the shortcuts that they ask for.
-    if (std::exchange(commandLoads_, session_.commandLoads()) != session_.commandLoads() || finished)
+    const bool loaded = std::exchange(commandLoads_, session_.commandLoads()) != session_.commandLoads();
+    if (loaded || finished)
         useShortcut();
+    if (const auto settings = NSApplication::window("settings"); loaded && settings && settings->isVisible()) {
+        std::erase_if(drafts_, [&](const auto& draft) { return !newDrafts_.contains(draft.first); });
+        extensions_ = session_.extensions();
+        redraw();
+    }
     if (finished) {
         // Rows on the screen stay as they are, unless there were none to begin with.
         if (!shown_ || (session_.rows().empty() && !session_.depth()))
@@ -443,7 +570,8 @@ const Shown* PanelModel::preview() {
         .symbol = row->symbol,
         .color = row->color,
         .text = given.text,
-        .code = given.code};
+        .code = given.code,
+        .lua = given.lua};
     // Also ends the wait for the row before.
     const int number = ++previews_;
     if (file.empty())
@@ -459,7 +587,7 @@ const Shown* PanelModel::preview() {
             FilePreview read = previewFile(file, 760);
             if (SUCCEEDED(com))
                 CoUninitialize();
-            DispatchQueue::main.async(guard(alive, [this, number, read = std::move(read)] {
+            DispatchQueue::main.async(guard(alive, [this, number, file, read = std::move(read)] {
                 if (number != previews_)
                     return;
                 if (read.picture) {
@@ -472,6 +600,7 @@ const Shown* PanelModel::preview() {
                 if (!read.text.empty()) {
                     preview_.text = read.text;
                     preview_.code = true;
+                    preview_.lua = file.ends_with(".lua");
                 }
                 preview_.facts = read.facts;
                 redraw();
@@ -642,6 +771,8 @@ bool PanelModel::command(const std::string& name) {
         complete();
     else if (name == "preview")
         togglePreview();
+    else if (name == "tasks")
+        return showTasks();
     else if (name == "settings")
         openSettings();
     else if (name == "recall")
@@ -670,6 +801,16 @@ bool PanelModel::showActions() {
     bool shown = false;
     withAnimation(pageTurn, [&] {
         shown = session_.showActions(selected.get());
+        if (shown)
+            follow(0);
+    });
+    return shown;
+}
+
+bool PanelModel::showTasks() {
+    bool shown = false;
+    withAnimation(pageTurn, [&] {
+        shown = session_.showTasks();
         if (shown)
             follow(0);
     });

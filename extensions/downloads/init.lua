@@ -1,7 +1,6 @@
 -- "d" shows what was downloaded last, "d name" finds it by name. "Open Latest Download" opens the newest at once.
--- Options: folder = "D:/Downloads"
 
-local place = glint.options.folder or glint.userFolder("downloads")
+local place = glint.option("folder", { title = "Folder", kind = "folder", default = glint.userFolder("downloads") })
 -- Browsers write into these until they are done.
 local unfinished = { crdownload = true, part = true, partial = true, tmp = true, download = true }
 

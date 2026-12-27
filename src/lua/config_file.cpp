@@ -13,11 +13,28 @@ namespace {
 
 using namespace std::chrono_literals;
 
-constexpr std::string_view ofExtension = "extension:", ofAlias = "alias:", ofKey = "key:", ofHotkey = "hotkey:";
+constexpr std::string_view ofExtension = "extension:", ofOption = "option:", ofAlias = "alias:", ofKey = "key:", ofHotkey = "hotkey:";
 
 bool isColor(std::string_view value) {
     return (value.size() == 7 || value.size() == 9) && value[0] == '#' &&
            value.substr(1).find_first_not_of("0123456789abcdefABCDEF") == std::string_view::npos;
+}
+
+// As toJson, with the names in one order, so the same options are the same text.
+std::string sortedJson(lua_State* state, int index) {
+    if (!lua_istable(state, index) || lua_objlen(state, index))
+        return toJson(state, index);
+    std::map<std::string, std::string> fields;
+    lua_pushnil(state);
+    while (lua_next(state, index)) {
+        if (lua_type(state, -2) == LUA_TSTRING)
+            fields[toJson(state, lua_gettop(state) - 1)] = sortedJson(state, lua_gettop(state));
+        lua_pop(state, 1);
+    }
+    std::string all;
+    for (const auto& [name, value] : fields)
+        all += (all.empty() ? "" : ",") + name + ":" + value;
+    return all.empty() ? "[]" : "{" + all + "}";
 }
 
 Config& configOf(lua_State* state) { return *static_cast<Config*>(lua_touserdata(state, lua_upvalueindex(1))); }
@@ -177,10 +194,28 @@ int key(lua_State* state) {
 int extension(lua_State* state) {
     const char* const name = luaL_checkstring(state, 1);
     luaL_argcheck(state, lua_istable(state, 2) || lua_isboolean(state, 2), 2, "has to be a table or false");
-    configOf(state).extensions[name] = toJson(state, 2);
+    std::string& all = configOf(state).extensions[name];
     // A table says how, and leaves whether to the settings window.
-    if (lua_isboolean(state, 2))
-        configOf(state).written.insert(std::string("extension:") + name);
+    if (lua_isboolean(state, 2)) {
+        all = toJson(state, 2);
+        configOf(state).written.insert(std::string(ofExtension) + name);
+        return 0;
+    }
+    // A second one adds to the first.
+    lua_settop(state, 2);
+    if (all.empty() || !pushJson(state, all) || !lua_istable(state, -1)) {
+        lua_settop(state, 2);
+        lua_newtable(state);
+    }
+    lua_pushnil(state);
+    while (lua_next(state, 2)) {
+        if (lua_type(state, -2) == LUA_TSTRING)
+            configOf(state).written.insert(std::format("{}{}:{}", ofOption, name, lua_tostring(state, -2)));
+        lua_pushvalue(state, -2);
+        lua_insert(state, -2);
+        lua_rawset(state, 3);
+    }
+    all = sortedJson(state, 3);
     return 0;
 }
 
@@ -237,7 +272,15 @@ int chosenAlias(lua_State* state) {
 int chosenExtension(lua_State* state) {
     const char* const name = luaL_checkstring(state, 1);
     if (lua_isboolean(state, 2) && !lua_toboolean(state, 2))
-        choicesOf(state)[std::string("extension:") + name] = "false";
+        choicesOf(state)[std::string(ofExtension) + name] = "false";
+    if (!lua_istable(state, 2))
+        return 0;
+    lua_pushnil(state);
+    while (lua_next(state, 2)) {
+        if (lua_type(state, -2) == LUA_TSTRING)
+            choicesOf(state)[std::format("{}{}:{}", ofOption, name, lua_tostring(state, -2))] = sortedJson(state, lua_gettop(state));
+        lua_pop(state, 1);
+    }
     return 0;
 }
 
@@ -264,6 +307,52 @@ std::string luaText(std::string_view text) {
             result += c;
     }
     return result + '"';
+}
+
+std::string luaKey(std::string_view name) {
+    constexpr std::string_view reserved[] = {"and", "break", "do", "else", "elseif", "end", "false", "for", "function",
+        "goto", "if", "in", "local", "nil", "not", "or", "repeat", "return", "then", "true", "until", "while"};
+    const bool plain = !name.empty() && (name[0] < '0' || name[0] > '9') && !std::ranges::contains(reserved, name) &&
+                       std::ranges::all_of(name, [](char c) {
+                           return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
+                       });
+    return plain ? std::string(name) : "[" + luaText(name) + "]";
+}
+
+// The value on top as Lua writes it, which is not JSON's way.
+std::string luaOf(lua_State* state) {
+    if (lua_type(state, -1) == LUA_TSTRING) {
+        size_t length = 0;
+        const char* const text = lua_tolstring(state, -1, &length);
+        return luaText({text, length});
+    }
+    if (!lua_istable(state, -1))
+        return toJson(state, lua_gettop(state)) == "null" ? "nil" : toJson(state, lua_gettop(state));
+    std::string list;
+    const size_t count = lua_objlen(state, -1);
+    const auto add = [&](const std::string& each) { list += (list.empty() ? "" : ", ") + each; };
+    for (size_t i = 1; i <= count; ++i) {
+        lua_rawgeti(state, -1, static_cast<int>(i));
+        add(luaOf(state));
+        lua_pop(state, 1);
+    }
+    std::map<std::string, std::string> fields; // in one order
+    lua_pushnil(state);
+    while (lua_next(state, -2)) {
+        if (lua_type(state, -2) == LUA_TSTRING)
+            fields[lua_tostring(state, -2)] = luaOf(state);
+        lua_pop(state, 1);
+    }
+    for (const auto& [name, value] : fields)
+        add(luaKey(name) + " = " + value);
+    return list.empty() ? "{}" : "{ " + list + " }";
+}
+
+// "option:ask:model" as the extension and the name.
+std::pair<std::string, std::string> optionOf(std::string_view choice) {
+    choice.remove_prefix(ofOption.size());
+    const size_t end = std::min(choice.find(':'), choice.size());
+    return {std::string(choice.substr(0, end)), std::string(choice.substr(std::min(end + 1, choice.size())))};
 }
 
 bool isNumber(std::string_view value) {
@@ -297,12 +386,29 @@ Config loadConfig(const std::filesystem::path& file, const Choices& choices) {
             config.keys[name.substr(ofKey.size())] = value;
         else if (name.starts_with(ofHotkey))
             config.hotkeys[name.substr(ofHotkey.size())] = value;
-        else if (!name.starts_with(ofExtension))
+        else if (!name.starts_with(ofExtension) && !name.starts_with(ofOption))
             readSetting(config, name, value);
     }
     // What another version of the launcher knew is no mistake of the owner's.
     config.problems.clear();
     runConfig(config, file);
+    LuaState lua({}, [](const std::string&) {});
+    for (const auto& [name, value] : choices) {
+        if (!name.starts_with(ofOption) || config.written.contains(name))
+            continue;
+        const auto [extension, option] = optionOf(name);
+        std::string& all = config.extensions[extension];
+        if (all == "false")
+            continue;
+        lua_settop(lua.get(), 0);
+        if (all.empty() || !pushJson(lua.get(), all) || !lua_istable(lua.get(), -1)) {
+            lua_settop(lua.get(), 0);
+            lua_newtable(lua.get());
+        }
+        if (pushJson(lua.get(), value))
+            lua_setfield(lua.get(), 1, option.c_str());
+        all = sortedJson(lua.get(), 1);
+    }
     for (const auto& [name, value] : choices) {
         if (name.starts_with(ofExtension) && value == "false" && !config.written.contains(name))
             config.extensions[name.substr(ofExtension.size())] = value;
@@ -328,7 +434,22 @@ bool saveChoices(const std::filesystem::path& file, const Choices& choices) {
                        "-- into config.lua: any of these lines can be copied to it, and counts before this file then.\n\n"
                        "glint.settings = {\n";
     std::string more;
+    std::map<std::string, std::string> options; // by extension, as one JSON object
+    LuaState lua({}, [](const std::string&) {});
     for (const auto& [name, value] : choices) {
+        if (!name.starts_with(ofOption) || !pushJson(lua.get(), value))
+            continue;
+        const auto [extension, option] = optionOf(name);
+        std::string& all = options[extension];
+        all += (all.empty() ? "" : ", ") + luaKey(option) + " = " + luaOf(lua.get());
+        lua_settop(lua.get(), 0);
+    }
+    // Before those that switch one off, which then count in config.lua too.
+    for (const auto& [extension, all] : options)
+        more += std::format("glint.extension({}, {{ {} }})\n", luaText(extension), all);
+    for (const auto& [name, value] : choices) {
+        if (name.starts_with(ofOption))
+            continue;
         if (name.starts_with(ofAlias))
             more += std::format("glint.alias({}, {})\n", luaText(name.substr(ofAlias.size())), luaText(value));
         else if (name.starts_with(ofKey))
@@ -388,6 +509,58 @@ std::optional<std::string> settingAt(lua_State* state, int index) {
         return lua_toboolean(state, index) ? "true" : "false";
     const char* const value = lua_tostring(state, index);
     return value ? value : luaL_typename(state, index);
+}
+
+OptionValue optionAt(lua_State* state, int index) {
+    switch (lua_type(state, index)) {
+    case LUA_TBOOLEAN: return static_cast<bool>(lua_toboolean(state, index));
+    case LUA_TNUMBER: return lua_tonumber(state, index);
+    case LUA_TSTRING: return std::string(lua_tostring(state, index));
+    case LUA_TTABLE: break;
+    default: return {};
+    }
+    std::vector<std::string> list;
+    for (size_t i = 1; i <= lua_objlen(state, index); ++i) {
+        lua_rawgeti(state, index, static_cast<int>(i));
+        // A copy, as a number in the table would become a text.
+        if (const char* const text = lua_tostring(state, -1))
+            list.push_back(text);
+        lua_pop(state, 1);
+    }
+    return list;
+}
+
+void pushOption(lua_State* state, const OptionValue& value) {
+    if (const auto on = std::get_if<bool>(&value))
+        lua_pushboolean(state, *on);
+    else if (const auto number = std::get_if<double>(&value))
+        lua_pushnumber(state, *number);
+    else if (const auto text = std::get_if<std::string>(&value))
+        lua_pushlstring(state, text->data(), text->size());
+    else if (const auto list = std::get_if<std::vector<std::string>>(&value)) {
+        lua_createtable(state, static_cast<int>(list->size()), 0);
+        for (int i = 0; const std::string& each : *list) {
+            lua_pushlstring(state, each.data(), each.size());
+            lua_rawseti(state, -2, ++i);
+        }
+    } else
+        lua_pushnil(state);
+}
+
+std::string jsonOf(const OptionValue& value) {
+    LuaState lua({}, [](const std::string&) {});
+    pushOption(lua.get(), value);
+    return toJson(lua.get(), 1);
+}
+
+std::string jsonOf(const std::map<std::string, std::string>& texts) {
+    LuaState lua({}, [](const std::string&) {});
+    lua_newtable(lua.get());
+    for (const auto& [name, text] : texts) {
+        lua_pushlstring(lua.get(), text.data(), text.size());
+        lua_setfield(lua.get(), 1, name.c_str());
+    }
+    return sortedJson(lua.get(), 1);
 }
 
 std::string settingProblem(std::string_view name, std::string_view value) {
@@ -529,8 +702,10 @@ glint.settings = {
 -- glint.item { title = "Backup", symbol = "externaldrive", action = function() glint.run("C:/backup.cmd") end }
 -- glint.command("hi", function(query) return { { title = "Hello " .. query } } end)
 
--- What an extension is told, or false to switch it off.
+-- What an extension is told, or false to switch it off. The settings window lists what each one knows. "keywords" gives
+-- the words that call it other ones.
 -- glint.extension("youtube", { folder = "D:/Videos" })
+-- glint.extension("ask", { keywords = { ask = "claude" } })
 -- glint.extension("emoji", false)
 )";
 }

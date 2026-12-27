@@ -1,4 +1,4 @@
--- "get name" finds programs with winget. Enter installs one, which goes on while the launcher is closed.
+-- "wg name" finds programs with winget. Enter installs one, which goes on while the launcher is closed.
 
 local function install(id, title, verb)
     return function()
@@ -56,7 +56,7 @@ local function parse(output)
     return found or {}
 end
 
-glint.command("get", { title = "Install a Program", subtitle = "With winget", symbol = "square.and.arrow.down",
+glint.command("wg", { title = "Install a Program", subtitle = "With winget", symbol = "square.and.arrow.down",
     words = "winget package download" }, function(query)
     if #query < 2 then return end
     glint.wait(0.35)

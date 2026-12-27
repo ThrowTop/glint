@@ -1,8 +1,7 @@
 -- "run" lists what the projects can run: scripts of package.json, recipes of a justfile, targets of a Makefile, cargo and dev.ps1.
 -- "run launcher test" narrows it down. Enter runs it in a terminal that stays open.
--- Options: folders = { "C:/custom/code" }
 
-local folders = glint.options.folders or { "C:/custom/code" }
+local folders = glint.option("folders", { title = "Folders", default = { "C:/custom/code" } })
 
 local function tasksOf(project)
     local tasks = {}

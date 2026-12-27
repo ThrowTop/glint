@@ -893,11 +893,134 @@ void testWindows() {
     std::println("Ready from its files in {:.1f} ms", seconds(start) * 1000);
 }
 
+// The settings that extensions declare, their words, and copies of those that came with the launcher.
+void testOptions() {
+    const Folders folders = {root / "cache", root / "data", root / "bundled"};
+    const auto config = folders.data / "config.lua";
+    replaceFile(folders.extensions / "one" / "init.lua", R"(-- one
+        local model = glint.option("model", { title = "Model", choices = { { "a", "Aa" }, "b" }, default = "a" })
+        local size = glint.option("size", { default = 3, min = 1, max = 9 })
+        local on = glint.option("on", { default = false })
+        local places = glint.option("end", { title = "Places", default = { "x", "y" } })
+        local folder = glint.option("folder", { kind = "folder" })
+        glint.option("clear", { title = "Clear", action = function()
+            glint.activity { title = "cleared" }
+            glint.execute { program = "waitfor", arguments = { "/t", "1", "glint-never" } }
+        end })
+        glint.command("one", { title = "One" }, function(query)
+            return { { title = table.concat({ model, size, tostring(on), table.concat(places, "+"), tostring(folder), query }, " "),
+                query = "one again" } }
+        end))");
+    replaceFile(folders.extensions / "one" / "more" / "data.txt", "data");
+    replaceFile(folders.extensions / "two" / "init.lua", "-- two\nglint.command('two', function() end)");
+    replaceFile(config, "");
+    Loop loop;
+    Session session(folders,
+        {.post = [&loop](std::function<void()> function) { loop.post(std::move(function)); }, .changed = [] {}});
+    const auto settle = [&] { loop.runWhile([&] { return session.loadsExtensions() || session.waitingForExtensions(); }); };
+    const auto answer = [&](std::string query) {
+        settle();
+        session.setQuery(std::move(query));
+        settle();
+        return session.rows().empty() ? std::string() : session.rows()[0].title;
+    };
+    const auto info = [&](std::string_view name) {
+        for (const Session::ExtensionInfo& each : session.extensions()) {
+            if (each.name == name)
+                return each;
+        }
+        return Session::ExtensionInfo();
+    };
+    expect(answer("one q") == "a 3 false x+y nil q", "Settings begin with what the extension says: " + answer("one q"));
+    using Kind = ExtensionOption::Kind;
+    const auto options = info("one").options;
+    std::vector<Kind> kinds;
+    for (const ExtensionOption& option : options)
+        kinds.push_back(option.kind);
+    expect(kinds == std::vector{Kind::choice, Kind::number, Kind::toggle, Kind::list, Kind::folder, Kind::button},
+        "and are known for the window");
+    expect(options.size() == 6 && options[0].choices.size() == 2 && options[0].choices[0].second == "Aa" &&
+               options[1].most == 9 && options[1].title == "size",
+        "with what they can be");
+
+    session.choose("option:one:model", jsonOf(OptionValue("b")));
+    session.choose("option:one:size", "20");
+    session.choose("option:one:on", "true");
+    session.choose("option:one:end", jsonOf(std::vector<std::string>{"C:\\new \"x\"", "z"}));
+    expect(answer("one q") == "b 9 true C:\\new \"x\"+z nil q", "They can be chosen: " + answer("one q"));
+    const auto written = loadChoices(folders.data / "settings.lua");
+    expect(written && *written == session.choices(), "and are read back as they were written");
+
+    replaceFile(config, "glint.extension('one', { size = 5 }) glint.extension('one', { model = 'own' })");
+    const Config merged = loadConfig(config, session.choices());
+    expect(merged.problems.empty() && merged.written.contains("option:one:size") && !merged.written.contains("option:one:on") &&
+               merged.extensions.at("one").contains("true") && merged.extensions.at("one").contains("own") &&
+               merged.extensions.at("one").contains("5"),
+        "config.lua counts first, one by one: " + merged.extensions.at("one"));
+    replaceFile(config, readFile(folders.data / "settings.lua").value());
+    expect(loadConfig(config).extensions == session.config().extensions, "Lines of settings.lua can be copied into it");
+    replaceFile(config, "");
+
+    session.nameKeyword("one", "one", "uno");
+    expect(answer("uno q").ends_with(" q") && !answer("one q").ends_with(" q"), "A word can have another name");
+    expect(info("one").keywords.size() == 1 && info("one").keywords[0].was == "one" && info("one").keywords[0].now == "uno",
+        "which the window knows");
+    answer("uno q");
+    session.act(0, 0);
+    expect(session.query() == "uno again" && session.renamed("one x") == "uno x" && session.renamed("two x") == "two x",
+        "What the extension types follows it");
+    session.nameKeyword("one", "one", "two");
+    settle();
+    expect(info("one").keywords[0].other == "two", "One that another has is told");
+    session.nameKeyword("one", "one", "");
+    expect(answer("one q").ends_with(" q") && !session.choices().contains("option:one:keywords"), "and it goes back");
+
+    session.press(info("one").options[5]);
+    loop.runWhile([&] { return session.activities().empty(); });
+    session.choose("option:one:on", std::nullopt);
+    expect(session.startsLater() && session.activities().size() == 1, "What goes on is not ended by a setting");
+    loop.runWhile([&] { return session.startsLater(); });
+    settle();
+    expect(session.activities().size() == 1 && session.activities()[0].state == Activity::State::done &&
+               answer("one q").contains("false"),
+        "which counts after it");
+
+    expect(!info("one").own && info("one").bundled && !session.modify("one") && info("one").own && info("one").bundled &&
+               readFile(folders.data / "extensions" / "one" / "more" / "data.txt") == "data",
+        "One that came with the launcher can be copied whole");
+    expect(session.modify("one").has_value(), "once");
+    replaceFile(folders.data / "extensions" / "own" / "init.lua", "-- own");
+    expect(info("own").own && !info("own").bundled && session.revert("own").has_value() && info("own").own,
+        "One of the owner's has no original");
+}
+
+// Those that come with the launcher load without a complaint, and their settings have titles.
+void testBundled() {
+    const Folders folders = {root / "cache", root / "data", LAUNCHER_EXTENSIONS};
+    Loop loop;
+    Session session(folders,
+        {.post = [&loop](std::function<void()> function) { loop.post(std::move(function)); }, .changed = [] {}});
+    loop.runWhile([&] { return session.loadsExtensions(); });
+    for (const std::string& problem : session.problems())
+        expect(false, problem);
+    size_t options = 0;
+    for (const Session::ExtensionInfo& extension : session.extensions()) {
+        for (const ExtensionOption& option : extension.options) {
+            ++options;
+            expect(option.title != option.name, extension.name + "'s " + option.name + " has a title");
+        }
+        for (const Session::Keyword& keyword : extension.keywords)
+            expect(keyword.other.empty(), std::format("{} calls {} and {}", keyword.now, extension.name, keyword.other));
+    }
+    expect(options > 25, std::format("There are {} settings", options));
+}
+
 } // namespace
 
 int main(int count, char** arguments) {
     constexpr std::pair<std::string_view, void (*)()> parts[] = {{"config", testConfig}, {"limit", testTimeLimit},
         {"extensions", testExtensions}, {"waiting", testWaiting}, {"session", testSession}, {"pages", testPages}, {"keys", testKeys},
+        {"options", testOptions}, {"bundled", testBundled},
         {"files", testFiles}, {"command", testCommandLine}, {"database", testDatabase}, {"processes", testProcesses},
         {"kill", testKill}, {"folder", testDataFolder}, {"windows", testWindows}};
     const std::string_view name = count == 2 ? arguments[1] : "";

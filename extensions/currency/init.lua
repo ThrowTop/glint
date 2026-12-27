@@ -1,6 +1,5 @@
 -- "100 usd to eur", or "cc 100 usd" for the currencies of the settings. The rates are the European Central Bank's, from
 -- frankfurter.dev, fetched once a day when they are asked for.
--- Options: to = { "EUR", "USD", "GBP" }
 
 local names = {
     ["$"] = "USD", ["€"] = "EUR", ["£"] = "GBP", ["¥"] = "JPY", dollar = "USD", dollars = "USD", euro = "EUR", euros = "EUR",
@@ -66,7 +65,7 @@ local function parse(text)
     return amount, code(from or rest:match("^(%S+)%s*$")), to and code(to), to ~= nil
 end
 
-local favorites = glint.options.to or { "EUR", "USD", "GBP", "DKK", "SEK", "NOK", "JPY" }
+local favorites = glint.option("to", { title = "Into", default = { "EUR", "USD", "GBP", "DKK", "SEK", "NOK", "JPY" } })
 
 glint.query(function(query)
     local amount, from, to = parse(query)

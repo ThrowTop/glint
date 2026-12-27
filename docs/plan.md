@@ -30,7 +30,9 @@ Enter does a row's first action; the right arrow, with the cursor at the end of 
 - Every key can be changed, in the settings (Shortcuts) or with `glint.key`: `usualKeys` in `src/core/config.h` has the usual
   ones. The owner's come first, then the selected row's actions, the usual ones, and what extensions ask for (`key`, `hotkey`).
 - `glint.settings` in Lua reads and writes every setting, and only what is written changes. An extension's own options are
-  `glint.options`.
+  `glint.options`, and those made with `glint.option` have a control in the settings.
+- What is going on (a download, a transfer) shows as pills above the panel, three at most. They are part of the panel's window,
+  so they show only while it is open.
 - With glass there are two colors, the tint and the selected row's; without it also the background, the texts and the border.
 
 ## Where things are kept
@@ -103,6 +105,17 @@ Used daily and therefore needed to replace Flow: programs, aliases, ending a pro
 2. An installer for other PCs; on this one `./dev.ps1 install` does it.
 
 Not tested yet: run as administrator, other scalings than 100%.
+
+## Ideas from HyprWin's Lua
+
+Read on 2026-12-27; nothing of it is built. No connection to HyprWin, only what it does well.
+
+- Functions for the registry (`reg_get`, `reg_set`, `reg_exists`, `reg_delete`): `startup` and others run `reg.exe` for it.
+- Windows as objects with `rect`, `set_rect` and `maximize`, and monitors with their work area, scale and modes: `layout` and the
+  resolution would need no FFI.
+- The sound of each program: devices, sessions, volume, mute.
+- `table.inspect`, so that `lua` shows a table readably; a view of what extensions logged; a warning about slow functions.
+- Not these: timers and a keyboard hook, which would work while the launcher is closed.
 
 ## Open
 

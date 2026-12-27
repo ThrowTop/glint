@@ -52,6 +52,8 @@ public:
     LuaState lua;
     std::map<std::string, Command> commands; // by keyword
     std::vector<ExtensionCommand> items;
+    std::vector<ExtensionOption> options;
+    std::map<std::string, std::string> words; // that the owner has given for its keywords
     std::vector<int> queries;
     std::vector<int> fileActions;
     std::vector<int> filesActions; // for several at once

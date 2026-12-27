@@ -1,5 +1,4 @@
 -- "f name" finds files and folders by name on all drives. A word with a "/" or "\" has to be in the path.
--- Options: folders = { "C:/custom", ... } to look only there.
 
 local about = {
     title = "Find File",
@@ -33,9 +32,11 @@ local function rowOf(file)
     }
 end
 
+local folders = glint.option("folders", { title = "Only in", about = "Folders; everywhere when there are none", default = {} })
+
 glint.command("f", about, function(query)
     local rows = {}
-    for i, file in ipairs(glint.findFiles(query, 60, glint.options.folders)) do
+    for i, file in ipairs(glint.findFiles(query, 60, folders)) do
         rows[i] = rowOf(file)
     end
     return rows

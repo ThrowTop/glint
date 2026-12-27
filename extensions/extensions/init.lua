@@ -71,15 +71,23 @@ local function install(address, name)
     end
 end
 
-local function customize(name)
-    return function()
-        local folder = own .. "\\" .. name
-        glint.makeFolder(folder)
-        for _, file in ipairs(glint.list(bundled .. "\\" .. name) or {}) do
-            local content = not file.folder and glint.readFile(file.path)
-            if content then glint.writeFile(folder .. "\\" .. file.name, content) end
+local function copyFolder(from, to)
+    glint.makeFolder(to)
+    for _, file in ipairs(glint.list(from) or {}) do
+        local target = to .. "\\" .. file.name
+        if file.folder then
+            copyFolder(file.path, target)
+        else
+            local content = glint.readFile(file.path)
+            if content then glint.writeFile(target, content) end
         end
-        edit(folder)
+    end
+end
+
+local function modify(name)
+    return function()
+        copyFolder(bundled .. "\\" .. name, own .. "\\" .. name)
+        edit(own .. "\\" .. name)
     end
 end
 
@@ -113,11 +121,12 @@ glint.command("ext", { title = "Extensions", subtitle = "Make, install and chang
             local title = titled(folder.name)
             if (title .. says):lower():find(query, 1, true) then
                 local row = { title = title, subtitle = says, symbol = "puzzlepiece.extension", accessory = "yours",
+                    preview = { file = folder.path .. "\\init.lua" },
                     actions = {
                         { title = "Edit", symbol = "pencil", action = function() edit(folder.path) end },
                         { title = "Show in Folder", symbol = "folder", shortcut = "ctrl+o",
                             action = function() glint.open(folder.path) end },
-                        { title = "Remove", symbol = "trash", action = function() glint.recycle(folder.path) end },
+                        { title = glint.info(bundled .. "\\" .. folder.name .. "\\init.lua") and "Revert to Original" or "Remove", symbol = "trash", action = function() glint.recycle(folder.path) end },
                     } }
                 if glint.info(folder.path .. "\\.git") then
                     row.accessory = "git"
@@ -138,8 +147,9 @@ glint.command("ext", { title = "Extensions", subtitle = "Make, install and chang
         local says = folder.folder and not yours[folder.name] and about(folder.path)
         local title = says and titled(folder.name)
         if says and (title .. says):lower():find(query, 1, true) then
-            rows[#rows + 1] = { title = title, subtitle = says, symbol = "puzzlepiece.extension", actions = {
-                { title = "Make a Copy to Change", symbol = "pencil", action = customize(folder.name) },
+            rows[#rows + 1] = { title = title, subtitle = says, symbol = "puzzlepiece.extension",
+                preview = { file = folder.path .. "\\init.lua" }, actions = {
+                { title = "Modify", symbol = "pencil", action = modify(folder.name) },
                 { title = "Show in Folder", symbol = "folder", shortcut = "ctrl+o",
                     action = function() glint.open(folder.path) end },
             } }

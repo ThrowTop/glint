@@ -1,7 +1,6 @@
 -- "git" shows the repositories in your project folders: what is changed, and what is not pushed or pulled.
--- Options: folders = { "C:/custom/code" }
 
-local folders = glint.options.folders or { "C:/custom/code" }
+local folders = glint.option("folders", { title = "Folders", default = { "C:/custom/code" } })
 
 local function git(folder, ...)
     local result = glint.execute { program = "git", folder = folder, arguments = { ... } }

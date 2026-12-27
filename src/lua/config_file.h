@@ -25,6 +25,12 @@ bool saveChoices(const std::filesystem::path& file, const Choices& choices);
 std::map<std::string, std::string> settingsOf(const Config& config);
 // true, false and numbers as such, and nil for an empty one.
 void pushSetting(lua_State* state, const std::string& value);
+// The value at the index, and one as JSON.
+OptionValue optionAt(lua_State* state, int index);
+void pushOption(lua_State* state, const OptionValue& value);
+std::string jsonOf(const OptionValue& value);
+// The same for the words an extension is called by, with those that take their place: { ask = "claude" }.
+std::string jsonOf(const std::map<std::string, std::string>& texts);
 // For glint.settings: one of these by the name at 1, or all of them without one.
 int pushSettings(lua_State* state, const std::map<std::string, std::string>& settings);
 // The value at the index as such a text; nothing for nil.

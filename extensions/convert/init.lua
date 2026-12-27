@@ -1,9 +1,8 @@
 -- Converts videos, sounds and pictures with ffmpeg: "Convert" among the actions of a file, on the right arrow. The new
 -- file is written beside the old one. Several marked files are converted one after the other, or joined; "Cut Out a Part"
 -- takes times such as "1:05 1:30".
--- Options: size = 10, the megabytes that a file for a chat may have
 
-local limit = glint.options.size or 10
+local limit = glint.option("size", { title = "Size for a chat", about = "Megabytes that a file may have there", default = 10, min = 5, max = 100, step = 5 })
 
 local kinds = {}
 for kind, endings in pairs {

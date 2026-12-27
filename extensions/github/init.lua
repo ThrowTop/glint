@@ -1,5 +1,4 @@
 -- "repo name" lists your repositories on GitHub, through GitHub's own program (gh). Read once a day.
--- Options: folder = "C:/custom/code", where to clone to
 
 local kept = glint.load() or {}
 
@@ -12,10 +11,11 @@ local function read()
     glint.save(kept)
 end
 
+local into = glint.option("folder", { title = "Clone into", kind = "folder", default = glint.userFolder("home") .. "\\source\\repos" })
+
 local function clone(one)
     return function()
-        local folder = glint.options.folder or glint.userFolder("home") .. "\\source\\repos"
-        local target = folder .. "\\" .. one.nameWithOwner:match("[^/]+$")
+        local target = into .. "\\" .. one.nameWithOwner:match("[^/]+$")
         glint.activity { title = one.nameWithOwner, text = "Cloning" }
         local result, problem = glint.execute { program = "gh", arguments = { "repo", "clone", one.nameWithOwner, target } }
         if result and result.code == 0 then

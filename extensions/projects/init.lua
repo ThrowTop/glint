@@ -1,7 +1,7 @@
 -- "p name" lists the project folders. Enter opens one in the editor.
--- Options: folders = { "C:/custom/code" }
 
-local folders = glint.options.folders or { "C:/custom/code", os.getenv("USERPROFILE") .. "/source/repos" }
+local folders = glint.option("folders", { title = "Folders",
+    default = { "C:/custom/code", os.getenv("USERPROFILE") .. "/source/repos" } })
 
 glint.command("p", { title = "Projects", subtitle = "Open one in the editor", symbol = "hammer", words = "code repo git" },
     function(query)

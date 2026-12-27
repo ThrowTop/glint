@@ -408,14 +408,215 @@ void SettingsWindow::aliases() {
     });
 }
 
+namespace {
+
+// Of an extension: a setting, or a word that calls it, by their places in the model's list.
+struct Reference {
+    PanelModel* model;
+    uint32_t extension, index;
+    Binding<std::string> text() const {
+        return Binding<std::string>([at = *this] { return at.model->optionText(at.extension, at.index); },
+            [at = *this](std::string text) { at.model->setOption(at.extension, at.index, std::move(text)); });
+    }
+    Binding<std::string> word() const {
+        return Binding<std::string>([at = *this] { return at.model->keyword(at.extension, at.index); },
+            [at = *this](std::string text) { at.model->setKeyword(at.extension, at.index, std::move(text)); });
+    }
+    template <class T> Binding<T> value() const {
+        return Binding<T>(
+            [at = *this] {
+                const OptionValue value = at.model->optionValue(at.extension, at.index);
+                const T* const given = std::get_if<T>(&value);
+                return given ? *given : T();
+            },
+            [at = *this](T value) { at.model->setOption(at.extension, at.index, value); });
+    }
+};
+
+// What belongs to an extension stands below its name.
+constexpr float inset = 22;
+
+// A choice in a menu is known by its place, as values can be numbers or texts.
+Binding<int> choiceOf(Reference at) {
+    return Binding<int>(
+        [at] {
+            const auto& choices = at.model->extensions()[at.extension].options[at.index].choices;
+            const auto found = std::ranges::find(
+                choices, at.model->optionValue(at.extension, at.index), &std::pair<OptionValue, std::string>::first);
+            return static_cast<int>(found - choices.begin());
+        },
+        [at](int choice) {
+            const auto& choices = at.model->extensions()[at.extension].options[at.index].choices;
+            if (choice >= 0 && static_cast<size_t>(choice) < choices.size())
+                at.model->setOption(at.extension, at.index, choices[static_cast<size_t>(choice)].first);
+        });
+}
+
+} // namespace
+
+void SettingsWindow::option(size_t extension, size_t index) {
+    PanelModel* model = props.model;
+    const Session::ExtensionInfo& info = model->extensions()[extension];
+    const ExtensionOption& option = info.options[index];
+    const Reference at{model, static_cast<uint32_t>(extension), static_cast<uint32_t>(index)};
+    const auto label = [&] {
+        Text(option.title);
+        if (!option.about.empty())
+            Text(option.about);
+    };
+    const bool written = model->config().written.contains("option:" + info.name + ":" + option.name);
+    using Kind = ExtensionOption::Kind;
+    if (option.kind == Kind::toggle) {
+        Toggle(at.value<bool>(), label).padding(Edge::Set::Leading, inset).disabled(written);
+        return;
+    }
+    LabeledContent(
+        [&] {
+            HStack({.spacing = 8}, [&] {
+                switch (option.kind) {
+                case Kind::number:
+                    Text(model->optionText(extension, index)).monospacedDigit().foregroundStyle(ShapeStyle::Secondary);
+                    if (option.least && option.most)
+                        Slider(at.value<double>(), {*option.least, *option.most}, [](bool) {}).frame({.width = 180});
+                    else
+                        Stepper(option.title, at.value<double>(),
+                            ClosedRange<double>{option.least.value_or(-1e9), option.most.value_or(1e9)}, option.step)
+                            .labelsHidden();
+                    break;
+                case Kind::choice:
+                    Picker(option.title, choiceOf(at), [&] {
+                        for (int i = 0; const auto& [value, title] : option.choices)
+                            Text(title).tag(i++);
+                        // One of config.lua or of another version.
+                        if (!std::ranges::contains(option.choices, model->optionValue(extension, index),
+                                &std::pair<OptionValue, std::string>::first))
+                            Text(model->optionText(extension, index)).tag(static_cast<int>(option.choices.size()));
+                    })
+                        .pickerStyle(PickerStyle::Menu)
+                        .labelsHidden();
+                    break;
+                case Kind::color:
+                    ColorPicker(option.title,
+                        Binding<Color>([at] { return colorOf(at.model->optionText(at.extension, at.index)).value_or(Color::Accent); },
+                            [at](Color color) { at.model->setOption(at.extension, at.index, textOf(color)); }))
+                        .labelsHidden();
+                    break;
+                case Kind::button:
+                    Button(option.label.empty() ? option.title : option.label, [at] {
+                        const auto& all = at.model->extensions();
+                        if (at.extension < all.size() && at.index < all[at.extension].options.size())
+                            at.model->press(all[at.extension].options[at.index]);
+                    });
+                    break;
+                default:
+                    TextField(option.kind == Kind::list ? "One; another" : "", at.text()).frame({.width = 220});
+                    if (option.kind == Kind::folder || option.kind == Kind::file)
+                        Button("Choose…", [this, extension, index, file = option.kind == Kind::file] {
+                            choosingFor = Place{extension, index};
+                            (file ? choosingFile : choosingPlace) = true;
+                        });
+                    break;
+                }
+            });
+        },
+        label)
+        .padding(Edge::Set::Leading, inset)
+        .disabled(written);
+}
+
+void SettingsWindow::extension(size_t index) {
+    PanelModel* model = props.model;
+    const Session::ExtensionInfo& info = model->extensions()[index];
+    const bool open = expanded.get() == info.name;
+    const bool words = !model->config().written.contains("option:" + info.name + ":keywords");
+    const auto word = [&](size_t which) {
+        TextField(info.keywords[which].was, Reference{model, static_cast<uint32_t>(index), static_cast<uint32_t>(which)}.word())
+            .frame({.width = 76})
+            .disabled(!info.on || !words);
+    };
+    HStack({.alignment = VerticalAlignment::Center, .spacing = 10}, [&] {
+        Button(
+            [this, name = info.name, open] {
+                withAnimation(Animation::snappy(0.25f), [&] { expanded = open ? std::string() : name; });
+                extensionProblem = "";
+            },
+            [&] {
+                HStack({.alignment = VerticalAlignment::Center, .spacing = 10}, [&] {
+                    Image({.systemName = "chevron.right"})
+                        .font(Font::system(11, Font::Weight::Semibold))
+                        .foregroundStyle(ShapeStyle::Secondary)
+                        .rotationEffect(Angle::degrees(open ? 90 : 0))
+                        .frame({.width = 12});
+                    VStack({.alignment = HorizontalAlignment::Leading, .spacing = 2}, [&] {
+                        Text(info.name);
+                        if (!info.about.empty())
+                            Text(info.about).font(Font::Subheadline).foregroundStyle(ShapeStyle::Secondary).lineLimit(open ? 20 : 2);
+                    }).frame({.maxWidth = infinity, .alignment = Alignment::Leading});
+                }).contentShape(Rectangle{});
+            })
+            .buttonStyle(PrimitiveButtonStyle::Plain);
+        // With several they are below.
+        if (info.keywords.size() == 1)
+            word(0);
+        Toggle(info.name, Binding<bool>([model, index] { return model->extensionOn(index); },
+                              [model, index](bool on) { model->turnExtension(index, on); }))
+            .labelsHidden()
+            .toggleStyle(ToggleStyle::Switch)
+            .disabled(model->config().written.contains("extension:" + info.name));
+    });
+    if (!open)
+        return;
+    if (info.on)
+        for (size_t i = 0; i < info.options.size(); ++i)
+            option(index, i);
+    if (info.keywords.size() > 1) {
+        for (size_t i = 0; i < info.keywords.size(); ++i)
+            LabeledContent([&] { word(i); }, [&] { Text("Word \"" + info.keywords[i].was + "\""); }).padding(Edge::Set::Leading, inset);
+    }
+    for (const Session::Keyword& each : info.keywords) {
+        if (!each.other.empty())
+            Text(std::format("\"{}\" also calls {}.", each.now, each.other)).foregroundStyle(ShapeStyle::Secondary).padding(Edge::Set::Leading, inset);
+    }
+    LabeledContent(
+        [&] {
+            HStack({.spacing = 8}, [&] {
+                if (!info.own) {
+                    Button("Modify", [this, model, name = info.name] {
+                        withAnimation(Animation::snappy(0.3f), [&] { extensionProblem = model->modifyExtension(name).value_or(""); });
+                    });
+                    return;
+                }
+                Button("Edit", [model, name = info.name] {
+                    const std::filesystem::path folder = model->session().folderOf(name);
+                    openInEditor(model->config().editor, {toUtf8(folder.wstring()), toUtf8((folder / L"init.lua").wstring())});
+                });
+                if (info.bundled)
+                    Button("Revert to Original", [this, model, name = info.name] {
+                        withAnimation(Animation::snappy(0.3f), [&] { extensionProblem = model->revertExtension(name).value_or(""); });
+                    });
+            });
+        },
+        [&] {
+            Text(!info.own ? "Its Lua" : info.bundled ? "Your copy" : "Your extension");
+            Text(!extensionProblem.get().empty() ? extensionProblem.get()
+                 : !info.own  ? "Modify makes a copy of it in your folder, which then counts instead."
+                 : info.bundled ? "The original is still there. Going back puts your copy into the recycle bin."
+                                : "In your folder.");
+        })
+        .padding(Edge::Set::Leading, inset);
+}
+
 void SettingsWindow::extensions() {
     PanelModel* model = props.model;
     const std::vector<Session::ExtensionInfo>& all = model->extensions();
     const std::string words = lower(wanted.get());
     const auto shown = [&](const Session::ExtensionInfo& extension, bool own) {
-        return extension.own == own && (words.empty() || lower(extension.name + " " + extension.keywords + " " + extension.about).contains(words));
+        std::string text = extension.name + " " + extension.about;
+        for (const Session::Keyword& keyword : extension.keywords)
+            text += " " + keyword.was + " " + keyword.now;
+        return extension.own == own && (words.empty() || lower(text).contains(words));
     };
-    const auto toggles = [&](bool own) {
+    const auto list = [&](bool own) {
         struct Found {
             std::string id;
             size_t index;
@@ -425,23 +626,18 @@ void SettingsWindow::extensions() {
             if (shown(all[i], own))
                 found.push_back({all[i].name, i});
         }
-        ForEach(found, [&](const Found& each) {
-            const size_t index = each.index;
-            const Session::ExtensionInfo& extension = all[index];
-            Toggle(Binding<bool>([model, index] { return model->extensionOn(index); },
-                       [model, index](bool on) { model->turnExtension(index, on); }),
-                [&] {
-                    Text(extension.keywords.empty() ? extension.name : extension.name + " (" + extension.keywords + ")");
-                    if (!extension.about.empty())
-                        Text(extension.about);
-                })
-                .disabled(model->config().written.contains("extension:" + extension.name));
-        });
+        ForEach(found, [&](const Found& each) { extension(each.index); });
     };
     const auto any = [&](bool own) { return std::ranges::any_of(all, [&](const auto& each) { return shown(each, own); }); };
+    const std::vector<Activity>& activities = model->session().activities();
+    if (const auto running = std::ranges::find(activities, Activity::State::running, &Activity::state);
+        model->session().startsLater() && running != activities.end())
+        Section([&] {
+            Text(std::format("Changes count once \"{}\" has ended.", running->title)).foregroundStyle(ShapeStyle::Secondary);
+        });
     if (words.empty() || any(true)) {
         Section("Your own", [&] {
-            toggles(true);
+            list(true);
             if (!words.empty())
                 return;
             LabeledContent(
@@ -455,18 +651,22 @@ void SettingsWindow::extensions() {
                 },
                 [] {
                     Text("A folder with an init.lua");
-                    Text("One with the name of an extension below replaces it. \"ext new name\" in Glint begins one.");
+                    Text("\"ext new name\" in Glint begins one.");
                 });
         });
     }
     if (any(false))
-        Section("Extensions", [&] { toggles(false); });
+        Section("Extensions", [&] { list(false); });
     else if (!words.empty() && !any(true))
         Section("Extensions", [] { Text("None has these words.").foregroundStyle(ShapeStyle::Secondary); });
 }
 
 void SettingsWindow::body() {
     PanelModel* model = props.model;
+    const auto choosePlace = [this, model](const aui::Result<URL>& result) {
+        if (const URL* const chosen = result.success())
+            model->setOption(choosingFor.get().extension, choosingFor.get().option, std::string(chosen->path()));
+    };
     NavigationSplitView(
         [&] {
             List(page, [] {
@@ -516,6 +716,8 @@ void SettingsWindow::body() {
         .preferredColorScheme(model->appearance())
         .onChange(page.get(), [this](Page, Page) { stopRecording(); })
         .onChange(appearsActive.get(), [this](bool, bool) { stopRecording(); })
+        .fileImporter(choosingPlace, {UTType::Folder}, choosePlace)
+        .fileImporter(choosingFile, {UTType::Item}, choosePlace)
         .fileImporter(choosingFolder, {UTType::Folder}, [this, model](const aui::Result<URL>& result) {
             const URL* const folder = result.success();
             if (!folder)

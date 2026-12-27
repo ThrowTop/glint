@@ -1,8 +1,7 @@
 -- "doc vector at" searches documentation from devdocs.io, with the page beside it. "doc cpp vector" looks in one only.
 -- "doc +python" adds one, "doc -python" takes it away. The list of names is kept here; pages are read when they are shown.
--- Options: sets = { "cpp", "c", "lua~5.1", "javascript" }
 
-local sets = glint.options.sets or { "cpp", "c", "lua~5.1", "javascript" }
+local sets = glint.option("sets", { title = "Documentation", about = "Names as devdocs.io has them", default = { "cpp", "c", "lua~5.1", "javascript" } })
 local kept -- { sets = {...}, names = { [set] = { { name, path }, ... } } }
 local pages = {}
 local month = 30 * 24 * 3600
