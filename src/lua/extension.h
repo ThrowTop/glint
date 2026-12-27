@@ -53,6 +53,7 @@ public:
     std::vector<ExtensionCommand> items;
     std::vector<int> queries;
     std::vector<int> fileActions;
+    std::vector<int> homes;
     std::map<uint64_t, std::vector<int>> functions; // of the rows, by query
     ExtensionTask* running = nullptr;
     LuaWait wait; // set by the function that has just been called and waits
@@ -64,6 +65,8 @@ bool booleanField(lua_State* state, const char* name);
 struct ExtensionApi {
     // Puts the global "launcher" into the extension's state.
     static void install(Extension& extension);
+    // Then config.lua can run as an extension too: what sets the launcher does nothing there.
+    static void withoutSettings(Extension& extension);
 };
 
 } // namespace launcher

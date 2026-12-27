@@ -221,6 +221,7 @@ private:
     uint64_t host_ = 0; // counts the extension hosts; an earlier one's calls no longer count
     uint64_t lastPage_ = 0;
     bool refreshing_ = false;
+    bool open_ = false; // extensions show nothing on an empty search before
 
     std::shared_ptr<Session*> self_;
     std::atomic<bool> stopping_ = false;

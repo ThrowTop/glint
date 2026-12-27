@@ -141,6 +141,21 @@ void runConfig(Config& config, const std::filesystem::path& file) {
         lua_pushcclosure(lua.get(), function, 1);
         lua_setfield(lua.get(), -2, name);
     }
+    // The commands in it are the extension host's; anything else of the extensions' API gives an empty text here.
+    lua_newtable(lua.get());
+    lua_pushcfunction(lua.get(), [](lua_State* state) {
+        lua_pushcfunction(state, [](lua_State* state) {
+            lua_pushliteral(state, "");
+            return 1;
+        });
+        return 1;
+    });
+    lua_setfield(lua.get(), -2, "__index");
+    lua_setmetatable(lua.get(), -2);
+    lua_pushstring(lua.get(), "");
+    lua_setfield(lua.get(), -2, "folder");
+    lua_pushstring(lua.get(), "");
+    lua_setfield(lua.get(), -2, "dataFolder");
     lua_setglobal(lua.get(), "launcher");
     if (const LuaState::Call result = lua.run(file, 1s); result.outcome != LuaState::Outcome::done)
         config.problems.push_back(result.error);
@@ -192,6 +207,10 @@ launcher.settings {
 -- Keys in the launcher: down, up, page down, page up, actions, back, close, complete, preview, settings, open 1 to open 9.
 -- launcher.key("ctrl+l", "actions")
 -- launcher.key("ctrl+g", { query = "g " })
+
+-- Commands of your own, as in an extension (launcher.d.lua beside the launcher says what they can call).
+-- launcher.item { title = "Backup", symbol = "externaldrive", action = function() launcher.run("C:/backup.cmd") end }
+-- launcher.command("hi", function(query) return { { title = "Hello " .. query } } end)
 
 -- What an extension is told, or false to switch it off.
 -- launcher.extension("youtube", { folder = "D:/Videos" })

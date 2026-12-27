@@ -454,6 +454,8 @@ void Session::ask(Page& page) {
     const std::string file = page.kind == Page::Kind::actions ? page.origin->item.path : "";
     page.waiting = page.kind != Page::Kind::actions || !file.empty();
     arrange(page);
+    if (page.kind == Page::Kind::search && page.query.empty() && !open_)
+        page.waiting = false;
     if (!page.waiting)
         return;
     ExtensionHost::Query asked{.number = page.number,
@@ -593,6 +595,7 @@ std::optional<size_t> Session::back() {
 
 void Session::reset() {
     pages_.resize(1);
+    open_ = false;
     extensions_->closed();
     setQuery("");
 }
@@ -752,6 +755,8 @@ std::string Session::dataStamp() const {
 }
 
 void Session::refresh() {
+    if (!std::exchange(open_, true) && !depth() && query().empty())
+        ask(top());
     if (refreshing_)
         return;
     refreshing_ = true;

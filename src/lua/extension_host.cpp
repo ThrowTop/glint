@@ -1,5 +1,7 @@
 #include "lua/extension.h"
 
+#include "core/store.h"
+
 #include <windows.h>
 
 #include <objbase.h>
@@ -268,25 +270,40 @@ std::map<std::string, std::filesystem::path> findExtensions(const std::vector<st
     return found;
 }
 
+void ExtensionHost::load(
+    const std::string& name, const std::filesystem::path& file, std::vector<ExtensionCommand>& commands) {
+    auto extension = std::make_unique<Extension>(name, file.parent_path(), extensions_.size(), *this);
+    ExtensionApi::install(*extension);
+    const bool config = file.filename() == "config.lua";
+    if (config)
+        ExtensionApi::withoutSettings(*extension);
+    const LuaState::Call loaded = extension->lua.run(file, 5s, [this] { return stop_.load(); });
+    // What is wrong in config.lua is said where its settings are read.
+    if (loaded.outcome == LuaState::Outcome::failed && !config)
+        extension->report(loaded.error);
+    if (loaded.outcome != LuaState::Outcome::done)
+        return;
+    for (const auto& [keyword, command] : extension->commands)
+        commands.push_back(command.shown);
+    commands.append_range(extension->items);
+    extensions_.push_back(std::move(extension));
+}
+
 void ExtensionHost::load() {
+    constexpr std::string_view ownCommands[] = {
+        "launcher.command", "launcher.item", "launcher.query", "launcher.fileActions", "launcher.home"};
     std::vector<ExtensionCommand> commands;
     for (const auto& [name, folder] : findExtensions(folders_)) {
         if (stop_)
             return;
         if (const auto setting = settings_.find(name); setting != settings_.end() && setting->second == "false")
             continue;
-        auto extension = std::make_unique<Extension>(name, folder, extensions_.size(), *this);
-        ExtensionApi::install(*extension);
-        const LuaState::Call loaded = extension->lua.run(folder / "init.lua", 5s, [this] { return stop_.load(); });
-        if (loaded.outcome == LuaState::Outcome::failed)
-            extension->report(loaded.error);
-        if (loaded.outcome != LuaState::Outcome::done)
-            continue;
-        for (const auto& [keyword, command] : extension->commands)
-            commands.push_back(command.shown);
-        commands.append_range(extension->items);
-        extensions_.push_back(std::move(extension));
+        load(name, folder / "init.lua", commands);
     }
+    const std::filesystem::path config = storage_.parent_path() / "config.lua";
+    if (const auto content = readFile(config);
+        content && std::ranges::any_of(ownCommands, [&](const auto& name) { return content->contains(name); }))
+        load("config", config, commands);
     callbacks_.commands(std::move(commands));
 }
 
@@ -328,9 +345,9 @@ void ExtensionHost::answer(Query query) {
             if (const auto command = extension->commands.find(keyword); command != extension->commands.end())
                 start(*extension, command->second.function, &argument, query.number, handler++, false);
         }
-        if (!handler && !whole.empty()) {
+        if (!handler) {
             for (const auto& extension : extensions_) {
-                for (const int function : extension->queries)
+                for (const int function : whole.empty() ? extension->homes : extension->queries)
                     start(*extension, function, &whole, query.number, handler++, false);
             }
         }

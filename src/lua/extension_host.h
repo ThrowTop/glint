@@ -119,7 +119,7 @@ public:
     using Settings = std::map<std::string, std::string>;
 
     // Every folder in these with an init.lua is an extension; a later one replaces an earlier one of the same name. The
-    // storage folder is for what they save.
+    // storage folder is for what they save. The config.lua beside it is an extension too when it has commands.
     ExtensionHost(std::vector<std::filesystem::path> folders, std::filesystem::path storage, Settings settings,
         Callbacks callbacks);
     // Ends what is running and waits for it.
@@ -127,7 +127,7 @@ public:
 
     struct Query {
         uint64_t number = 0; // has to rise; the work for older ones is given up
-        std::string text;
+        std::string text; // empty for what they show when nothing is typed
         // The page to ask, or else all extensions.
         size_t extension = 0;
         int function = 0;
@@ -177,6 +177,8 @@ private:
 
     void work();
     void load();
+    // Runs a file and keeps the extension if that works.
+    void load(const std::string& name, const std::filesystem::path& file, std::vector<ExtensionCommand>& commands);
     void answer(Query query);
     void act(const Run& run);
     void take(const Event& event);

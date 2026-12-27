@@ -474,7 +474,10 @@ void testSession() {
         expect(session.rows().size() == 1 && session.rows()[0].title == "42", "A sum is a row");
         expect(!session.act(5, 0), "A row that is not there does nothing");
     }
-    replaceFile(folders.data / "config.lua", "launcher.settings { results = 1 } launcher.alias('pp', 'portal 2')");
+    replaceFile(folders.data / "config.lua", R"(launcher.settings { results = 1 } launcher.alias('pp', 'portal 2')
+        local where = launcher.userFolder("home") .. "x"
+        launcher.command("own", function(q) return { { title = "own " .. q } } end)
+        launcher.home(function() return { { title = "at home" } } end))");
     {
         Session session(folders, callbacks);
         expect(session.problems().empty(), "No problems the second time");
@@ -482,7 +485,14 @@ void testSession() {
         expect(session.rows().size() == 1 && session.rows()[0].title == "Portal Revolution", "The pin was remembered");
         session.setQuery("pp");
         expect(session.rows()[0].title == "Portal 2", "The alias works");
+        session.setQuery("own x");
+        loop.runWhile([&] { return session.waitingForExtensions(); });
+        expect(session.rows().size() == 1 && session.rows()[0].title == "own x", "config.lua can have commands");
+        session.reset();
+        expect(!session.waitingForExtensions(), "Closed, nobody is asked for the empty search");
         session.refresh();
+        loop.runWhile([&] { return session.waitingForExtensions(); });
+        expect(!session.rows().empty() && session.rows().back().title == "at home", "Opened, extensions show theirs");
         const auto start = std::chrono::steady_clock::now();
         while (seconds(start) < 0.3) {
         }
@@ -534,7 +544,7 @@ void testPages() {
             all += (all.empty() ? "" : ", ") + row.title;
         return all;
     };
-    session.setQuery("");
+    session.setQuery("nothing yet");
     settle();
     session.setQuery("list");
     expect(session.rows().size() == 1 && session.rows()[0].title == "List Things", "A command is found");

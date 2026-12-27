@@ -109,6 +109,10 @@ launcher = {}
 ---@type string
 launcher.folder = ""
 
+---The owner's data folder, with config.lua and their own extensions.
+---@type string
+launcher.dataFolder = ""
+
 ---What the owner's config.lua gives it: `launcher.extension("name", { ... })`. Empty otherwise.
 ---@type table
 launcher.settings = {}
@@ -128,6 +132,11 @@ function launcher.item(item) end
 ---Sees everything that is typed and is not another extension's command.
 ---@param handler fun(query: string): launcher.Row[]?
 function launcher.query(handler) end
+
+---Shows rows when nothing is typed, below the owner's own. Asked each time the launcher opens; it has to be quick, or
+---the rows come late.
+---@param handler fun(): launcher.Row[]?
+function launcher.home(handler) end
 
 ---Adds to the actions of every row that is a file or program: gets its path and whether it is a folder, and gives a row for
 ---each action.
