@@ -5,12 +5,60 @@
 local all
 local used = glint.load() or {}
 
+-- The ranges of characters in Windows' emoji font, from its table "cmap". Nil when it cannot be read.
+local function inFont()
+    local file = io.open((os.getenv("SystemRoot") or "C:\\Windows") .. "\\Fonts\\seguiemj.ttf", "rb")
+    if not file then return end
+    local function number(at, size)
+        file:seek("set", at)
+        local value = 0
+        for byte in (file:read(size) or ""):gmatch(".") do value = value * 256 + byte:byte() end
+        return value
+    end
+    local ranges
+    for i = 0, number(4, 2) - 1 do
+        file:seek("set", 12 + 16 * i)
+        if file:read(4) == "cmap" then
+            local cmap = number(12 + 16 * i + 8, 4)
+            for j = 0, number(cmap + 2, 2) - 1 do
+                local part = cmap + number(cmap + 4 + 8 * j + 4, 4)
+                if number(part, 2) == 12 then
+                    ranges = {}
+                    for k = 0, number(part + 12, 4) - 1 do
+                        ranges[k + 1] = { number(part + 16 + 12 * k, 4), number(part + 20 + 12 * k, 4) }
+                    end
+                end
+            end
+        end
+    end
+    file:close()
+    return ranges
+end
+
+local function firstCharacter(text)
+    local a, b, c, d = text:byte(1, 4)
+    if a >= 0xF0 then return (a - 0xF0) * 0x40000 + (b - 0x80) * 0x1000 + (c - 0x80) * 0x40 + d - 0x80 end
+    if a >= 0xE0 then return (a - 0xE0) * 0x1000 + (b - 0x80) * 0x40 + c - 0x80 end
+    if a >= 0xC0 then return (a - 0xC0) * 0x40 + b - 0x80 end
+    return a
+end
+
 local function read()
+    -- The list can be newer than the font; what the font lacks would only be a box.
+    local ranges = inFont()
+    local function known(emoji)
+        if not ranges then return true end
+        local character = firstCharacter(emoji)
+        for _, range in ipairs(ranges) do
+            if character >= range[1] and character <= range[2] then return true end
+        end
+        return false
+    end
     -- Typing on can end this in the middle, so the list counts only once it is whole.
     local list = {}
     for line in glint.readFile(glint.folder .. "/emoji.txt"):gmatch("[^\r\n]+") do
         local emoji, name, words = line:match("^([^\t]+)\t([^\t]*)\t(.*)$")
-        list[#list + 1] = { emoji = emoji, name = name, words = words:lower() }
+        if known(emoji) then list[#list + 1] = { emoji = emoji, name = name, words = words:lower() } end
     end
     all = list
 end

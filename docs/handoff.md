@@ -24,8 +24,7 @@ Not tried: Modify with the owner's real editor, and global shortcuts of extensio
 - `play` reads which games are owned from Steam's own files (`extensions/games/licenses.lua`); a new form of them gives no "Owned".
 - A pill for `beam` comes when the owner has changed beam: `beam send` prints its progress only to a terminal (`src/main.cpp` in
   `C:\custom\code\beam`). No file was sent with `beam` yet; its list is right.
-- Emoji are dots in trials. Windows' own font was put back on 2026-12-27, after the owner's last sign-in, so a restart probably
-  mends it. Look again after it.
+- Emoji are drawn in color again. The extension leaves out those that Windows' font does not have yet (`inFont` in its `init.lua`).
 - The owner deletes `C:\custom\code\launcher` and the T3 project "launcher" after the next restart.
 
 When the owner says not to stop, go on with the queue without a closing report.
@@ -62,4 +61,5 @@ works. **At the end Glint runs again without `GLINT_DATA`.**
 
 - Materials with a variable blur (row "Materials" in its `docs/aui-notes.md`): the owner wants it for the panel without glass, as a slider on
   the page Appearance, below Glass. No workaround (owner): the setting is left out until AUI has it.
-- Not blocking: `searchable` and a `Section` that expands .
+- U+1FAE9 is drawn as a box though the font has it (row in area Text). The AUI session was told of this and of the materials.
+- Not blocking: `searchable` and a `Section` that expands.

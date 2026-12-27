@@ -26,7 +26,8 @@ void picture(const NSImage& image, const std::string& symbol, float size, ShapeS
         Image(image).resizable().frame({.width = size, .height = size});
     } else if (!symbol.empty() && std::ranges::none_of(symbol, [](char c) { return c >= 'a' && c <= 'z'; })) {
         // Any other characters, such as an emoji or a number.
-        Text(symbol).font(Font::system(size * 0.75f)).lineLimit(1).frame({.width = size, .height = size});
+        // An emoji is a third wider than its font's size, and must not end in dots.
+        Text(symbol).font(Font::system(size * 0.72f)).lineLimit(1).fixedSize().frame({.width = size, .height = size});
     } else {
         Image({.systemName = symbol.empty() ? Str("puzzlepiece.extension") : Str(symbol)})
             .font(Font::system(size * 0.56f, Font::Weight::Medium))
