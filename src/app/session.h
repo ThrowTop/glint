@@ -201,6 +201,7 @@ private:
     void arrange(Page& page);
     void ask(Page& page);
     void tell(ExtensionHost::Query asked);
+    bool runCommand(const std::string& id);
     void push(Page page);
     // The index is the row's on the top page.
     void remember(const std::string& id);
@@ -234,6 +235,8 @@ private:
     std::string stamp_;         // of the configuration and extensions in use
     std::vector<Item> indexed_; // without aliases
     std::vector<ExtensionCommand> commands_;
+    bool loadingCommands_ = false; // those of before are still shown
+    std::string chosenMeanwhile_;  // the id of one of them, which runs once they are there
     std::vector<OpenWindow> windows_;
     std::vector<Activity> activities_;
     Search search_{{}};

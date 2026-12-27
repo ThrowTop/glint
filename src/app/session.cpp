@@ -188,7 +188,8 @@ void Session::startExtensions() {
     top().given.clear();
     activities_.clear();
     const bool again = host_++ != 0;
-    commands_.clear();
+    // The commands stay until the new ones are there, so the list does not change twice.
+    loadingCommands_ = true;
     if (again)
         setItems(std::move(indexed_));
     const auto post = [this, host = host_](std::function<void()> function) {
@@ -203,6 +204,9 @@ void Session::startExtensions() {
                 [this, post, again](std::vector<ExtensionCommand> commands) {
                     post([this, again, commands = std::move(commands)]() mutable {
                         commands_ = std::move(commands);
+                        loadingCommands_ = false;
+                        if (const std::string item = std::exchange(chosenMeanwhile_, {}); !item.empty())
+                            runCommand(item);
                         setItems(std::move(indexed_));
                         // Until now the search did not know them.
                         if (again && !query().empty() && !depth()) {
@@ -722,13 +726,23 @@ bool Session::act(size_t rowIndex, size_t actionIndex) {
     return done;
 }
 
+bool Session::runCommand(const std::string& id) {
+    if (loadingCommands_) {
+        chosenMeanwhile_ = id;
+        return true;
+    }
+    const auto command = std::ranges::find(commands_, id, idOf);
+    if (command == commands_.end())
+        return false;
+    extensions_->run(*command);
+    return true;
+}
+
 bool Session::run(const std::string& title) {
     const auto command = std::ranges::find_if(commands_,
         [&](const ExtensionCommand& command) { return command.keyword.empty() && sameText(command.title, title); });
-    if (command != commands_.end()) {
-        extensions_->run(*command);
-        return true;
-    }
+    if (command != commands_.end())
+        return runCommand(idOf(*command));
     const Item* const item = search_.named(title);
     if (!item)
         return false;
@@ -777,13 +791,12 @@ bool Session::perform(const Row& row, const RowAction& action, size_t index) {
     case ActionKind::command:
     case ActionKind::item: {
         remember(row.item.id);
+        if (action.kind == ActionKind::item)
+            return runCommand(row.item.id);
         const auto command = std::ranges::find(commands_, row.item.id, idOf);
         if (command == commands_.end())
             return false;
-        if (action.kind == ActionKind::item)
-            extensions_->run(*command);
-        else
-            setQuery(command->keyword + " ");
+        setQuery(command->keyword + " ");
         return true;
     }
     case ActionKind::stopActivity: {
