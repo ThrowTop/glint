@@ -1,6 +1,8 @@
 -- What can be done with any file, on the right arrow: rename, copy, zip, hash, recycle and more. For files selected in
 -- Explorer, write this in config.lua: launcher.hotkey("ctrl+alt+a", { run = "Act on Selected Files" })
 
+local moving = require("moving")
+
 local function parts(path)
     local folder, name = path:match("^(.*)\\([^\\]+)$")
     local stem, ending = (name or path):match("^(.+)(%.[^.]+)$")
@@ -30,7 +32,9 @@ local function rename(path)
             return { { title = "A name cannot have \\ / : * ? \" < > |", symbol = "exclamationmark.triangle" } }
         end
         return { { title = "Rename to " .. new, subtitle = name, symbol = "pencil", actionTitle = "Rename", action = function()
-            if not launcher.move(path, folder .. "\\" .. new) then
+            if launcher.move(path, folder .. "\\" .. new) then
+                moving.remember { { path, folder .. "\\" .. new } }
+            else
                 launcher.notify("It could not be renamed", "Is there one with this name already?")
             end
         end } }
@@ -74,6 +78,8 @@ launcher.fileActions(function(path, folder)
         function() launcher.run("code", { path }, true) end)
     if #path <= 3 then return rows end -- a drive
     add("Rename", "pencil", nil, { page = rename(path) })
+    add("Move to…", "folder", nil, { page = moving.page({ path }) })
+    add("Copy to…", "folder.badge.plus", nil, { page = moving.page({ path }, true) })
     if not folder then add("Hash", "number", nil, { page = hash(path) }) end
     if archives[ending:lower()] then
         add("Unpack", "folder.badge.plus", function()
@@ -124,10 +130,13 @@ local function renameAll(paths)
         end
         table.insert(rows, 1, clash and { title = "Two would have the same name, or one is taken", symbol = "exclamationmark.triangle" }
             or { title = "Rename " .. #paths .. " Files", symbol = "pencil", action = function()
-                local failed = 0
+                local failed, done = 0, {}
                 for _, move in ipairs(moves) do
-                    if move[1] ~= move[2] and not launcher.move(move[1], move[2]) then failed = failed + 1 end
+                    if move[1] ~= move[2] then
+                        if launcher.move(move[1], move[2]) then done[#done + 1] = move else failed = failed + 1 end
+                    end
                 end
+                moving.remember(done)
                 if failed > 0 then launcher.notify(failed .. " could not be renamed") end
             end })
         return rows
@@ -139,11 +148,13 @@ launcher.filesActions(function(paths)
     local function each(action)
         return function() for _, path in ipairs(paths) do action(path) end end
     end
-    return {
+    local rows = {
         { title = "Copy Files", symbol = "doc.on.doc", action = function() launcher.copyFiles(paths) end },
         { title = "Copy Paths", symbol = "doc.on.doc", action = function() launcher.copy(table.concat(paths, "\r\n")) end },
         { title = "Open All", symbol = "arrow.up.forward.app", action = each(launcher.open) },
         { title = "Rename All", symbol = "pencil", page = renameAll(paths) },
+        { title = "Move All to…", symbol = "folder", page = moving.page(paths) },
+        { title = "Copy All to…", symbol = "folder.badge.plus", page = moving.page(paths, true) },
         { title = "Compress to One Zip", symbol = "doc", action = function()
             local _, _, name = parts(folder)
             local to = free(folder, name ~= "" and name or "Files", ".zip")
@@ -164,6 +175,12 @@ launcher.filesActions(function(paths)
             if failed > 0 then launcher.notify(failed .. " could not be recycled") end
         end },
     }
+    if #paths == 2 then
+        table.insert(rows, 4, { title = "Compare", symbol = "arrow.left.arrow.right", action = function()
+            launcher.run("code", { "--diff", paths[1], paths[2] }, true)
+        end })
+    end
+    return rows
 end)
 
 launcher.item { title = "Act on Selected Files", subtitle = "Those selected in Explorer", symbol = "checkmark.circle", words = "convert rename zip",

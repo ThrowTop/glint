@@ -23,12 +23,16 @@ The queue, from the top. Everything up to the core customization (sizes, hotkeys
 **Send keys only while a window of ours is in front** (one Escape too many went to the owner's Paint). Trying things out: start with `LAUNCHER_DATA` set to a folder in the scratchpad, so the owner's history stays clean. **At the
 end start it again without the variable.**
 
+## Decided by the owner
+
+- No volume or brightness: HyprWin does both (extension `volume` and `bright` taken out).
+
 ## Queue
 
 1. Try what was built but never tried: setting a wallpaper, resolution, dark mode, services, removing a startup program (all of them
    change the owner's PC, so rather with them), installing and updating an extension from GitHub, Search Selected Text, winget
    install, run as administrator.
-2. One review by Gemini of the C++ made this night.
+2. What the owner finds while using it: this goes first.
 3. More ideas of its own.
 4. Live glass, once it no longer hides the launcher from OBS and screenshots.
 
@@ -41,4 +45,4 @@ end start it again without the variable.**
 
 ## Waiting for AUI
 
-The scroll edge effect under a title bar (settings window): row in its `aui-notes.md`, not blocking.
+Nothing.

@@ -65,7 +65,6 @@ end, "The screen is black for a moment")
 item("Play or Pause", "play", "music media", key(0xB3), "Media")
 item("Next Track", "music.note", "music media skip", key(0xB0), "Media")
 item("Previous Track", "music.note", "music media back", key(0xB1), "Media")
-item("Mute", "speaker.slash", "sound volume unmute", key(0xAD), "Media")
 item("Flush DNS", "network", "ipconfig cache", run("ipconfig", "/flushdns"))
 
 ffi.cdef "uint32_t SetThreadExecutionState(uint32_t state);"
