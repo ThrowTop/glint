@@ -22,7 +22,9 @@ std::string shortcutOf(const KeyPress& press) {
     if (function)
         return std::format("{}f{}", text, static_cast<int>(key - NSF1FunctionKey) + 1);
     const std::pair<KeyEquivalent, const char*> named[] = {{KeyEquivalent::Return, "enter"},
-        {KeyEquivalent::DeleteForward, "delete"}, {KeyEquivalent::Space, "space"}, {KeyEquivalent::Tab, "tab"}};
+        {KeyEquivalent::DeleteForward, "delete"}, {KeyEquivalent::Space, "space"}, {KeyEquivalent::Tab, "tab"},
+        {KeyEquivalent::LeftArrow, "left"}, {KeyEquivalent::RightArrow, "right"}, {KeyEquivalent::UpArrow, "up"},
+        {KeyEquivalent::DownArrow, "down"}};
     for (const auto& [named, name] : named) {
         if (press.key == named)
             return text + name;

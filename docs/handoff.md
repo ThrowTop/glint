@@ -25,9 +25,9 @@ end start it again without the variable.**
 
 ## Queue
 
-1. Try what was built but never tried: next/previous/seek in `media`, Open With, setting a wallpaper, resolution, dark mode, services,
-   removing a startup program, installing and updating an extension from GitHub, `shots` with pictures, Capture Part of Screen,
-   Search Selected Text, winget install, run as administrator.
+1. Try what was built but never tried: setting a wallpaper, resolution, dark mode, services, removing a startup program (all of them
+   change the owner's PC, so rather with them), installing and updating an extension from GitHub, Search Selected Text, winget
+   install, run as administrator.
 2. One review by Gemini of the C++ made this night.
 3. More ideas of its own.
 4. Live glass, once it no longer hides the launcher from OBS and screenshots.
