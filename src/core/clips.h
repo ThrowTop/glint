@@ -8,16 +8,18 @@
 
 namespace launcher {
 
+enum class ClipKind { text, picture, files };
+
 // Something that was copied.
 struct Clip {
     uint64_t id = 0;
-    bool picture = false;
+    ClipKind kind = ClipKind::text;
     bool pinned = false;
     bool apart = false; // its content is in a file of its own
     int64_t time = 0;   // in seconds since 1970
     uint64_t bytes = 0;
     uint64_t hash = 0;
-    std::string text; // or the size of a picture, "1920 × 1080"; empty for a text that is apart
+    std::string text; // or the size of a picture, "1920 × 1080", or the paths of files, one in each line; empty for a text that is apart
     bool operator==(const Clip&) const = default;
 };
 

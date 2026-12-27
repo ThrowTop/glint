@@ -27,6 +27,8 @@ bool copyText(std::string_view text);
 
 // As Explorer copies them, so they can be pasted into a folder or a message.
 bool copyFiles(const std::vector<std::string>& paths);
+// Those that are not there now, or cannot be reached. Can wait long for a server or a drive that sleeps.
+std::vector<std::string> missingFiles(const std::vector<std::string>& paths);
 
 // What is in an image file, for any program that takes pictures.
 bool copyPicture(const std::string& path);

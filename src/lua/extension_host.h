@@ -46,13 +46,14 @@ struct ExtensionPreview {
     bool operator==(const ExtensionPreview&) const = default;
 };
 
-// What a row shows in place of its icon, title and subtitle: some lines of a text, or a picture.
+// What a row shows: some lines of a text or a picture, in place of its icon, title and subtitle, or files beside these.
 struct ExtensionContent {
     std::string text;
     int lines = 3; // at most
     std::string image;
     int width = 0, height = 0; // of the picture, in pixels: its room is kept until it is read
-    bool empty() const { return text.empty() && image.empty(); }
+    std::vector<std::string> files; // their icon is the first one's, and the row says when they are gone
+    bool empty() const { return text.empty() && image.empty() && files.empty(); }
     bool operator==(const ExtensionContent&) const = default;
 };
 

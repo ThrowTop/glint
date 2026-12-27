@@ -23,7 +23,7 @@ uint64_t clipHash(std::string_view content) {
 Clips::Added Clips::add(Clip clip, const ClipLimits& limits) {
     Added added;
     const auto same = std::ranges::find_if(all, [&](const Clip& known) {
-        return known.hash == clip.hash && known.bytes == clip.bytes && known.picture == clip.picture;
+        return known.hash == clip.hash && known.bytes == clip.bytes && known.kind == clip.kind;
     });
     if (same != all.end()) {
         same->time = clip.time;
@@ -89,7 +89,7 @@ std::vector<Clip> Clips::clear() {
 std::string writeClips(const Clips& clips) {
     std::string content = std::format("{}{}\n", header, clips.last);
     for (const Clip& clip : clips.all) {
-        std::format_to(std::back_inserter(content), "{} {} {} {} {} {} {} {}\n", clip.id, clip.picture ? 1 : 0, clip.pinned ? 1 : 0,
+        std::format_to(std::back_inserter(content), "{} {} {} {} {} {} {} {}\n", clip.id, static_cast<int>(clip.kind), clip.pinned ? 1 : 0,
             clip.apart ? 1 : 0, clip.time, clip.bytes, clip.hash, clip.text.size());
         content += clip.text;
         content += '\n';
@@ -115,13 +115,15 @@ std::optional<Clips> readClips(std::string_view content) {
         return std::nullopt;
     while (!content.empty()) {
         Clip clip;
-        int picture = 0, pinned = 0, apart = 0;
+        int kind = 0, pinned = 0, apart = 0;
         size_t length = 0;
-        if (!next(clip.id, ' ') || !next(picture, ' ') || !next(pinned, ' ') || !next(apart, ' ') || !next(clip.time, ' ') ||
+        if (!next(clip.id, ' ') || !next(kind, ' ') || !next(pinned, ' ') || !next(apart, ' ') || !next(clip.time, ' ') ||
             !next(clip.bytes, ' ') || !next(clip.hash, ' ') || !next(length, '\n') || length >= content.size() ||
             content[length] != '\n')
             return std::nullopt;
-        clip.picture = picture;
+        if (kind < 0 || kind > static_cast<int>(ClipKind::files))
+            return std::nullopt;
+        clip.kind = static_cast<ClipKind>(kind);
         clip.pinned = pinned;
         clip.apart = apart;
         clip.text = content.substr(0, length);

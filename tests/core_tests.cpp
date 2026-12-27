@@ -331,10 +331,15 @@ void testClips() {
 
     clips.add(clip("two\nlines\t\u00E9 1 2 3\n"), three);
     clips.add(clip(""), three);
-    clips.all[0].picture = clips.all[0].apart = true;
+    clips.all[0].kind = ClipKind::picture;
+    clips.all[0].apart = true;
+    clips.all[1].kind = ClipKind::files;
     clips.pin(clips.all[1].id, true);
     const std::string written = writeClips(clips);
     const auto read = readClips(written);
+    const auto old = readClips("launcher clips 1 7\n7 1 0 1 5 9 3 6\n4 \u00D7 4\n3 0 1 0 4 2 1 2\nab\n");
+    expect(old && old->all.size() == 2 && old->all[0].kind == ClipKind::picture && old->all[1].kind == ClipKind::text && old->all[1].pinned,
+        "What an older version has written is read");
     expect(read && read->all == clips.all && read->last == clips.last, "They are read back as they were");
     expect(readClips(writeClips({})) && !readClips("") && !readClips("launcher clips 9 1\n") && !readClips(written + "x"),
         "Anything else is not read");

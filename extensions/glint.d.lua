@@ -18,12 +18,15 @@
 ---@field text? string
 ---@field code? boolean|"lua" The text in a font with equal widths; "lua" also gives it colors.
 
----@class glint.Content A text or a picture.
+---@class glint.Content A text, a picture or files.
 ---@field text? string Wrapped; blank lines around it and the indentation that all lines have are left out.
 ---@field lines? integer At most, 1 to 10; otherwise 3. What is longer ends in dots.
 ---@field image? string As in `icon`. Whole and never larger than it is.
 ---@field width? integer Of the image, in pixels. Needed, so that nothing moves when it is there.
 ---@field height? integer
+
+---@field files? string[] Whole paths. The title and subtitle stay, beside the icon of the first or a small picture of it. The row says
+---when files are gone. All this is read when the row is in sight, and may take as long as it needs.
 
 ---@class glint.Row: glint.Action What the row itself says of an action is what Enter does.
 ---@field title string
@@ -102,9 +105,10 @@
 ---@field program string Its path.
 ---@field minimized boolean
 
----@class glint.ClipboardEntry A text or a picture.
+---@class glint.ClipboardEntry A text, a picture or files.
 ---@field id string
----@field text string Of a picture its size, "1920 × 1080".
+---@field text string Of a picture its size, "1920 × 1080"; of files their paths, one in each line.
+---@field files? string[] The paths of copied files. They can be gone.
 ---@field image? string Of a picture: only for `icon`, `content` and `preview`, because the file is encrypted.
 ---@field width? integer Of a picture, in pixels.
 ---@field height? integer
@@ -433,9 +437,10 @@ function glint.clipboard() end
 ---@return glint.ClipboardEntry[]?
 function glint.clipboardHistory(text) end
 
----Puts an entry onto the clipboard again, which also makes it the latest.
+---Waits. Puts an entry onto the clipboard again, which also makes it the latest. Files that are gone are left out.
 ---@param id string
 ---@return boolean
+---@return "missing"? why When none of its files is there any more.
 function glint.restoreClipboard(id) end
 
 ---@param id string

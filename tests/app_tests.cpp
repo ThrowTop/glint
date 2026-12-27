@@ -20,6 +20,7 @@
 #include <windows.h>
 
 #include <objbase.h>
+#include <shlobj_core.h>
 
 #include <algorithm>
 #include <atomic>
@@ -1452,6 +1453,16 @@ Format bitmapOf(int width, int height, uint32_t color) {
     return {CF_DIB, content};
 }
 
+Format dropOf(const std::vector<std::string>& paths) {
+    const DROPFILES header{.pFiles = sizeof(DROPFILES), .fWide = TRUE};
+    std::string content(reinterpret_cast<const char*>(&header), sizeof(header));
+    for (const std::string& path : paths) {
+        const std::wstring wide = toWide(path);
+        content.append(reinterpret_cast<const char*>(wide.c_str()), (wide.size() + 1) * sizeof(wchar_t));
+    }
+    return {CF_HDROP, content + std::string(sizeof(wchar_t), '\0')};
+}
+
 size_t filesIn(const std::filesystem::path& folder) {
     std::error_code error;
     size_t count = 0;
@@ -1479,7 +1490,7 @@ void testClipboard() {
     {
         ClipboardHistory history(folder);
         expect(texts(history).empty() && !std::filesystem::exists(folder), "It begins empty and makes nothing");
-        expect(history.add("first secret", false, 1) && history.add(longer, false, 2) && history.add("third", false, 3), "Texts are kept");
+        expect(history.add("first secret", ClipKind::text, 1) && history.add(longer, ClipKind::text, 2) && history.add("third", ClipKind::text, 3), "Texts are kept");
         expect(texts(history) == "third|" + longer.substr(0, 20) + "|first secret|", "the latest first: " + texts(history));
         expect(texts(history, "\u00E9ND") == longer.substr(0, 20) + "|" && texts(history, "SECRET") == "first secret|" &&
                    texts(history, "none").empty(),
@@ -1498,31 +1509,32 @@ void testClipboard() {
         ClipboardHistory history(folder);
         expect(texts(history).ends_with("first secret*|") && history.find("", 9)->size() == 3, "All is there after a restart");
         history.limit({.count = 1, .bytes = 1000000});
-        history.add("fourth", false, 4);
+        history.add("fourth", ClipKind::text, 4);
         expect(texts(history) == "fourth|first secret*|" && filesIn(folder) == 1, "What is too much goes, with its file");
         history.forget();
         expect(history.remove(1) && texts(history) == "fourth|", "One is removed");
-        history.add(longer, false, 5);
-        expect(!history.add(std::string(1000001, 'y'), false, 6) && filesIn(folder) == 2, "One that is too large is not kept");
+        history.add(longer, ClipKind::text, 5);
+        expect(!history.add(std::string(1000001, 'y'), ClipKind::text, 6) && filesIn(folder) == 2, "One that is too large is not kept");
         expect(history.clear() && texts(history).empty() && filesIn(folder) == 1, "All are removed, with their files");
-        history.add("kept", false, 7);
+        history.add("kept", ClipKind::text, 7);
     }
     {
         const HANDLE held = CreateFileW(
             (folder / "index.bin").c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
         ClipboardHistory history(folder);
-        expect(!history.find("", 9) && !history.add("lost", false, 8), "While its file is held nothing is written over it");
+        expect(!history.find("", 9) && !history.add("lost", ClipKind::text, 8), "While its file is held nothing is written over it");
         CloseHandle(held);
         expect(texts(history) == "kept|", "and then it is there again");
     }
     replaceFile(folder / "index.bin", "damaged");
     {
         ClipboardHistory history(folder);
-        expect(texts(history).empty() && history.add("new", false, 9) && std::filesystem::exists(root / "clipboard.damaged"),
+        expect(texts(history).empty() && history.add("new", ClipKind::text, 9) && std::filesystem::exists(root / "clipboard.damaged"),
             "A damaged one is kept aside");
         expect(history.clear() && !std::filesystem::exists(root / "clipboard.damaged"), "until all is cleared");
     }
 
+    using Copied = ClipboardHistory::Copied;
     // What the clipboard says.
     ClipboardHistory history(folder);
     const auto records = [&](const std::vector<Format>& formats) {
@@ -1554,12 +1566,61 @@ void testClipboard() {
     expect(!readProtected(folder.parent_path() / "other.txt"), "Other files are not read as one");
 
     copyAs({unicodeText(L"between")});
-    expect(history.copy(picture.id) && recordClipboard(history) && history.find("picture", 9)->size() == 1 &&
+    expect(history.copy(picture.id) == Copied::yes && recordClipboard(history) && history.find("picture", 9)->size() == 1 &&
                texts(history).starts_with("["),
         "Copied from the history it is the same one again");
     expect(records({bitmapOf(300, 200, 0x102030)}) && history.find("picture", 9)->size() == 1, "and so is the first copy");
     const uint64_t cells = history.find("cells", 9)->at(0).id;
-    expect(history.copy(cells) && recordClipboard(history) && texts(history).starts_with("cells|["), "The same for a text");
+    expect(history.copy(cells) == Copied::yes && recordClipboard(history) && texts(history).starts_with("cells|["), "The same for a text");
+
+    // Files: only where they are.
+    const std::filesystem::path place = root / "copied files";
+    std::filesystem::create_directories(place / "Folder");
+    replaceFile(place / "one.txt", "inside of it");
+    replaceFile(place / L"zw\u00F6lf.txt", "2");
+    const std::string one = toUtf8Text((place / "one.txt").wstring()), two = toUtf8Text((place / L"zw\u00F6lf.txt").wstring()),
+                      directory = toUtf8Text((place / "Folder").wstring());
+    const DWORD move = 2;
+    const Format cut = named(L"Preferred DropEffect", std::string(reinterpret_cast<const char*>(&move), 4));
+    expect(records({dropOf({one, two, directory}), cut, unicodeText(L"one.txt"), bitmapOf(4, 4, 0)}), "Files are recorded");
+    const ClipboardHistory::Entry files = history.find("ZW\u00D6LF", 9)->at(0);
+    expect(files.files == std::vector{one, two, directory} && files.picture.empty() && history.find("copied files", 9)->size() == 1,
+        "before a text or picture, and found by name and place");
+    for (const auto& file : std::filesystem::directory_iterator(folder))
+        expect(!readFile(file.path())->contains("one.txt") && !readProtected(file.path()).value_or("").contains("inside of it"),
+            "Not what is in them, nor their names to read");
+    copyAs({unicodeText(L"between")});
+    recordClipboard(history);
+    std::string large = two;
+    std::ranges::transform(large, large.begin(), [](char c) { return c >= 'a' && c <= 'z' ? static_cast<char>(c - 'a' + 'A') : c; });
+    expect(records({dropOf({directory, large, one})}) && history.find("copied files", 9)->size() == 1 && history.find("", 9)->at(0).id == files.id,
+        "The same files in another order are the same");
+    const auto onClipboard = [](UINT format) {
+        std::string content;
+        for (int i = 0; i < 100 && !OpenClipboard(nullptr); ++i)
+            Sleep(10);
+        if (const HANDLE data = GetClipboardData(format)) {
+            content.assign(static_cast<const char*>(GlobalLock(data)), GlobalSize(data));
+            GlobalUnlock(data);
+        }
+        CloseClipboard();
+        return content;
+    };
+    copyAs({unicodeText(L"between")});
+    const std::string effect = (expect(history.copy(files.id) == Copied::yes, "They are copied"),
+        onClipboard(RegisterClipboardFormatW(L"Preferred DropEffect")));
+    expect(pathsOfDrop(onClipboard(CF_HDROP)) == one + "\n" + two + "\n" + directory && effect.size() >= 4 && effect[0] == 1,
+        "all of them, to be copied and not moved: " + pathsOfDrop(onClipboard(CF_HDROP)));
+    std::filesystem::remove(place / "one.txt");
+    expect(history.copy(files.id) == Copied::yes && pathsOfDrop(onClipboard(CF_HDROP)) == two + "\n" + directory, "without one that is gone");
+    expect(!recordClipboard(history) && history.find("copied files", 9)->at(0).files.size() == 3, "The entry stays whole");
+    std::filesystem::remove_all(place);
+    copyAs({unicodeText(L"between")});
+    expect(history.copy(files.id) == Copied::missing && onClipboard(CF_UNICODETEXT).size() >= 16 && onClipboard(CF_HDROP).empty(),
+        "When all are gone the clipboard stays as it is");
+    expect(!records({dropOf({one}), named(L"Clipboard Viewer Ignore", "x")}), "Private files are not recorded");
+    expect(pathsOfDrop("short").empty() && pathsOfDrop(dropOf({one}).content.substr(0, 40)).size() == 10, "A drop that ends early");
+    expect(history.remove(files.id), "They can be removed");
 
     start = std::chrono::steady_clock::now();
     expect(records({bitmapOf(3840, 2160, 0x405060)}), "A large picture is recorded");
@@ -1628,6 +1689,13 @@ void testClipboard() {
         const auto pin = session.actionNamed(1, "Pin");
         expect(pin && session.staysOpen(1, *pin) && session.act(1, *pin), "and pins it");
         loop.runWhile([&] { return session.rows().size() != 2 || !session.rows()[1].pinned; });
+        copyAs({dropOf({"C:\\no such\\a.txt", "C:\\no such\\b.txt"})});
+        expect(within([&] { return recorded.forget(), !recorded.find("no such", 9)->empty(); }), "Files too");
+        session.setQuery("c b.txt");
+        settle();
+        expect(session.rows().size() == 1 && session.rows()[0].title == "a.txt, b.txt" && session.rows()[0].subtitle == "2 files \u00B7 C:\\no such" &&
+                   session.rows()[0].extension.content.files.size() == 2,
+            "The extension names them");
         session.setQuery("c hea");
         settle();
         expect(session.rows().size() == 1, "and searches");

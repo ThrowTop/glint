@@ -3,6 +3,7 @@
 #include "aui.h"
 
 #include "app/pictures.h"
+#include "app/row_files.h"
 #include "app/session.h"
 #include "platform/windows_preview.h"
 #include "platform/windows_shortcut.h"
@@ -41,7 +42,7 @@ struct Look {
     static constexpr float openTaskWidth = 360;
     static constexpr float tileSpacing = 6;
     static constexpr float tileCaption = 18;
-    static constexpr float pictureHeight = 140; // at most, of one shown in a row
+    static constexpr float pictureHeight = 72; // at most, of one shown in a row
 
     explicit Look(const Config& config)
         : width(static_cast<float>(config.width)), rowRadius(static_cast<float>(config.radius)),
@@ -71,9 +72,9 @@ struct Look {
     float panelRadius() const { return rowRadius + padding; }
     float inside() const { return width - 2 * padding; }
     // Around the text or picture that a row shows.
-    float contentPadding() const { return rowHeight < 40 ? 7.0f : rowHeight > 50 ? 13.0f : 10.0f; }
+    float contentPadding() const { return rowHeight < 40 ? 6.0f : rowHeight > 50 ? 11.0f : 8.0f; }
     // What is left beside it is for the time and such.
-    float pictureWidth() const { return std::max(inside() - 140, 100.0f); }
+    float pictureWidth() const { return std::clamp(inside() - 140, 100.0f, 340.0f); }
     // Large tiles have their names below.
     float tileWidth(size_t columns) const {
         return (inside() - static_cast<float>(columns - 1) * tileSpacing) / static_cast<float>(columns);
@@ -120,6 +121,9 @@ public:
     aui::NSImage tile(const Row& row);
     // One shown in a row, this many pixels at its longer side. Only for rows in sight; the body runs again when it is there.
     aui::NSImage pictureInRow(const std::string& file, int size);
+
+    // The same for files that a row names.
+    const RowFiles::Seen& filesInRow(const std::vector<std::string>& paths);
 
     // Rows that show their content are as high as it needs, which only their layout knows. It tells that here, before
     // anything of it is on the screen.
@@ -324,6 +328,7 @@ private:
     std::string wallpaperFile_;
     aui::NSImage wallpaper_; // the pictures forget large ones when the panel closes
     Pictures pictures_{[this] { redraw(); }};
+    RowFiles rowFiles_{[this] { redraw(); }};
 
     Session session_;
     aui::CGSize size_;

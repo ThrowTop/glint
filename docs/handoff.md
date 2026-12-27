@@ -39,8 +39,9 @@ Not tried: Modify with the owner's real editor, and global shortcuts of extensio
   a click with Ctrl does what Ctrl+Enter does, in every list. That click was not tried.
 - `beam` sends and makes links in pills, with `beam --json` (0.1.4, its `docs/json.md`); an older beam opens its window. Tried with two
   copies of beam on this PC (`--home`), not with the laptop, nor somebody downloading from a link.
-- `c` is Glint's own clipboard history; recording and opening it with Super+V through HyprWin work for the owner. Its rows show the text or
-  picture itself (`content`). Not tried: pointing and clicking in rows of different heights with the real mouse.
+- `c` is Glint's own clipboard history; recording and opening it with Super+V through HyprWin work for the owner. Its rows show the text,
+  picture or files themselves (`content`). Not tried: pasting copied files into
+  Explorer, and pointing and clicking in rows of different heights with the real mouse.
 - Emoji are drawn in color again. The extension leaves out those that Windows' font does not have yet (`inFont` in its `init.lua`).
 - The owner deletes `C:\custom\code\launcher` and the T3 project "launcher" after the next restart.
 
@@ -87,5 +88,6 @@ works. **At the end Glint runs again without `GLINT_DATA`.**
 
 ## Waiting for AUI
 
+- Not blocking: a long path in a row loses its end instead of its middle (`truncationMode`, asked 2026-12-27).
 - Not blocking: a `Section` that expands. `searchable` is built now (AUI 3a474cc2); the settings' Extensions page still has a search
   field of its own in the toolbar, which could become one.

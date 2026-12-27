@@ -469,6 +469,7 @@ void PanelModel::hide() {
 void PanelModel::putAway() {
     settled = false;
     pictures_.closed();
+    rowFiles_.closed();
     // Also ends the wait for one that is still being read.
     ++previews_;
     preview_ = {};
@@ -578,6 +579,11 @@ NSImage PanelModel::tile(const Row& row) {
 NSImage PanelModel::pictureInRow(const std::string& file, int size) {
     (void)revision_.get();
     return pictures_.find(Pictures::Source::seen, file, size);
+}
+
+const RowFiles::Seen& PanelModel::filesInRow(const std::vector<std::string>& paths) {
+    (void)revision_.get();
+    return rowFiles_.find(paths);
 }
 
 bool PanelModel::showsContent(const Session::Page& page) {

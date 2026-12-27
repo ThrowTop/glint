@@ -18,6 +18,9 @@ namespace launcher {
 // The picture on the clipboard, which has to be open, as the content of a file: PNG or BMP. Empty when there is none.
 std::string pictureOfClipboard();
 
+// The paths of copied files, one in each line, from a CF_HDROP. Empty when it is not understood.
+std::string pathsOfDrop(std::string_view drop);
+
 // While there is one, nothing that is on the clipboard is recorded: Glint uses it for something of its own.
 class ClipboardAside {
 public:
@@ -40,6 +43,7 @@ public:
         uint64_t id = 0;
         std::string text;    // of a picture, its size
         std::string picture; // a file for readProtected, or empty
+        std::vector<std::string> files; // the paths of copied ones
         bool pinned = false;
         int64_t time = 0;
     };
@@ -47,8 +51,10 @@ public:
     // cannot be read.
     std::optional<std::vector<Entry>> find(std::string_view text, size_t count);
     // False when it is too large, or cannot be saved.
-    bool add(std::string content, bool picture, int64_t time);
-    bool copy(uint64_t id); // onto the clipboard
+    bool add(std::string content, ClipKind kind, int64_t time);
+    enum class Copied { yes, no, missing };
+    // Onto the clipboard. Files that are not there any more are left out; missing when none is.
+    Copied copy(uint64_t id);
     bool pin(uint64_t id, bool pinned);
     bool remove(uint64_t id);
     // All but the pinned ones; all when they cannot be read.

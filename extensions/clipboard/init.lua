@@ -1,6 +1,7 @@
 -- Search and paste what was copied before.
 --
--- "c" shows the texts and pictures that were copied, also before a restart. Enter pastes one. They stay on this PC, encrypted for
+-- "c" shows the texts, pictures and files that were copied, also before a restart. Enter pastes one. Of files only their places are
+-- kept, not what is in them. They stay on this PC, encrypted for
 -- your Windows account. What a password manager marks as private is not kept.
 --
 -- The only extension that has Glint work while it is closed: it wakes when Windows says that something was copied. Without
@@ -21,17 +22,60 @@ local about = {
     words = "paste copied",
 }
 
+-- The folder and the name in it.
+local function parts(path)
+    local folder, name = path:match("^(.*)[\\/]([^\\/]+)[\\/]*$")
+    if not folder then return "", path end
+    return folder:match("^%a:$") and folder .. "\\" or folder, name
+end
+
+-- Of copied files: their names, and where they are.
+local function named(files)
+    local folder, name = parts(files[1])
+    if #files == 1 then return name, folder end
+    local names, same = { name }, true
+    for i = 2, #files do
+        local its, other = parts(files[i])
+        same = same and its == folder
+        if i <= 4 then names[i] = other end
+    end
+    local title = table.concat(names, ", ")
+    if #files > #names then title = title .. " and " .. #files - #names .. " more" end
+    return title, #files .. " files · " .. (same and folder or "several folders")
+end
+
+-- Puts it onto the clipboard, then does the rest.
+local function restore(entry, title, next)
+    local done, why = glint.restoreClipboard(entry.id)
+    if done then
+        if next then next() end
+    elseif why == "missing" then
+        glint.notify("Not found", title)
+    end
+end
+
 local function row(entry)
-    local text, picture = entry.text, entry.image
-    local line = picture and "Picture, " .. text or text:sub(1, 1000):gsub("^%s+", ""):gsub("%s+", " ")
+    local text, picture, files = entry.text, entry.image, entry.files
+    local title, place
+    if files then title, place = named(files) end
+    local line = title or picture and "Picture, " .. text or text:sub(1, 1000):gsub("^%s+", ""):gsub("%s+", " ")
     if line == "" then line = "Only spaces" end
-    local address = not picture and #text < 4000 and text:match("^%s*(https?://%S+)%s*$")
+    local address = not picture and not files and #text < 4000 and text:match("^%s*(https?://%S+)%s*$")
     local actions = {
         { title = "Paste", symbol = "doc.on.clipboard", action = function()
-            if glint.restoreClipboard(entry.id) then glint.paste() end
+            restore(entry, title, glint.paste)
         end },
-        { title = "Copy", symbol = "doc.on.doc", shortcut = "ctrl+enter", action = function() glint.restoreClipboard(entry.id) end },
+        { title = "Copy", symbol = "doc.on.doc", shortcut = "ctrl+enter", action = function() restore(entry, title) end },
     }
+    if files then
+        if #files == 1 then
+            actions[#actions + 1] = { title = "Open", symbol = "arrow.up.forward.app", action = function() glint.open(files[1]) end }
+        end
+        actions[#actions + 1] = { title = "Show in Folder", symbol = "folder", shortcut = "ctrl+o",
+            action = function() glint.showFile(files[1]) end }
+        actions[#actions + 1] = { title = #files == 1 and "Copy Path" or "Copy Paths", symbol = "doc.on.doc", shortcut = "ctrl+shift+c",
+            action = function() glint.copy((text:gsub("\n", "\r\n"))) end }
+    end
     if address then
         actions[#actions + 1] = { title = "Open Address", symbol = "globe", shortcut = "ctrl+o",
             action = function() glint.open(address) end }
@@ -43,15 +87,15 @@ local function row(entry)
     actions[#actions + 1] = { title = "Remove All", symbol = "trash", confirm = "Pinned ones stay",
         action = function() glint.clearClipboard() end }
     return {
-        title = line:sub(1, 200),
-        subtitle = picture and text,
-        symbol = address and "link" or "doc.text",
+        title = files and title or line:sub(1, 200),
+        subtitle = place or picture and text,
+        symbol = address and "link" or files and "doc" or "doc.text",
         icon = picture,
         accessory = glint.age(entry.time),
         pinned = entry.pinned,
-        content = picture and entry.width and { image = picture, width = entry.width, height = entry.height }
+        content = files and { files = files } or picture and entry.width and { image = picture, width = entry.width, height = entry.height }
             or not picture and { text = line == "Only spaces" and line or text:sub(1, 20000) } or nil,
-        preview = picture and { file = picture } or { text = text:sub(1, 20000), code = true },
+        preview = picture and { file = picture } or files and #files == 1 and { file = files[1] } or { text = text:sub(1, 20000), code = true },
         actions = actions,
     }
 end

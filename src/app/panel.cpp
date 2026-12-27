@@ -143,10 +143,12 @@ struct RowView {
     // What the row is about, large, and the rest small beside it.
     void content() {
         const Look& look = props.look;
-        const bool picture = !props.content.image.empty();
-        interactive(HStack({.alignment = picture ? VerticalAlignment::Top : VerticalAlignment::FirstTextBaseline, .spacing = 12},
+        const bool picture = !props.content.image.empty(), files = !props.content.files.empty();
+        interactive(HStack({.alignment = files ? VerticalAlignment::Center : picture ? VerticalAlignment::Top : VerticalAlignment::FirstTextBaseline, .spacing = 12},
             [&] {
-                if (picture)
+                if (files)
+                    this->files();
+                else if (picture)
                     View<PictureInRow>(PictureInRow::Props{props.model, props.content.image, props.content.width,
                         props.content.height, look.pictureWidth()});
                 else
@@ -159,7 +161,7 @@ struct RowView {
                         if (!props.accessory.empty())
                             Text(props.accessory).font(face(props.model, 12)).monospacedDigit().lineLimit(1);
                     });
-                    if (!props.subtitle.empty())
+                    if (!files && !props.subtitle.empty())
                         Text(props.subtitle).font(face(props.model, 11)).monospacedDigit().lineLimit(1);
                 })
                     .foregroundStyle(secondary())
@@ -171,6 +173,35 @@ struct RowView {
             .padding(Edge::Set::Horizontal, 12)
             .padding(Edge::Set::Vertical, look.contentPadding())
             .frame({.maxWidth = infinity}));
+    }
+
+    // Its icon and names, and what is gone of it.
+    void files() {
+        const Look& look = props.look;
+        const std::vector<std::string>& paths = props.content.files;
+        const RowFiles::Seen& seen = props.model->filesInRow(paths);
+        const bool gone = seen.missing == paths.size();
+        // From the name, so that the room is right before the picture is there.
+        const float size = look.iconSize + (paths.size() == 1 && RowFiles::isPicture(paths.front()) ? 12.0f : 0.0f);
+        if (seen.picture)
+            Image(seen.image).resizable().scaledToFill().frame({.width = size, .height = size}).clipShape(RoundedRectangle{6});
+        else
+            ZStack([&] {
+                if (seen.image || gone)
+                    picture(seen.image, gone ? "questionmark.circle" : "", look.iconSize, secondary());
+            }).frame({.width = size, .height = size});
+        std::string below = props.subtitle;
+        if (seen.missing)
+            below = (gone ? "Not found" : std::format("{} of {} not found", seen.missing, paths.size())) +
+                    (below.empty() ? "" : " \u00B7 " + below);
+        VStack({.alignment = HorizontalAlignment::Leading, .spacing = 2}, [&] {
+            Text(props.title)
+                .font(face(props.model, look.titleSize, Font::Weight::Medium))
+                .foregroundStyle(gone ? secondary() : own() ? ShapeStyle(*own()) : text(look))
+                .lineLimit(paths.size() == 1 ? 1 : 2);
+            if (!below.empty())
+                Text(below).font(face(props.model, 11)).foregroundStyle(secondary()).lineLimit(1).truncationMode(TextTruncationMode::Middle);
+        });
     }
 
     void chevron() const {

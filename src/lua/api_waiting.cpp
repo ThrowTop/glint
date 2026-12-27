@@ -251,6 +251,15 @@ int clipboardHistoryOf(lua_State* state) {
                         lua_pushnumber(state, height);
                         lua_setfield(state, -2, "height");
                     }
+                    if (!entry.files.empty()) {
+                        lua_createtable(state, static_cast<int>(entry.files.size()), 0);
+                        int file = 0;
+                        for (const std::string& path : entry.files) {
+                            push(state, path);
+                            lua_rawseti(state, -2, ++file);
+                        }
+                        lua_setfield(state, -2, "files");
+                    }
                     lua_pushboolean(state, entry.pinned);
                     lua_setfield(state, -2, "pinned");
                     lua_pushnumber(state, static_cast<double>(entry.time));
@@ -260,6 +269,24 @@ int clipboardHistoryOf(lua_State* state) {
                 return 1;
             };
         });
+    return lua_yield(state, 0);
+}
+
+// Waits, because files can be on a drive that sleeps.
+int restoreClipboard(lua_State* state) {
+    const uint64_t id = std::strtoull(luaL_checkstring(state, 1), nullptr, 10);
+    if (!canWait(state))
+        return luaL_error(state, onlyInHandlers);
+    waiting(state, [history = extensionOf(state).clipboard(), id](std::stop_token, const auto&) -> LuaResults {
+        using enum ClipboardHistory::Copied;
+        return [copied = history ? history->copy(id) : no](lua_State* state) {
+            lua_pushboolean(state, copied == yes);
+            if (copied != missing)
+                return 1;
+            push(state, "missing");
+            return 2;
+        };
+    });
     return lua_yield(state, 0);
 }
 
@@ -382,7 +409,7 @@ int selectedFilesOf(lua_State* state) {
 
 constexpr ApiFunction functions[] = {
     {"paste", paste}, {"wait", wait}, {"fetch", fetch}, {"database", database}, {"execute", execute},
-    {"findFiles", findFiles}, {"clipboardHistory", clipboardHistoryOf}, {"media", mediaOf},
+    {"findFiles", findFiles}, {"clipboardHistory", clipboardHistoryOf}, {"restoreClipboard", restoreClipboard}, {"media", mediaOf},
     {"controlMedia", controlMediaOf}, {"pickColor", pickColorOf}, {"captureRegion", captureRegionOf},
     {"clipboardPicture", clipboardPictureOf}, {"textInPicture", textInPictureOf}, {"selectedText", selectedTextOf},
     {"selectedFiles", selectedFilesOf}};

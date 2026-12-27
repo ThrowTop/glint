@@ -243,13 +243,6 @@ int copyPictureOf(lua_State* state) {
 // The number of an entry of the clipboard history, as clipboardHistory gives it.
 uint64_t entryId(lua_State* state) { return std::strtoull(luaL_checkstring(state, 1), nullptr, 10); }
 
-int restoreClipboard(lua_State* state) {
-    const uint64_t id = entryId(state);
-    const auto& history = extensionOf(state).clipboard();
-    lua_pushboolean(state, history && history->copy(id));
-    return 1;
-}
-
 int deleteClipboard(lua_State* state) {
     const uint64_t id = entryId(state);
     const auto& history = extensionOf(state).clipboard();
@@ -281,7 +274,7 @@ constexpr ApiFunction functions[] = {
     {"open", open}, {"run", run}, {"readFile", readWhole}, {"writeFile", writeWhole}, {"showFile", showFile},
     {"copy", copy}, {"clipboard", clipboard}, {"processes", processes}, {"endProcess", endProcess}, {"apps", apps},
     {"uninstall", uninstall}, {"windows", windows}, {"showWindow", showWindow}, {"closeWindow", closeWindow},
-    {"userFolder", userFolder}, {"list", list}, {"restoreClipboard", restoreClipboard},
+    {"userFolder", userFolder}, {"list", list},
     {"deleteClipboard", deleteClipboard}, {"pinClipboard", pinClipboard}, {"clearClipboard", clearClipboard},
     {"recordClipboard", recordClipboardOf}, {"copyFiles", copyFilesOf}, {"copyPicture", copyPictureOf},
     {"recycle", recycleOf}, {"move", move}, {"info", info}, {"makeFolder", makeFolder}};

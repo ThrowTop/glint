@@ -1,4 +1,5 @@
 #include "lua/extension.h"
+#include "lua/api.h"
 
 #include "core/hotkey.h"
 #include "core/shown_text.h"
@@ -138,6 +139,11 @@ std::vector<ExtensionRow> Extension::readRows(lua_State* state, uint64_t query) 
                     .width = static_cast<int>(std::clamp(numberField(state, "width", 0), 0.0, 100000.0)),
                     .height = static_cast<int>(std::clamp(numberField(state, "height", 0), 0.0, 100000.0))};
                 row.content.text = shownText(stringField(state, "text"), static_cast<size_t>(row.content.lines));
+                lua_pushstring(state, "files");
+                lua_rawget(state, -2);
+                if (lua_istable(state, -1))
+                    row.content.files = texts(state, lua_gettop(state));
+                lua_pop(state, 1);
                 if (!row.content.image.empty() && (!row.content.width || !row.content.height)) {
                     report("a picture in a row without its width and height");
                     row.content.image.clear();

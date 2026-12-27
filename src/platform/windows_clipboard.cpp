@@ -8,6 +8,7 @@
 
 #include <dpapi.h>
 #include <objbase.h>
+#include <shlobj_core.h>
 #include <shlwapi.h>
 #include <wincodec.h>
 #include <wrl/client.h>
@@ -158,7 +159,58 @@ std::string sizeOfPng(std::string_view png) {
     return std::format("{} \u00D7 {}", number(16), number(20));
 }
 
+std::vector<std::string> linesOf(std::string_view text) {
+    std::vector<std::string> lines;
+    while (!text.empty()) {
+        const size_t end = std::min(text.find('\n'), text.size());
+        lines.emplace_back(text.substr(0, end));
+        text.remove_prefix(std::min(end + 1, text.size()));
+    }
+    return lines;
+}
+
+// The same files in another order, or with other large letters, are the same.
+uint64_t hashOf(const std::string& content, ClipKind kind) {
+    if (kind != ClipKind::files)
+        return clipHash(content);
+    std::vector<std::string> paths = linesOf(toUtf8(smallLetters(content)));
+    std::ranges::sort(paths);
+    std::string all;
+    for (const std::string& path : paths)
+        all += path + '\n';
+    return clipHash(all);
+}
+
 } // namespace
+
+std::string pathsOfDrop(std::string_view drop) {
+    DROPFILES header;
+    if (drop.size() < sizeof(header))
+        return {};
+    std::memcpy(&header, drop.data(), sizeof(header));
+    if (header.pFiles < sizeof(header) || header.pFiles >= drop.size())
+        return {};
+    drop.remove_prefix(header.pFiles);
+    std::wstring names;
+    if (header.fWide) {
+        names.resize(drop.size() / sizeof(wchar_t));
+        std::memcpy(names.data(), drop.data(), names.size() * sizeof(wchar_t));
+    } else if (const int length = MultiByteToWideChar(CP_ACP, 0, drop.data(), static_cast<int>(drop.size()), nullptr, 0); length > 0) {
+        names.resize(static_cast<size_t>(length));
+        MultiByteToWideChar(CP_ACP, 0, drop.data(), static_cast<int>(drop.size()), names.data(), length);
+    }
+    // Each ends with a zero, and the list with another.
+    std::string paths;
+    for (size_t at = 0; at < names.size() && names[at];) {
+        const size_t end = std::min(names.find(L'\0', at), names.size());
+        const std::wstring name = names.substr(at, end - at);
+        if (name.contains(L'\n'))
+            return {};
+        paths += (paths.empty() ? "" : "\n") + toUtf8(name);
+        at = end + 1;
+    }
+    return paths.size() <= longestText ? paths : "";
+}
 
 std::string pictureOfClipboard() {
     std::string bytes = bytesOf(RegisterClipboardFormatW(L"PNG"));
@@ -253,27 +305,28 @@ std::optional<std::vector<ClipboardHistory::Entry>> ClipboardHistory::find(std::
         const auto [searched, isNew] = searched_.try_emplace(clip.id);
         Searched& its = searched->second;
         if (isNew) {
-            its.text = !clip.picture && clip.apart ? readProtected(fileOf(clip)).value_or("") : clip.text;
-            its.lowered = smallLetters(clip.picture ? "picture " + clip.text : its.text);
+            its.text = clip.kind != ClipKind::picture && clip.apart ? readProtected(fileOf(clip)).value_or("") : clip.text;
+            its.lowered = smallLetters(clip.kind == ClipKind::picture ? "picture " + clip.text : its.text);
         }
         if ((!clip.pinned && !count) || !its.lowered.contains(wanted))
             continue;
         if (!clip.pinned)
             --count;
-        found.push_back({.id = clip.id, .text = its.text, .picture = clip.picture ? toUtf8(fileOf(clip).wstring()) : "",
-            .pinned = clip.pinned, .time = clip.time});
+        found.push_back({.id = clip.id, .text = its.text, .picture = clip.kind == ClipKind::picture ? toUtf8(fileOf(clip).wstring()) : "",
+            .files = clip.kind == ClipKind::files ? linesOf(its.text) : std::vector<std::string>(), .pinned = clip.pinned, .time = clip.time});
     }
     if (!looking_)
         drop();
     return found;
 }
 
-bool ClipboardHistory::add(std::string content, bool picture, int64_t time) {
+bool ClipboardHistory::add(std::string content, ClipKind kind, int64_t time) {
     const std::lock_guard lock(mutex_);
     if (content.empty() || !load())
         return false;
-    Clip clip{.picture = picture, .apart = picture || content.size() > shortText, .time = time, .bytes = content.size(),
-        .hash = clipHash(content)};
+    const bool picture = kind == ClipKind::picture;
+    Clip clip{.kind = kind, .apart = picture || content.size() > shortText, .time = time, .bytes = content.size(),
+        .hash = hashOf(content, kind)};
     clip.text = picture ? sizeOfPng(content) : clip.apart ? "" : content;
     const Clips::Added added = clips_->add(std::move(clip), {.count = count_, .bytes = bytes_});
     const Clip first = added.id ? clips_->all.front() : Clip();
@@ -291,22 +344,40 @@ bool ClipboardHistory::add(std::string content, bool picture, int64_t time) {
     return true;
 }
 
-bool ClipboardHistory::copy(uint64_t id) {
+ClipboardHistory::Copied ClipboardHistory::copy(uint64_t id) {
     std::string content;
-    bool picture = false;
+    ClipKind kind = ClipKind::text;
     {
         const std::lock_guard lock(mutex_);
         if (!load())
-            return false;
+            return Copied::no;
         const auto clip = std::ranges::find(clips_->all, id, &Clip::id);
         if (clip != clips_->all.end()) {
-            picture = clip->picture;
+            kind = clip->kind;
             content = clip->apart ? readProtected(fileOf(*clip)).value_or("") : clip->text;
         }
         if (!looking_)
             drop();
     }
-    return !content.empty() && (picture ? copyPictureContent(content) : copyText(content));
+    if (content.empty())
+        return Copied::no;
+    bool copied = false;
+    if (kind == ClipKind::files) {
+        std::vector<std::string> paths = linesOf(content);
+        if (const std::vector<std::string> missing = missingFiles(paths); missing.size() == paths.size()) {
+            return Copied::missing;
+        } else if (!missing.empty()) {
+            std::erase_if(paths, [&](const std::string& path) { return std::ranges::contains(missing, path); });
+            // The entry stays as it was copied, and those that are left do not become another one.
+            const ClipboardAside aside;
+            copied = copyFiles(paths);
+        } else {
+            copied = copyFiles(paths);
+        }
+    } else {
+        copied = kind == ClipKind::picture ? copyPictureContent(content) : copyText(content);
+    }
+    return copied ? Copied::yes : Copied::no;
 }
 
 bool ClipboardHistory::pin(uint64_t id, bool pinned) {
@@ -357,7 +428,7 @@ void ClipboardHistory::forget() {
 
 bool recordClipboard(ClipboardHistory& history, void* stop) {
     std::string content;
-    bool picture = false;
+    ClipKind kind = ClipKind::text;
     {
         const std::lock_guard lock(asideMutex);
         if (asideNumber && GetClipboardSequenceNumber() == asideNumber)
@@ -372,13 +443,19 @@ bool recordClipboard(ClipboardHistory& history, void* stop) {
         if (!open)
             return false;
         if (mayRecord()) {
-            // Cells of a table are a picture too, but above all a text.
-            picture = !IsClipboardFormatAvailable(CF_UNICODETEXT);
-            content = picture ? pictureOfClipboard() : textOfClipboard();
+            // Copied files can come with their names as a text, or with what is in them as a picture.
+            content = pathsOfDrop(bytesOf(CF_HDROP));
+            if (!content.empty()) {
+                kind = ClipKind::files;
+            } else {
+                // Cells of a table are a picture too, but above all a text.
+                kind = IsClipboardFormatAvailable(CF_UNICODETEXT) ? ClipKind::text : ClipKind::picture;
+                content = kind == ClipKind::picture ? pictureOfClipboard() : textOfClipboard();
+            }
         }
         CloseClipboard();
     }
-    if (picture) {
+    if (kind == ClipKind::picture) {
         const HRESULT com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
         content = asPng(std::move(content));
         if (SUCCEEDED(com))
@@ -386,7 +463,7 @@ bool recordClipboard(ClipboardHistory& history, void* stop) {
     }
     using namespace std::chrono;
     return history.add(
-        std::move(content), picture, duration_cast<seconds>(system_clock::now().time_since_epoch()).count());
+        std::move(content), kind, duration_cast<seconds>(system_clock::now().time_since_epoch()).count());
 }
 
 ClipboardRecorder::ClipboardRecorder(std::shared_ptr<ClipboardHistory> history)

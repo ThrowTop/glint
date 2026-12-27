@@ -50,7 +50,8 @@ end)
 - They return rows as data. The launcher draws them, so they all look alike. With `columns` they are tiles, up to 12 beside
   each other; their pictures can be files or https addresses.
 - `content = { text = "..." }` or `content = { image = "...", width = 533, height = 113 }` shows the thing itself in the row: up to 3
-  lines of a text, or a picture, whole and at most 140 points high. Such rows are as high as they need. Pictures are read only for rows
+  lines of a text, or a picture, whole and at most 72 points high. `files = { ... }` gives the icon of files and says when
+  they are gone. Such rows are as high as they need. Pictures are read only for rows
   in sight, so hundreds are fine. `clipboard` is the example.
 - An action does something, or opens a page: a list with a field of its own, on top of the one before.
 - They run on one thread, and the window never waits for it. Each query and action is a coroutine: what waits (web, programs,

@@ -226,7 +226,24 @@ bool copyFiles(const std::vector<std::string>& paths) {
         content.append(reinterpret_cast<const char*>(wide.c_str()), (wide.size() + 1) * sizeof(wchar_t));
     }
     content.append(sizeof(wchar_t), '\0');
-    return !paths.empty() && putOnClipboard(CF_HDROP, content.data(), content.size());
+    static const UINT effect = RegisterClipboardFormatW(CFSTR_PREFERREDDROPEFFECT);
+    const DWORD copy = DROPEFFECT_COPY;
+    return !paths.empty() &&
+           putOnClipboard({{CF_HDROP, content}, {effect, {reinterpret_cast<const char*>(&copy), sizeof(copy)}}});
+}
+
+std::vector<std::string> missingFiles(const std::vector<std::string>& paths) {
+    std::vector<std::string> missing;
+    for (const std::string& path : paths) {
+        std::wstring wide = toWide(path);
+        if (wide.size() >= MAX_PATH - 12 && wide.size() > 2 && wide[1] == L':')
+            wide = L"\\\\?\\" + wide; // otherwise too long
+        // One that is there but not for this user is not missing.
+        if (GetFileAttributesW(wide.c_str()) == INVALID_FILE_ATTRIBUTES && GetLastError() != ERROR_ACCESS_DENIED &&
+            GetLastError() != ERROR_SHARING_VIOLATION)
+            missing.push_back(path);
+    }
+    return missing;
 }
 
 bool copyPicture(const std::string& path) {
