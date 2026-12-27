@@ -29,7 +29,7 @@ local function item(title, symbol, words, action, subtitle)
         confirm = risky[title] }
 end
 
-item("Launcher Settings", "gearshape", "preferences options config", launcher.openSettings, "Launcher")
+item("Glint Settings", "gearshape", "launcher preferences options config", launcher.openSettings, "Glint")
 item("Lock", "lock", "lock screen", function() user.LockWorkStation() end)
 item("Sleep", "moon", "standby suspend", function() ffi.load("powrprof").SetSuspendState(0, 0, 0) end)
 item("Restart", "restart", "reboot", run("shutdown", "/r /t 0"))

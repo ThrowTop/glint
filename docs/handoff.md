@@ -16,11 +16,13 @@ What is being worked on, so a new or compacted session can go on. Rewrite it wit
 
 The queue, from the top. Everything up to the core customization (sizes, hotkeys that run, recall, `?`) is built.
 
-**Send keys only while a window of ours is in front** (one Escape too many went to the owner's Paint). Trying things out: start with `LAUNCHER_DATA` set to a folder in the scratchpad, so the owner's history stays clean. **At the
+**Send keys only while a window of ours is in front** (one Escape too many went to the owner's Paint). Trying things out: start with `GLINT_DATA` set to a folder in the scratchpad, so the owner's history stays clean. **At the
 end start it again without the variable.**
 
 ## Decided by the owner
 
+- The name is Glint; the icon is design 6, "Pane" ("for now"), drawn by `python make.py` in `C:\custom\code\cpp\glint-icon`, which
+  writes `glint.ico` and `icon.png` for `src/app` and `docs/pictures`.
 - No volume or brightness: HyprWin does both (extension `volume` and `bright` taken out).
 
 ## Queue
@@ -34,13 +36,12 @@ end start it again without the variable.**
 
 ## For the owner to decide
 
-- The name (proposed: Glint, Flick, Prism, Pane, Lumen). It renames program, windows, settings folder and repository; `launcher.`
-  in Lua stays.
+- The folder `C:\custom\code\launcher` could be called `glint` too; it needs this session and AUI's documents to follow.
 - Symbols: only those of `symbols.txt` are built in. AUI could read all of them from a file at run time; that would be a request.
-- `./dev.ps1 install` copies the launcher to `%LOCALAPPDATA%\Programs\launcher` and starts it there, so building does not stop
+- `./dev.ps1 install` copies the launcher to `%LOCALAPPDATA%\Programs\glint` and starts it there, so building does not stop
   the one in daily use. It works in a trial folder; it has not been run for real. Open at Login has to be switched on again there.
 - The emoji font is Windows' own again; seen after they have signed in again.
 
 ## Waiting for AUI
 
-- `NSWindow.isMovable`: HyprWin drags the panel, as it skips only windows with `WS_EX_NOACTIVATE`. Set it for the panel once it is there.
+Nothing.

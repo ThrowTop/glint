@@ -11,23 +11,23 @@ launcher::PanelModel* model = nullptr;
 
 struct LauncherApp : App<LauncherApp> {
     void body() {
-        Window("Launcher", "launcher", [] { View<launcher::Panel>({.model = model}); })
+        Window("Glint", "launcher", [] { View<launcher::Panel>({.model = model}); })
             .windowStyle(WindowStyle::Plain)
             .windowLevel(WindowLevel::Floating)
             .windowGlassBackdrop(WindowGlassBackdrop::ScreenSnapshot)
             .defaultLaunchBehavior(SceneLaunchBehavior::Suppressed)
             .defaultSize(model->windowSize().width, model->windowSize().height);
-        Window("Launcher Settings", "settings", [] { View<launcher::SettingsWindow>({.model = model}); })
+        Window("Glint Settings", "settings", [] { View<launcher::SettingsWindow>({.model = model}); })
             .defaultLaunchBehavior(SceneLaunchBehavior::Suppressed)
             .defaultSize(760, 560);
-        TrayIcon("Launcher", "magnifyingglass", [] {
-            Button("Open Launcher", [] { model->show(); });
+        TrayIcon("Glint", "magnifyingglass", [] {
+            Button("Open Glint", [] { model->show(); });
             Divider();
             Button("Settings…", [] { model->openSettings(); });
             Toggle("Open at Login", Binding<bool>([] { return launcher::startsWithWindows(); },
                                         [](bool starts) { launcher::setStartsWithWindows(starts); }));
             Divider();
-            Button("Quit Launcher", [] { NSApplication::terminate(); });
+            Button("Quit Glint", [] { NSApplication::terminate(); });
         }).primaryAction([] { model->show(); });
     }
 };

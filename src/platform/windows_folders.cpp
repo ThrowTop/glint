@@ -32,12 +32,12 @@ std::filesystem::path knownFolder(const KNOWNFOLDERID& id) {
 
 Folders launcherFolders() {
     Folders folders;
-    folders.cache = knownFolder(FOLDERID_LocalAppData) / L"launcher";
-    folders.data = knownFolder(FOLDERID_RoamingAppData) / L"launcher";
+    folders.cache = knownFolder(FOLDERID_LocalAppData) / L"glint";
+    folders.data = knownFolder(FOLDERID_RoamingAppData) / L"glint";
     if (const auto location = readFile(folders.cache / locationFile); location && !location->empty())
         folders.data = toWide(*location);
     // For trying things out without touching the owner's history.
-    if (wchar_t trial[MAX_PATH] = L""; GetEnvironmentVariableW(L"LAUNCHER_DATA", trial, MAX_PATH))
+    if (wchar_t trial[MAX_PATH] = L""; GetEnvironmentVariableW(L"GLINT_DATA", trial, MAX_PATH))
         folders.data = trial;
     std::wstring program(32768, L'\0');
     program.resize(GetModuleFileNameW(nullptr, program.data(), static_cast<DWORD>(program.size())));

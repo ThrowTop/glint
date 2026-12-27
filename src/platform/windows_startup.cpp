@@ -8,7 +8,7 @@ namespace launcher {
 namespace {
 
 constexpr wchar_t runKey[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
-constexpr wchar_t valueName[] = L"launcher";
+constexpr wchar_t valueName[] = L"Glint";
 
 std::wstring command() {
     std::wstring path(32768, L'\0');

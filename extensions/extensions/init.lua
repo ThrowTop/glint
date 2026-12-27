@@ -57,7 +57,7 @@ local function install(address, name)
         if about(own .. "\\" .. name) then
             launcher.notify("Installed " .. name, "It is there the next time the launcher opens.")
         else
-            launcher.notify(name .. " is no extension of the launcher", "It has no init.lua. It stays in " .. own)
+            launcher.notify(name .. " is no extension of Glint", "It has no init.lua. It stays in " .. own)
         end
     end
 end

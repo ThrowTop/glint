@@ -73,7 +73,7 @@ public static class Panel {
             uint process; GetWindowThreadProcessId(window, out process);
             var text = new StringBuilder(64); GetWindowTextW(window, text, 64);
             RECT rect; GetWindowRect(window, out rect); // the tray icon's window has the same title, and no size
-            if (process == wanted && text.ToString() == "Launcher" && rect.R - rect.L > 100) { found = window; return false; }
+            if (process == wanted && text.ToString() == "Glint" && rect.R - rect.L > 100) { found = window; return false; }
             return true;
         }, IntPtr.Zero);
         return found;
@@ -81,8 +81,8 @@ public static class Panel {
 }
 '@
 [Panel]::SetProcessDpiAwarenessContext([IntPtr]-4) | Out-Null
-$program = Join-Path (Split-Path $PSScriptRoot) 'build\release\launcher.exe'
-$process = Get-Process launcher -ErrorAction SilentlyContinue | Where-Object Path -EQ $program | Select-Object -First 1
+$program = Join-Path (Split-Path $PSScriptRoot) 'build\release\glint.exe'
+$process = Get-Process glint -ErrorAction SilentlyContinue | Where-Object Path -EQ $program | Select-Object -First 1
 if (-not $process) { throw 'The launcher does not run: ./dev.ps1 launch' }
 for ($i = 0; $i -lt 100; ++$i) {
     $window = [Panel]::Find($process.Id)

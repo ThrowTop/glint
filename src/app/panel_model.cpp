@@ -65,6 +65,9 @@ PanelModel::PanelModel()
 }
 
 void PanelModel::start() {
+    // It has one place; tools that drag any window leave it there.
+    if (const auto panel = window())
+        panel->setMovable(false);
     useShortcut();
     // The first time there is nothing to find yet.
     if (!session_.itemCount())
@@ -135,7 +138,7 @@ void PanelModel::exportData(std::function<void(std::string)> done) {
         std::chrono::current_zone(), std::chrono::floor<std::chrono::days>(std::chrono::system_clock::now()));
     NSSavePanel panel;
     panel.title = "Export";
-    panel.nameFieldStringValue = std::format("Launcher {:%Y-%m-%d}.zip", now);
+    panel.nameFieldStringValue = std::format("Glint {:%Y-%m-%d}.zip", now);
     const bool open = panel.begin([this, done](NSApplication::ModalResponse response, const URL& url) {
         if (response != NSApplication::ModalResponse::OK)
             return;

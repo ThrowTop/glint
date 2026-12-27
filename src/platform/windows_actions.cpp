@@ -12,6 +12,7 @@
 #include <shlwapi.h>
 #include <tlhelp32.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstring>
 #include <filesystem>
@@ -35,6 +36,14 @@ bool inPassing(std::function<bool()> work) {
             CoUninitialize();
     }).detach();
     return done.wait_for(std::chrono::milliseconds(100)) != std::future_status::ready || done.get();
+}
+
+// "C:/folder" too: Windows' shell does not take it.
+std::wstring withBackslashes(std::wstring target) {
+    const bool drive = target.size() > 2 && target[1] == L':' && (target[2] == L'/' || target[2] == L'\\');
+    if (drive || target.starts_with(L"//"))
+        std::ranges::replace(target, L'/', L'\\');
+    return target;
 }
 
 bool execute(const std::wstring& file, const std::wstring& arguments, const wchar_t* verb, int show) {
@@ -77,7 +86,7 @@ bool putOnClipboard(UINT format, const void* content, size_t bytes) {
 } // namespace
 
 bool openItem(const std::string& id, OpenMode mode) {
-    return inPassing([file = toWide(id), mode] {
+    return inPassing([file = withBackslashes(toWide(id)), mode] {
         return execute(file, {}, mode == OpenMode::administrator ? L"runas" : nullptr,
             mode == OpenMode::inBackground ? SW_SHOWMINNOACTIVE : SW_SHOWNORMAL);
     });
@@ -129,7 +138,7 @@ bool openInEditor(const std::string& editor, const std::vector<std::string>& pat
 }
 
 bool showInFolder(const std::string& path) {
-    return inPassing([file = toWide(path)] {
+    return inPassing([file = withBackslashes(toWide(path))] {
         PIDLIST_ABSOLUTE item = nullptr;
         if (FAILED(SHParseDisplayName(file.c_str(), nullptr, &item, 0, nullptr)))
             return false;

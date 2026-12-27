@@ -1,4 +1,6 @@
-# launcher
+<img src="docs/pictures/icon.png" width="96" alt="">
+
+# Glint
 
 An app launcher for Windows that looks and moves like macOS. Alt+Space opens it. Build and start: `./dev.ps1 launch`;
 put it in its own place: `./dev.ps1 install`.

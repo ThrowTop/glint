@@ -15,7 +15,7 @@ struct Folders {
     std::filesystem::path extensions;
 };
 
-// The folders of this user, with the data folder chosen by setDataFolder or else %APPDATA%\launcher.
+// The folders of this user, with the data folder chosen by setDataFolder or else %APPDATA%\glint.
 Folders launcherFolders();
 
 // Where Flow Launcher keeps its settings.

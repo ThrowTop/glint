@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-launcher: build and test with little output.
+Glint: build and test with little output.
 
 .EXAMPLE
 ./dev.ps1                          # build everything (release)
@@ -49,11 +49,11 @@ function Sync-Aui {
 }
 
 # Windows cannot replace a program that runs, and only one launcher runs at a time.
-$program = Join-Path $output 'launcher.exe'
-$place = Join-Path $env:LOCALAPPDATA 'Programs/launcher'
-$installed = Join-Path $place 'launcher.exe'
+$program = Join-Path $output 'glint.exe'
+$place = Join-Path $env:LOCALAPPDATA 'Programs/glint'
+$installed = Join-Path $place 'glint.exe'
 function Stop-Launcher([string]$Path) {
-    $found = @(Get-Process launcher -ErrorAction SilentlyContinue | Where-Object Path -EQ ([IO.Path]::GetFullPath($Path)))
+    $found = @(Get-Process glint -ErrorAction SilentlyContinue | Where-Object Path -EQ ([IO.Path]::GetFullPath($Path)))
     if ($found) {
         $found | Stop-Process -Force
         $found | Wait-Process -Timeout 10
@@ -96,5 +96,9 @@ try {
         Start-Process -FilePath $program
     }
 } finally {
+    # Also after a failed build or test.
+    if ($running -and -not (Get-Process glint -ErrorAction SilentlyContinue) -and (Test-Path -LiteralPath $program)) {
+        Start-Process -FilePath $program
+    }
     Pop-Location
 }

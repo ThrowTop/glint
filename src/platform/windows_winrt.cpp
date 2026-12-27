@@ -111,10 +111,10 @@ bool deleteClipboardEntry(const std::string& id) {
 
 void notify(const std::string& title, const std::string& text) {
     // Windows shows messages only of programs it knows by a name, which is this entry.
-    constexpr wchar_t app[] = L"launcher";
-    constexpr wchar_t name[] = L"Launcher";
+    constexpr wchar_t app[] = L"Glint";
+    constexpr wchar_t name[] = L"Glint";
     RegSetKeyValueW(
-        HKEY_CURRENT_USER, L"Software\\Classes\\AppUserModelId\\launcher", L"DisplayName", REG_SZ, name, sizeof(name));
+        HKEY_CURRENT_USER, L"Software\\Classes\\AppUserModelId\\Glint", L"DisplayName", REG_SZ, name, sizeof(name));
     onOwnThread([&] {
         using namespace winrt::Windows::UI::Notifications;
         const auto content = ToastNotificationManager::GetTemplateContent(ToastTemplateType::ToastText02);

@@ -319,7 +319,7 @@ void SettingsWindow::extensions() {
                 },
                 [] {
                     Text("A folder with an init.lua");
-                    Text("One with the name of an extension below replaces it. \"ext new name\" in the launcher begins one.");
+                    Text("One with the name of an extension below replaces it. \"ext new name\" in Glint begins one.");
                 });
         });
     }

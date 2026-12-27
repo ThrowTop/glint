@@ -1,4 +1,4 @@
--- "f name" finds files and folders by name on all drives. A word with a "\" has to be in the path.
+-- "f name" finds files and folders by name on all drives. A word with a "/" or "\" has to be in the path.
 -- Settings: folders = { "C:/custom", ... } to look only there.
 
 local about = {
@@ -27,7 +27,7 @@ local function rowOf(file)
         accessory = age(file.time),
         action = function() launcher.open(file.path) end,
         actions = {
-            { title = "Open in Visual Studio Code", symbol = "chevron.left.forwardslash.chevron.right",
+            { title = "Open in the Editor", symbol = "chevron.left.forwardslash.chevron.right",
                 shortcut = "ctrl+e", action = function() launcher.edit(file.path) end },
         },
     }
