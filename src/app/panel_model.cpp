@@ -510,6 +510,7 @@ void PanelModel::changed() {
         selected = rows ? rows - 1 : 0;
     if (!session_.waitingForExtensions())
         busy = false;
+    watchHeld();
     // Not while it is hidden: nothing of it is drawn then.
     if (shown_)
         redraw();
@@ -680,7 +681,22 @@ void PanelModel::follow(size_t select) {
         written = written.get() + 1;
     }
     watchBusy();
+    watchHeld();
     redraw();
+}
+
+// Files are there after about 0.2 s. When they take longer, such as at the first search, what waits for them is shown.
+void PanelModel::watchHeld() {
+    const uint64_t held = session_.held();
+    if (!held || held == held_)
+        return;
+    held_ = held;
+    DispatchQueue::main.asyncAfter(DispatchTime::now() + 0.5, whileAlive([this, held] {
+        if (held != session_.held())
+            return;
+        session_.showHeld();
+        changed();
+    }));
 }
 
 void PanelModel::watchBusy() {
@@ -800,6 +816,11 @@ void PanelModel::open(size_t row, size_t action) {
 }
 
 bool PanelModel::press(const std::string& shortcut) {
+    // Keys are about the rows of what is typed now.
+    if (session_.held()) {
+        session_.showHeld();
+        changed();
+    }
     const auto& own = session_.config().keys;
     if (const auto found = own.find(shortcut); found != own.end())
         return !found->second.empty() && command(found->second);

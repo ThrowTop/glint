@@ -34,6 +34,7 @@
 ---@field preview? string|glint.Preview|false Beside the rows. false: that of its file does not open by itself.
 ---@field file? string What the row is. It gives the row its icon, its preview, "Open", "Show in Folder", "Copy Path" and what
 ---the extensions can do with files.
+---@field learn? boolean Its file is remembered when an action of the row is done, and findFiles then gives it earlier.
 
 ---@class glint.Rows Also just a list of rows.
 ---@field columns? integer 1 to 12: shows them as tiles, this many beside each other, with their icon, symbol or color large.
@@ -356,7 +357,8 @@ function glint.execute(call) end
 ---@return glint.File[]?
 function glint.list(folder) end
 
----Waits. Finds files and folders whose name has all the words, on all drives or in the folders.
+---Waits. Finds files and folders whose name has all the words, on all drives or in the folders. While the
+---search is answered, those chosen before (`learn`) come first.
 ---@param text string
 ---@param count? integer 50 when left out, 1000 at most.
 ---@param folders? string[]

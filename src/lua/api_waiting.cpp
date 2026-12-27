@@ -213,10 +213,10 @@ int findFiles(lua_State* state) {
     if (lua_istable(state, 3))
         folders = texts(state, 3);
     waiting(state,
-        [&files = extensionOf(state).files(), wanted = text(state, 1), folders = std::move(folders),
+        [&files = extensionOf(state).files(), used = extensionOf(state).usedFiles(), wanted = text(state, 1), folders = std::move(folders),
             count = static_cast<size_t>(std::clamp(count, 1.0, 1000.0))](
             std::stop_token stop, const auto&) -> LuaResults {
-            return [found = files.find(wanted, folders, count, stop)](lua_State* state) {
+            return [found = files.find(wanted, folders, count, stop, used)](lua_State* state) {
                 pushFiles(state, found);
                 return 1;
             };

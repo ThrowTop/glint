@@ -82,7 +82,7 @@ target_compile_definitions(launcher-app-tests PRIVATE LAUNCHER_EXTENSIONS="${CMA
 add_test(NAME core COMMAND launcher-core-tests)
 set_tests_properties(core PROPERTIES TIMEOUT 20)
 # Each part in a process of its own, so ctest runs them at the same time.
-foreach(part config environment limit extensions waiting session pages keys options bundled files names command database processes apps kill folder windows)
+foreach(part config environment limit extensions waiting session ranking pages keys options bundled files names command database processes apps kill folder windows)
     add_test(NAME ${part} COMMAND launcher-app-tests ${part})
     set_tests_properties(${part} PROPERTIES TIMEOUT 20)
 endforeach()

@@ -21,6 +21,7 @@ end)
   else that is typed; `glint.item` is found like a program.
 - `glint.fileActions` adds actions to every row that is a file, whoever made it. A row names its file in `file` and gets
   its icon, preview and the usual actions with it.
+- `learn = true` in a row with a `file` remembers it when something is done with it, as programs are; `glint.findFiles` then gives it first.
 - `glint.filesActions` does it for several files, marked with Ctrl+Space.
 - `glint.home` gives rows for the empty panel. It is asked while the panel is open only, so its rows come a moment later.
 - Everything is in the global table `glint`, which is there without a `require`. `glint.options` has what `config.lua` gives
@@ -51,6 +52,7 @@ end)
 - An action does something, or opens a page: a list with a field of its own, on top of the one before.
 - They run on one thread, and the window never waits for it. Each query and action is a coroutine: what waits (web, programs,
   files) lets the others go on. Programs show at once; an extension's rows come in below and never move the selected row.
+  Only files (`file`) whose name begins like the query come above programs that match badly; those wait for them.
 - Each query has a number. Typing on gives up the work for the older one, and rows for it are thrown away.
 - Each extension has its own Lua state. All are loaded in the background at the start, because running `init.lua` is what
   tells the keywords. One that fails is reported and the others work.

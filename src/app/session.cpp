@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <format>
 #include <fstream>
 #include <ranges>
@@ -138,6 +139,7 @@ void Session::startExtensions() {
     // Their pages and rows go with them, and what they were doing.
     pages_.resize(1);
     top().given.clear();
+    top().rows.clear();
     std::erase_if(activities_, [](const Activity& activity) { return activity.state == Activity::State::running; });
     const bool again = host_++ != 0;
     // The commands stay until the new ones are there, so the list does not change twice.
@@ -287,6 +289,10 @@ void Session::setQuery(std::string query) {
         const std::string keyword = splitCommand(page.query).first;
         if (keyword.empty() || keyword != splitCommand(before).first)
             page.given.clear();
+        // Those of a command are not what a search begins with.
+        if (std::ranges::contains(commands_, splitCommand(before).first, &ExtensionCommand::keyword) &&
+            keyword != splitCommand(before).first)
+            page.rows.clear();
     }
     ask(page);
 }
@@ -321,9 +327,11 @@ void Session::ask(Page& page) {
     const std::string file = page.kind == Page::Kind::actions ? page.origin->item.path : "";
     const bool all = page.kind == Page::Kind::actions && page.origin->actions.empty();
     page.waiting = (page.kind != Page::Kind::actions && page.kind != Page::Kind::tasks) || !file.empty() || all;
-    arrange(page);
     if (page.kind == Page::Kind::search && page.query.empty() && !open_)
         page.waiting = false;
+    page.held = page.waiting && page.kind == Page::Kind::search && page.good < page.own.size();
+    page.above.reset();
+    arrange(page);
     // Even then what was going on for the page before is given up.
     ExtensionHost::Query asked{.number = page.number,
         .text = page.query,
@@ -333,6 +341,8 @@ void Session::ask(Page& page) {
         .program = page.origin && page.origin->item.kind == ItemKind::application,
         .files = all ? marked_ : std::vector<std::string>(),
         .nothing = !page.waiting};
+    if (page.kind == Page::Kind::search && !page.query.empty())
+        asked.used = usedFiles();
     tell(std::move(asked));
 }
 
@@ -350,6 +360,7 @@ void Session::tell(ExtensionHost::Query asked) {
 }
 
 void Session::fillSearch(Page& page) {
+    page.good = 0;
     const std::string keyword = splitCommand(page.query).first;
     if (!keyword.empty() && std::ranges::contains(commands_, keyword, &ExtensionCommand::keyword))
         return;
@@ -364,18 +375,45 @@ void Session::fillSearch(Page& page) {
         row.result = *result;
         row.actions.push_back({ActionKind::copyResult, "Copy Result", "doc.on.doc"});
         page.own.push_back(std::move(row));
+        page.good = 1;
     }
     const size_t room = static_cast<size_t>(config_.results) - std::min<size_t>(config_.results, page.own.size());
-    for (const Result& found : search_.find(page.query, history_, pins_, now(), room))
+    for (const Result& found : search_.find(page.query, history_, pins_, now(), room)) {
         page.own.push_back(rowFor(*found.item));
+        page.good += !found.weak;
+    }
 }
 
 void Session::arrange(Page& page) {
-    page.rows = page.own;
-    for (const auto& [handler, rows] : page.given)
-        page.rows.append_range(rows);
+    const auto weak = page.own.begin() + static_cast<ptrdiff_t>(std::min(page.good, page.own.size()));
+    // Those of the query before stay for that moment, as the rows of a command do.
+    if (page.held && !page.good)
+        return;
+    page.rows.assign(page.own.begin(), weak);
+    const auto rises = [&](size_t handler, const Row& row) {
+        return page.above == handler && !row.extension.file.empty() && beginsLike(page.query, row.title);
+    };
+    if (page.above) {
+        for (const Row& row : page.given[*page.above]) {
+            if (rises(*page.above, row))
+                page.rows.push_back(row);
+        }
+    }
+    if (!page.held)
+        page.rows.append_range(std::ranges::subrange(weak, page.own.end()));
+    for (const auto& [handler, rows] : page.given) {
+        for (const Row& row : rows) {
+            if (!rises(handler, row))
+                page.rows.push_back(row);
+        }
+    }
     for (Row& row : page.rows)
         useOwnKeys(row.actions);
+}
+
+void Session::showHeld() {
+    if (std::exchange(top().held, false))
+        arrange(top());
 }
 
 void Session::takeRows(uint64_t query, size_t handler, std::vector<ExtensionRow> rows) {
@@ -395,6 +433,12 @@ void Session::takeRows(uint64_t query, size_t handler, std::vector<ExtensionRow>
         if (wanted.empty() || matchScore(wanted, fold(row.title)))
             given.push_back(rowFor(std::move(row)));
     }
+    if (page.held && std::ranges::any_of(given, [&](const Row& row) {
+            return !row.extension.file.empty() && beginsLike(page.query, row.title);
+        })) {
+        page.held = false;
+        page.above = handler;
+    }
     arrange(page);
     if (const auto first = std::ranges::find_if(page.rows, [](const Row& row) { return row.extension.selected; });
         first != page.rows.end())
@@ -411,6 +455,7 @@ void Session::takeAnswered(uint64_t query) {
         page.given.clear();
         arrange(page);
     }
+    showHeld();
     callbacks_.changed();
 }
 
@@ -634,11 +679,23 @@ bool Session::run(const std::string& title, std::string typed) {
     return (window && showWindow(window->id)) || openItem(item->id, OpenMode::normal);
 }
 
-void Session::remember(const std::string& id) {
-    history_.choose(folded_, id, now());
+void Session::remember(const std::string& id, std::u32string_view query) {
+    history_.choose(query, id, now());
     history_.prune(now());
     if (mayWrite("history.tsv"))
         saveHistory(folders_.data / L"history.tsv", history_);
+}
+
+// For the same query before all others; otherwise as much as for programs.
+UsedFiles Session::usedFiles() const {
+    UsedFiles used;
+    for (const auto& [id, use] : history_.uses(fold(typed()).letters, now())) {
+        if (id.size() < 3 || (id[1] != ':' && !id.starts_with("\\\\")))
+            continue;
+        const auto share = [](double weight) { return weight / (weight + 1); };
+        used.emplace_back(id, std::llround(1e6 * share(use.sameQuery) + 300 * share(use.longerQuery) + 60 * share(use.any)));
+    }
+    return used;
 }
 
 bool Session::perform(const Row& row, const RowAction& action, size_t index) {
@@ -652,11 +709,16 @@ bool Session::perform(const Row& row, const RowAction& action, size_t index) {
             action.kind == ActionKind::openAsAdministrator ? OpenMode::administrator : OpenMode::normal;
         if (!shown && !openItem(row.item.id, mode))
             return false;
-        remember(row.item.id);
+        remember(row.item.id, folded_);
         extensions_->happened("choose", row.title);
         return true;
     }
-    case ActionKind::openFile: return openItem(row.item.id, OpenMode::normal);
+    case ActionKind::openFile:
+        if (!openItem(row.item.id, OpenMode::normal))
+            return false;
+        if (row.extension.learn)
+            remember(row.item.id, fold(typed()).letters);
+        return true;
     case ActionKind::closeWindow: return closeWindow(row.window);
     case ActionKind::showInFolder: return showInFolder(row.item.path);
     case ActionKind::copyPath: return copyText(row.item.path);
@@ -679,7 +741,7 @@ bool Session::perform(const Row& row, const RowAction& action, size_t index) {
         return true;
     case ActionKind::command:
     case ActionKind::item: {
-        remember(row.item.id);
+        remember(row.item.id, folded_);
         if (action.kind == ActionKind::item) {
             extensions_->happened("choose", row.title);
             return runCommand(row.item.id);
@@ -723,6 +785,8 @@ bool Session::perform(const Row& row, const RowAction& action, size_t index) {
             setQuery(renamed(given.query));
         } else {
             extensions_->run(row.extension, action.index);
+            if (row.extension.learn && !row.item.id.empty())
+                remember(row.item.id, fold(typed()).letters);
         }
         return true;
     }

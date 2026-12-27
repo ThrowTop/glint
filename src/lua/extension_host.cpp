@@ -123,6 +123,7 @@ std::vector<ExtensionRow> Extension::readRows(lua_State* state, uint64_t query) 
                 .progress = numberField(state, "progress", -1),
                 .file = filePath("file"),
                 .selected = booleanField(state, "selected"),
+                .learn = booleanField(state, "learn"),
                 .columns = columns,
                 .extension = index,
                 .query = query};
@@ -412,6 +413,7 @@ void ExtensionHost::answer(Query query) {
         extension->keep(kept);
     if (query.nothing)
         return;
+    used_ = std::move(query.used);
 
     size_t handler = 0;
     if (!query.files.empty()) {

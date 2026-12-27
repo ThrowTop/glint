@@ -9,6 +9,8 @@
 #include <chrono>
 #include <format>
 #include <functional>
+#include <map>
+#include <set>
 #include <span>
 #include <thread>
 #include <utility>
@@ -71,7 +73,8 @@ void FileSearch::forget() {
 }
 
 std::vector<FoundFile> FileSearch::find(
-    const std::string& text, const std::vector<std::string>& folders, size_t count, std::stop_token stop) {
+    const std::string& text, const std::vector<std::string>& folders, size_t count, std::stop_token stop,
+    const UsedFiles& used) {
     Names names;
     {
         // Another search that comes while the names are read waits for them here.
@@ -113,6 +116,14 @@ std::vector<FoundFile> FileSearch::find(
         begin = end + 1;
     }
     const std::wstring whole = words.empty() ? L"" : wanted;
+
+    std::map<std::wstring, int64_t> usedPaths;
+    std::set<std::wstring, std::less<>> usedNames; // to put together the path of few
+    for (const auto& [path, more] : used) {
+        const std::wstring small = smallLetters(toWide(path));
+        usedNames.insert(small.substr(small.rfind(L'\\') + 1));
+        usedPaths[small] = more;
+    }
 
     struct Match {
         int64_t score = 0;
@@ -156,6 +167,10 @@ std::vector<FoundFile> FileSearch::find(
         // What was changed lately is wanted more often.
         const int64_t days = std::max<int64_t>(newest - entry.time, 0) / 86400;
         score += days < 2 ? 25 : days < 14 ? 15 : days < 90 ? 8 : 0;
+        if (!usedNames.empty() && usedNames.contains(name)) {
+            if (const auto known = usedPaths.find(smallLetters(drive.path(i))); known != usedPaths.end())
+                score += known->second;
+        }
         found.push_back({score, &drive, i});
     };
     for (const auto& drive : names)

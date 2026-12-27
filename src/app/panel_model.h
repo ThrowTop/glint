@@ -245,6 +245,7 @@ private:
     void putAway();
     void open(size_t row, size_t action);
     void watchBusy();
+    void watchHeld();
     void setDraft(const std::string& name, OptionValue value);
     void takeDrafts();
     const Row* previewed() const;
@@ -260,6 +261,7 @@ private:
 
     aui::ObservationTracked<int> revision_ = 0;
     int waits_ = 0;
+    uint64_t held_ = 0; // the last query that watchHeld saw
     aui::ObservationTracked<std::optional<bool>> previewing_; // what its key chose; otherwise it depends on the settings and rows
     Shown preview_;
     // What was clicked last; without a click those open that ask for it.

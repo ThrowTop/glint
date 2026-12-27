@@ -28,7 +28,7 @@ namespace launcher {
 
 enum class ActionKind {
     open,
-    openFile, // not remembered in the history
+    openFile, // remembered in the history only with ExtensionRow::learn
     switchTo, // the open window of a program
     closeWindow,
     openAsAdministrator,
@@ -110,6 +110,9 @@ public:
         int function = 0;
 
         std::vector<Row> own;                     // of the launcher
+        size_t good = 0;                          // so many of them match well; the others wait while held
+        bool held = false;                        // until files, which can come above them, are there
+        std::optional<size_t> above;              // the handler whose files do
         std::map<size_t, std::vector<Row>> given; // of extensions, by their handler
         bool old = false;                         // given is for the query before, until something comes
         std::vector<Row> rows;                    // both
@@ -202,6 +205,10 @@ public:
     void setQuery(std::string query);
     const std::string& query() const { return top().query; }
     const std::vector<Row>& rows() const { return top().rows; }
+    // Not 0 while rows are held back for the files that can come above them; another number for every query.
+    uint64_t held() const { return top().held ? top().number : 0; }
+    // Shows them now. What comes later is below them.
+    void showHeld();
     bool waitingForExtensions() const { return top().waiting; }
 
     // All pages, the search first.
@@ -270,7 +277,8 @@ private:
     bool runCommand(const std::string& id, std::string typed = {});
     void push(Page page);
     // The index is the row's on the top page.
-    void remember(const std::string& id);
+    void remember(const std::string& id, std::u32string_view query);
+    UsedFiles usedFiles() const;
     bool perform(const Row& row, const RowAction& action, size_t index);
 
     // False for a file that must not be written over.

@@ -15,7 +15,12 @@ namespace launcher {
 struct Result {
     const Item* item = nullptr; // owned by the Search
     double score = 0;
+    // Only mistyped or in the middle of a word, and never chosen for the query. These come last.
+    bool weak = false;
 };
+
+// Whether the name, or for each word of the query one in the name, begins like it.
+bool beginsLike(std::string_view query, std::string_view name);
 
 class Search {
 public:

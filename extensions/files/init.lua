@@ -1,7 +1,8 @@
 -- Find files and folders on all drives.
 --
 -- "f name" finds files and folders by name on all drives. A word with a "/" or "\" has to be in the path. The best few also
--- come in below the programs, from three letters on.
+-- come in below the programs, from three letters on, but above programs that match only badly. Files opened
+-- before come first.
 
 local about = {
     title = "Find File",
@@ -16,6 +17,7 @@ local function rowOf(file)
         title = name or file.path,
         subtitle = folder,
         file = file.path,
+        learn = true,
         symbol = file.folder and "folder" or "doc",
         accessory = glint.age(file.time),
         action = function() glint.open(file.path) end,

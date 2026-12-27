@@ -100,6 +100,10 @@ Ideas to try when live's turn comes, neither tested:
 
 ## Better than Flow Launcher
 
+- Order: kept on top, chosen for this query before, programs and commands that match well, files whose name begins like the query,
+  programs that match badly (mistyped, the middle of a word), the rest. The bad ones wait for the files, half a second at most, so
+  nothing on the screen moves; until then the rows before stay, and any key but text shows them at once. Built.
+- Files learn as programs do: opened by the search or `f`, they come first among files. Built.
 - One alias matches while it is typed. Flow needs one shortcut for every prefix. Built.
 - What was chosen for a query before comes first, recent choices counting more (half after two weeks). Built.
 - Enter goes to the program if it already runs; the actions can start another. Built.

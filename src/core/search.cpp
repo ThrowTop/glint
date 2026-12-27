@@ -20,6 +20,9 @@ std::vector<FoldedText> foldWords(std::string_view text) {
 // From 0 to 1, rising with every use but ever more slowly.
 double share(double weight) { return weight / (weight + 1); }
 
+// The same for items: less than this is weak.
+constexpr double goodScore = goodMatch - 60;
+
 double kindScore(ItemKind kind) {
     switch (kind) {
     case ItemKind::application:
@@ -33,6 +36,16 @@ double kindScore(ItemKind kind) {
 }
 
 } // namespace
+
+bool beginsLike(std::string_view query, std::string_view name) {
+    constexpr int wordBegins = 800;
+    const FoldedText text = fold(name);
+    if (matchScore(fold(query).letters, text) >= wordBegins)
+        return true;
+    const std::vector<FoldedText> words = foldWords(query);
+    return words.size() > 1 && std::ranges::all_of(words,
+                                   [&](const FoldedText& word) { return matchScore(word.letters, text) >= wordBegins; });
+}
 
 Search::Search(std::vector<Item> items) : items_(std::move(items)) {
     texts_.reserve(items_.size());
@@ -105,7 +118,7 @@ std::vector<Result> Search::find(
     } else if (!whole.empty()) {
         collect(matchScore);
         if (std::ranges::none_of(
-                candidates, [&](const Candidate& candidate) { return candidate.result.score >= goodMatch - 60; })) {
+                candidates, [&](const Candidate& candidate) { return candidate.result.score >= goodScore; })) {
             // Nothing begins like the query, so it may be mistyped.
             candidates.clear();
             collect([](std::u32string_view text, const FoldedText& in) {
@@ -143,6 +156,7 @@ std::vector<Result> Search::find(
         if (results.size() == limit)
             break;
         results.push_back(candidate.result);
+        results.back().weak = !blank && !candidate.pin && !candidate.chosen && candidate.result.score < goodScore;
     }
     return results;
 }

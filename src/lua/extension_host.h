@@ -61,6 +61,7 @@ struct ExtensionRow {
     // The first is what Enter does. Can be empty.
     std::vector<ExtensionAction> actions;
     bool selected = false; // from the start
+    bool learn = false; // its file, when something is done with it
     size_t columns = 0; // the list is shown as tiles, this many beside each other
     size_t extension = 0;
     uint64_t query = 0;
@@ -181,6 +182,7 @@ public:
         std::string file;
         bool program = false; // the file is one that the index has
         std::vector<std::string> files; // or with all of these
+        UsedFiles used; // chosen before, for glint.findFiles
         // Earlier queries whose rows are still in use.
         std::vector<uint64_t> kept;
         bool nothing = false; // asks nothing, only gives up what is still going on
@@ -287,6 +289,7 @@ private:
     std::map<uint64_t, std::jthread> waits_; // by task; they can outlive it for a moment
     uint64_t current_ = 0;                   // the query being answered
     uint64_t nextTask_ = 0;
+    UsedFiles used_; // of that query
 
     std::mutex mutex_;
     Settings launcherSettings_;

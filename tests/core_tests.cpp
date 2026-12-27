@@ -121,6 +121,21 @@ void testMatching() {
     expect(titles("\xC3").empty(), "Broken UTF-8 is harmless");
 }
 
+void testWeak() {
+    History history;
+    const auto weak = [&](std::string_view query) {
+        const auto found = sample().find(query, history, {}, today, 8);
+        return !found.empty() && found.front().weak;
+    };
+    expect(!weak("vscode") && !weak("steam") && !weak("blue") && !weak("audio mixer"), "Beginnings of words are good");
+    expect(weak("setam") && weak("cord"), "Mistakes and the middle of a word are not");
+    history.choose(fold("cord").letters, "id:Discord", today);
+    expect(!weak("cord"), "until they are chosen");
+    expect(beginsLike("hando", "handoff.md") && beginsLike("off", "hand-off.md") && beginsLike("plan big", "Big Plan.md") &&
+               !beginsLike("off", "handoff.md") && !beginsLike("big off", "Big handoff.md") && !beginsLike("", "a"),
+        "What a name begins like");
+}
+
 void testTypos() {
     expectFirst("setam", "Steam");
     expectFirst("disocrd", "Discord");
@@ -304,6 +319,7 @@ void testSpeed() {
 
 int main() {
     testMatching();
+    testWeak();
     testTypos();
     testHistory();
     testStore();

@@ -706,6 +706,96 @@ void testSession() {
     expect(!session.rows().empty(), "and the rest works");
 }
 
+// Programs, commands and files together, with the extension that finds the files.
+void testRanking() {
+    const Folders folders = {root / "cache", root / "data", root / "bundled"};
+    // What is opened is only written down.
+    SetEnvironmentVariableW(L"GLINT_DATA", folders.data.c_str());
+    saveIndex(folders.cache / "index.tsv", {{"id:brake", "HandBrake", "", "", ItemKind::application, false, "", {}},
+                                               {"id:short", "Shorthand Notes", "", "", ItemKind::application, false, "", {}}});
+    std::filesystem::create_directories(folders.extensions);
+    std::filesystem::copy(std::filesystem::path(LAUNCHER_EXTENSIONS) / "files", folders.extensions / "files");
+    replaceFile(folders.extensions / "gen" / "init.lua", R"(
+        glint.command("gen", { title = "Generate", words = "random" }, function() end)
+        glint.item { title = "Roll", words = "random", action = function() end }
+        glint.query(function(query) return { { title = "Search " .. query } } end))");
+    const std::string files = toUtf8Text(root / "files");
+    for (const char* folder : {"a", "b", "c", "d", "e", "f"})
+        replaceFile(root / "files" / folder / "handoff.md", "x");
+    replaceFile(folders.data / "config.lua", std::format("glint.extension('files', {{ folders = {{ [[{}]] }} }})", files));
+    Loop loop;
+    Session session(folders,
+        {.post = [&loop](std::function<void()> function) { loop.post(std::move(function)); }, .changed = [] {}});
+    const auto settle = [&] { loop.runWhile([&] { return session.waitingForExtensions(); }); };
+    const auto titles = [&] {
+        std::string all;
+        for (const Row& row : session.rows())
+            all += (all.empty() ? "" : ", ") + row.title;
+        return all;
+    };
+    const auto ask = [&](const char* query) {
+        session.setQuery(query);
+        settle();
+        return titles();
+    };
+    const auto place = [&](std::string_view path) {
+        const auto found = std::ranges::find(session.rows(), path, [](const Row& row) { return row.item.path; });
+        return static_cast<size_t>(found - session.rows().begin());
+    };
+    loop.runWhile([&] { return session.loadsExtensions(); });
+    expect(session.problems().empty(), session.problems().empty() ? "" : session.problems().front());
+    const std::string four = "handoff.md, handoff.md, handoff.md, handoff.md";
+
+    expect(ask("hand") == "HandBrake, " + four + ", Shorthand Notes, Search hand",
+        "A program that begins so, files, the middle of a word: " + titles());
+    session.setQuery("hando");
+    expect(session.held() && titles().starts_with("HandBrake, "), "What matches badly waits, and the rows before stay");
+    settle();
+    expect(!session.held() && titles() == four + ", HandBrake, Generate, Roll, Search hando", "Files are above typing mistakes: " + titles());
+
+    session.setQuery("hando");
+    session.showHeld();
+    expect(titles() == "HandBrake, Generate, Roll", "A key shows at once what waits");
+    settle();
+    expect(titles() == "HandBrake, Generate, Roll, " + four + ", Search hando", "and then nothing comes above it: " + titles());
+    session.setQuery("handbr");
+    expect(!session.held() && titles() == "HandBrake", "A good match does not wait");
+    expect(ask("randmo") == "Generate, Roll, Search randmo", "Without files the others come when all have answered");
+
+    // One that is not among the first four, found with the extension's own word.
+    ask("hando");
+    std::string daily;
+    for (const char* folder : {"a", "b", "c", "d", "e", "f"}) {
+        const std::string path = std::format("{}\\{}\\handoff.md", files, folder);
+        if (place(path) == session.rows().size())
+            daily = path;
+    }
+    ask("f handoff");
+    const size_t row = place(daily);
+    expect(!daily.empty() && row < session.rows().size() && session.act(row, 0), "It is opened");
+    expect(ask("hando").starts_with(four) && place(daily) == 0, "and is the first file from then on");
+    ask("hand");
+    expect(session.rows()[0].title == "HandBrake" && place(daily) == 1, "but below a program that begins so");
+    ask("f ");
+    ask("f handoff");
+    expect(place(daily) == 0, "Also with the word");
+    ask("hando");
+    const std::string other = session.rows()[1].item.path;
+    session.act(1, 0);
+    ask("hando");
+    expect(place(other) == 0 && place(daily) == 1, "What was chosen for this query counts more");
+    expect(loadHistory(folders.data / "history.tsv")->records.size() == 2, "It is saved");
+    std::filesystem::remove(std::u8string(other.begin(), other.end()));
+    session.close();
+    ask("hando");
+    expect(place(daily) == 0 && place(other) == session.rows().size(), "One that is gone is not found: " + titles());
+    // The actions run on another thread.
+    const auto start = std::chrono::steady_clock::now();
+    while (!readFile(folders.data / "opened.txt").value_or("").contains(other) && seconds(start) < 5)
+        Sleep(10);
+    expect(readFile(folders.data / "opened.txt").value_or("").contains(daily), "They were opened");
+}
+
 // Which key does what: the owner's, the usual ones and those that extensions ask for.
 void testKeys() {
     const Folders folders = {root / "cache", root / "data", root / "bundled"};
@@ -1272,7 +1362,7 @@ void testBundled() {
 
 int main(int count, char** arguments) {
     constexpr std::pair<std::string_view, void (*)()> parts[] = {{"config", testConfig}, {"environment", testEnvironment}, {"limit", testTimeLimit},
-        {"extensions", testExtensions}, {"waiting", testWaiting}, {"session", testSession}, {"pages", testPages}, {"keys", testKeys},
+        {"extensions", testExtensions}, {"waiting", testWaiting}, {"session", testSession}, {"ranking", testRanking}, {"pages", testPages}, {"keys", testKeys},
         {"options", testOptions}, {"bundled", testBundled},
         {"files", testFiles}, {"names", testSavedNames}, {"command", testCommandLine}, {"database", testDatabase}, {"processes", testProcesses}, {"apps", testApps},
         {"kill", testKill}, {"folder", testDataFolder}, {"windows", testWindows}};
@@ -1297,7 +1387,7 @@ int main(int count, char** arguments) {
     const auto part = std::ranges::find(parts, name, &std::pair<std::string_view, void (*)()>::first);
     if (part == std::end(parts)) {
         std::println(
-            "Name a part: config, environment, limit, extensions, waiting, session, pages, processes, kill, folder, windows");
+            "Name a part: config, environment, limit, extensions, waiting, session, ranking, pages, processes, kill, folder, windows");
         return 2;
     }
     if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED)))
