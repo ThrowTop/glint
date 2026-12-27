@@ -20,6 +20,9 @@ good for the size of a number, not for its last digit.
 | Panel, from pressing the shortcut to its first picture on the screen, 36 extensions loaded | median 11 ms, slowest 13 ms, over 20 openings (2026-12-27) |
 | Launcher closed, 36 extensions loaded | 0 ms of CPU time in 10 s, 104 MB private (2026-12-27); with 23 of them 71 wakeups a second, NVIDIA's thread about 65 of them (12-26) |
 | Finding a file by name on all drives | about 0.6 s to read them the first time, then at once until the panel closes |
+| The same in CPU time | 4 to 4.6 s over 8 threads for each opening that searches files, the largest cost there is |
+| Panel or settings open, nothing touched | 0 ms of CPU time (2026-12-27) |
+| Memory after a file search, closed again | about 145 MB private, 84 MB before it. Collecting Lua's garbage and `_heapmin` on closing gave nothing, so that is not done |
 
 Flow Launcher 2.1.4 closed, with the owner's settings: 204 to 219 MB private, 328 modules, about 0.04% of one core. It keeps a
 keyboard hook, listens to every window that moves (Dialog Jump) and updates its clock every second.
