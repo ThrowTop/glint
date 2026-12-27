@@ -311,6 +311,8 @@ void SettingsWindow::body() {
                          : page.get() == Page::look    ? "Appearance"
                          : page.get() == Page::aliases ? "Aliases"
                                                        : "Extensions")
+        // As in System Settings: four pages need no button that hides them.
+        .toolbar({.removing = ToolbarDefaultItemKind::SidebarToggle})
         .preferredColorScheme(model->appearance())
         .onChange(page.get(), [this](Page, Page) { stopRecording(); })
         .onChange(appearsActive.get(), [this](bool, bool) { stopRecording(); })
