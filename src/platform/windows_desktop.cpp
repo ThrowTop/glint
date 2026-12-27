@@ -134,27 +134,54 @@ std::string clipboardText() {
 
 bool pasteIntoFront(std::stop_token stop) { return pressInFront('V', stop); }
 
-std::string selectedText(std::stop_token stop) {
-    const std::string before = clipboardText();
+namespace {
+
+// Copies what is selected in the window the owner was in, reads it, and puts back the text or files that were there.
+template <typename Read>
+auto copySelection(std::stop_token stop, const Read& read) -> decltype(read()) {
+    const std::string text = clipboardText();
+    const std::vector<std::string> files = clipboardFiles();
     const DWORD number = GetClipboardSequenceNumber();
     if (!pressInFront('C', stop))
-        return "";
+        return {};
     for (int waited = 0; GetClipboardSequenceNumber() == number; waited += 10) {
         if (waited >= 700 || stop.stop_requested())
-            return "";
+            return {};
         Sleep(10);
     }
     // Some programs empty the clipboard first and fill it a moment later.
-    std::string text;
-    for (int i = 0; i < 20 && text.empty(); ++i) {
-        text = clipboardText();
-        if (text.empty())
-            Sleep(10);
+    auto found = read();
+    for (int i = 0; i < 20 && found.empty(); ++i) {
+        Sleep(10);
+        found = read();
     }
-    if (!before.empty())
-        copyText(before);
-    return text;
+    if (!files.empty())
+        copyFiles(files);
+    else if (!text.empty())
+        copyText(text);
+    return found;
 }
+
+} // namespace
+
+std::vector<std::string> clipboardFiles() {
+    std::vector<std::string> files;
+    if (!OpenClipboard(nullptr))
+        return files;
+    if (const auto drop = static_cast<HDROP>(GetClipboardData(CF_HDROP))) {
+        for (UINT i = 0; i < DragQueryFileW(drop, 0xFFFFFFFF, nullptr, 0); ++i) {
+            std::wstring path(DragQueryFileW(drop, i, nullptr, 0) + 1, L'\0');
+            path.resize(DragQueryFileW(drop, i, path.data(), static_cast<UINT>(path.size())));
+            files.push_back(toUtf8(path.c_str()));
+        }
+    }
+    CloseClipboard();
+    return files;
+}
+
+std::string selectedText(std::stop_token stop) { return copySelection(stop, clipboardText); }
+
+std::vector<std::string> selectedFiles(std::stop_token stop) { return copySelection(stop, clipboardFiles); }
 
 std::string knownFolder(const std::string& name) {
     const std::pair<const char*, const KNOWNFOLDERID*> folders[] = {{"downloads", &FOLDERID_Downloads},

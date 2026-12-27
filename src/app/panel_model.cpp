@@ -49,6 +49,13 @@ PanelModel::PanelModel()
                       if (!shown_)
                           show();
                       openWith(std::move(text));
+                  },
+              .filesChosen =
+                  [this](std::vector<std::string> files) {
+                      if (!shown_)
+                          show();
+                      session_.showFiles(std::move(files));
+                      follow(0);
                   }}),
       size_(windowSize()),
       shortcut_([this, alive = std::weak_ptr(alive_)](Shortcut::Request what) {

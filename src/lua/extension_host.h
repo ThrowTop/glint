@@ -113,6 +113,8 @@ public:
         std::function<void()> settings;
         // One opens the launcher with this in the field.
         std::function<void(std::string)> openWith;
+        // One shows what can be done with these files.
+        std::function<void(std::vector<std::string>)> filesChosen;
         // One does what the item or program with this title does.
         std::function<void(std::string)> start;
         // One changes a setting of the launcher, or takes back what was chosen for it.
@@ -163,6 +165,10 @@ public:
             callbacks_.openWith(std::move(text));
     }
 
+    void chooseFiles(std::vector<std::string> files) const {
+        if (callbacks_.filesChosen)
+            callbacks_.filesChosen(std::move(files));
+    }
     void startItem(std::string title) const {
         if (callbacks_.start)
             callbacks_.start(std::move(title));

@@ -706,6 +706,28 @@ int selectedTextOf(lua_State* state) {
     });
 }
 
+int selectedFilesOf(lua_State* state) {
+    if (!canWait(state))
+        return luaL_error(state, onlyInHandlers);
+    waiting(state, [](std::stop_token stop, const auto&) -> LuaResults {
+        return [files = selectedFiles(stop)](lua_State* state) {
+            lua_createtable(state, static_cast<int>(files.size()), 0);
+            for (int i = 0; const std::string& file : files) {
+                push(state, file);
+                lua_rawseti(state, -2, ++i);
+            }
+            return 1;
+        };
+    });
+    return lua_yield(state, 0);
+}
+
+int showActionsOf(lua_State* state) {
+    luaL_checktype(state, 1, LUA_TTABLE);
+    extensionOf(state).host.chooseFiles(texts(state, 1));
+    return 0;
+}
+
 int recycleOf(lua_State* state) {
     luaL_checkstring(state, 1);
     lua_pushboolean(state, recycle(text(state, 1)));
@@ -785,7 +807,7 @@ constexpr std::pair<const char*, lua_CFunction> api[] = {{"command", command}, {
     {"deleteClipboard", deleteClipboard}, {"notify", notifyOwner}, {"openSettings", openSettings},
     {"openWith", openWith}, {"start", start}, {"set", set}, {"fileActions", fileActions}, {"filesActions", filesActions}, {"home", home}, {"commands", ExtensionApi::commands}, {"media", mediaOf}, {"controlMedia", controlMediaOf},
     {"pickColor", pickColorOf}, {"captureRegion", captureRegionOf}, {"clipboardPicture", clipboardPictureOf},
-    {"textInPicture", textInPictureOf}, {"selectedText", selectedTextOf}, {"copyFiles", copyFilesOf},
+    {"textInPicture", textInPictureOf}, {"selectedText", selectedTextOf}, {"selectedFiles", selectedFilesOf}, {"showActions", showActionsOf}, {"copyFiles", copyFilesOf},
     {"recycle", recycleOf}, {"move", move}, {"info", info}, {"makeFolder", makeFolder}};
 
 } // namespace

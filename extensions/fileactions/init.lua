@@ -1,4 +1,5 @@
--- What can be done with any file, on the right arrow: rename, copy, zip, hash, recycle and more.
+-- What can be done with any file, on the right arrow: rename, copy, zip, hash, recycle and more. For files selected in
+-- Explorer, write this in config.lua: launcher.hotkey("ctrl+alt+a", { run = "Act on Selected Files" })
 
 local function parts(path)
     local folder, name = path:match("^(.*)\\([^\\]+)$")
@@ -164,3 +165,10 @@ launcher.filesActions(function(paths)
         end },
     }
 end)
+
+launcher.item { title = "Act on Selected Files", subtitle = "Those selected in Explorer", symbol = "checkmark.circle", words = "convert rename zip",
+    action = function()
+        local files = launcher.selectedFiles()
+        if #files == 0 then return launcher.notify("No files are selected") end
+        launcher.showActions(files)
+    end }

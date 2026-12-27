@@ -169,6 +169,15 @@ function launcher.notify(title, text) end
 ---@return { extension: string, keyword?: string, title: string, subtitle: string, symbol: string }[]
 function launcher.commands() end
 
+---Waits. The files selected in Explorer or a program like it, which was in front; empty when there are none. What was copied
+---before is on the clipboard again afterwards, if it was text or files.
+---@return string[]
+function launcher.selectedFiles() end
+
+---Opens the launcher with what can be done with these files.
+---@param paths string[]
+function launcher.showActions(paths) end
+
 ---Does what the item with this title does, of any extension, or opens the program with this name.
 ---@param title string
 function launcher.start(title) end

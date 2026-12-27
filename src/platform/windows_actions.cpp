@@ -10,11 +10,29 @@
 #include <shlobj.h>
 #include <tlhelp32.h>
 
+#include <chrono>
 #include <cstring>
 #include <filesystem>
+#include <functional>
+#include <future>
+#include <thread>
 
 namespace launcher {
 namespace {
+
+// Windows can take its time: a drive that sleeps, an administrator's question, a file manager in place of Explorer that
+// never tells it is there. So it is asked on a thread of its own, and what takes longer than this counts as done.
+bool inPassing(std::function<bool()> work) {
+    std::promise<bool> promise;
+    std::future<bool> done = promise.get_future();
+    std::thread([work = std::move(work), promise = std::move(promise)]() mutable {
+        const HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+        promise.set_value(work());
+        if (SUCCEEDED(com))
+            CoUninitialize();
+    }).detach();
+    return done.wait_for(std::chrono::milliseconds(100)) != std::future_status::ready || done.get();
+}
 
 bool execute(const std::wstring& file, const std::wstring& arguments, const wchar_t* verb, int show) {
     // In the file's own folder, as from Explorer; some programs look for their parts there.
@@ -53,21 +71,27 @@ bool putOnClipboard(UINT format, const void* content, size_t bytes) {
 } // namespace
 
 bool openItem(const std::string& id, OpenMode mode) {
-    return execute(toWide(id), {}, mode == OpenMode::administrator ? L"runas" : nullptr,
-        mode == OpenMode::inBackground ? SW_SHOWMINNOACTIVE : SW_SHOWNORMAL);
+    return inPassing([file = toWide(id), mode] {
+        return execute(file, {}, mode == OpenMode::administrator ? L"runas" : nullptr,
+            mode == OpenMode::inBackground ? SW_SHOWMINNOACTIVE : SW_SHOWNORMAL);
+    });
 }
 
 bool runProgram(const std::string& program, const std::string& arguments, bool hidden) {
-    return execute(toWide(program), toWide(arguments), nullptr, hidden ? SW_HIDE : SW_SHOWNORMAL);
+    return inPassing([file = toWide(program), rest = toWide(arguments), hidden] {
+        return execute(file, rest, nullptr, hidden ? SW_HIDE : SW_SHOWNORMAL);
+    });
 }
 
 bool showInFolder(const std::string& path) {
-    PIDLIST_ABSOLUTE item = nullptr;
-    if (FAILED(SHParseDisplayName(toWide(path).c_str(), nullptr, &item, 0, nullptr)))
-        return false;
-    const HRESULT result = SHOpenFolderAndSelectItems(item, 0, nullptr, 0);
-    CoTaskMemFree(item);
-    return SUCCEEDED(result);
+    return inPassing([file = toWide(path)] {
+        PIDLIST_ABSOLUTE item = nullptr;
+        if (FAILED(SHParseDisplayName(file.c_str(), nullptr, &item, 0, nullptr)))
+            return false;
+        const HRESULT result = SHOpenFolderAndSelectItems(item, 0, nullptr, 0);
+        CoTaskMemFree(item);
+        return SUCCEEDED(result);
+    });
 }
 
 bool copyText(std::string_view text) {

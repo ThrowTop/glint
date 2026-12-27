@@ -245,6 +245,13 @@ void Session::startExtensions() {
                             callbacks_.openWith(std::move(text));
                     });
                 },
+            .filesChosen =
+                [this, post](std::vector<std::string> files) {
+                    post([this, files = std::move(files)]() mutable {
+                        if (callbacks_.filesChosen)
+                            callbacks_.filesChosen(std::move(files));
+                    });
+                },
             .start =
                 [this, post](std::string title) {
                     post([this, title = std::move(title)] {
@@ -610,6 +617,19 @@ void Session::showMarked(size_t row) {
     origin.title = std::format("{} Files", marked_.size());
     origin.symbol = "checkmark.circle";
     push({.title = "Actions", .origin = std::move(origin), .left = row, .kind = Page::Kind::actions});
+}
+
+void Session::showFiles(std::vector<std::string> paths) {
+    reset();
+    if (paths.size() == 1) {
+        ExtensionRow file;
+        file.title = paths[0].substr(paths[0].find_last_of('\\') + 1);
+        file.file = paths[0];
+        push({.title = "Actions", .origin = rowFor(std::move(file)), .kind = Page::Kind::actions});
+    } else if (!paths.empty()) {
+        marked_ = std::move(paths);
+        showMarked(0);
+    }
 }
 
 bool Session::showActions(size_t row) {

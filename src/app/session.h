@@ -90,6 +90,8 @@ public:
         std::function<void()> settings;
         // One opens the launcher with this in the field.
         std::function<void(std::string)> openWith;
+        // Or shows what can be done with these files, through showFiles.
+        std::function<void(std::vector<std::string>)> filesChosen;
     };
 
     struct Page {
@@ -170,6 +172,8 @@ public:
     }
     // Puts what can be done with all marked files on top.
     void showMarked(size_t row);
+    // The same for files that were not found here, on an empty search.
+    void showFiles(std::vector<std::string> paths);
     // Back to the page below, and which of its rows was left. Nothing on the search itself.
     std::optional<size_t> back();
     // Back to an empty search.

@@ -10,7 +10,7 @@ namespace launcher {
 enum class OpenMode { normal, administrator, inBackground };
 
 // Opens an item by its id, a file or an address. False when Windows refuses or the user says no to running it as
-// administrator. Can take a while: hide the window first.
+// administrator, but only when that is known at once: it waits 100 ms at most.
 bool openItem(const std::string& id, OpenMode mode);
 
 // Starts a program with arguments, without a console window of its own when it is a console program and hidden.
