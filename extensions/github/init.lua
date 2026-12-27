@@ -1,3 +1,5 @@
+-- Search your GitHub repositories. Uses [gh](https://cli.github.com).
+--
 -- "repo name" lists your repositories on GitHub, through GitHub's own program (gh). Read once a day.
 
 local kept = glint.load() or {}

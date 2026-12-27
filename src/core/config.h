@@ -89,6 +89,7 @@ struct Config {
     int width = 680;
     DensitySetting density = DensitySetting::normal;
     int radius = 14;       // of the highlighted row; the panel's own follows from it
+    int blur = 0;          // of what is behind the panel without glass, in points; 0 for a plain background
     int remember = 0;      // for how many seconds after closing the query is still there
     std::string editor;    // a program; empty for the one Windows opens .lua files with
     // The owner's own shortcuts with their uses, as above: everywhere in Windows ("query " and "run " only), and in the panel.

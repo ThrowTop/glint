@@ -1,3 +1,5 @@
+-- Look up an English word, on [dictionaryapi.dev](https://dictionaryapi.dev).
+--
 -- "define word" shows what an English word means, from dictionaryapi.dev.
 
 glint.command("define", { title = "Dictionary", subtitle = "What an English word means", symbol = "book", words = "meaning" },

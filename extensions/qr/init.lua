@@ -1,3 +1,5 @@
+-- Show a text or the clipboard as a QR code.
+--
 -- "qr text" shows a QR code, for a phone to read. Without a text, of what is on the clipboard.
 
 local code = require("code")

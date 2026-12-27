@@ -1,3 +1,5 @@
+-- Translate with Google: "tr dutch good morning". What you type is sent to Google.
+--
 -- "tr dutch good morning" translates through Google's web service; "tr good morning" into the first language of the
 -- settings. What is typed is sent there when typing pauses.
 

@@ -1,3 +1,5 @@
+-- Show the time in other cities: "time tokyo".
+--
 -- "time tokyo" tells the time in other places; "time" shows those of the settings. "time 15:00 tokyo" says when that is
 -- here. Daylight saving time comes from Windows' own list of time zones.
 

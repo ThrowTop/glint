@@ -1,3 +1,5 @@
+-- Rename, copy, zip, hash and more, from the actions of a file.
+--
 -- What can be done with any file, on the right arrow: rename, copy, zip, hash, recycle and more. For files selected in
 -- Explorer, write this in config.lua: glint.hotkey("ctrl+alt+a", { run = "Act on Selected Files" })
 

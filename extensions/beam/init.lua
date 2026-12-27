@@ -1,3 +1,5 @@
+-- Send files to your other PCs, or to anyone with a link. Uses [beam](https://github.com/ThrowTop/beam).
+--
 -- "beam" sends files to your other PCs, or to anyone with a link: those marked here, copied, or downloaded last. It is
 -- also among what can be done with any file.
 

@@ -1,3 +1,5 @@
+-- Record the screen: "rec", "rec 30". Uses [ffmpeg](https://ffmpeg.org).
+--
 -- "rec" records the main monitor with ffmpeg, "rec 30" for 30 seconds. "Stop Recording" or stopping the activity ends it.
 
 local folder = glint.option("folder", { title = "Folder", kind = "folder", default = glint.userFolder("videos") .. "\\Recordings" })

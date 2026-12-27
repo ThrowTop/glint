@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 4.3)
-project(launcher LANGUAGES C CXX RC)
+# The version of the next release.
+project(launcher VERSION 0.1.0 LANGUAGES C CXX RC)
 
 set(CMAKE_CXX_EXTENSIONS OFF)
 enable_testing()
@@ -56,6 +57,8 @@ target_link_libraries(launcher PRIVATE launcher_app AppleUIKit::AppleUIKit Apple
 target_link_options(launcher PRIVATE -Wl,/SUBSYSTEM:WINDOWS -Wl,/ENTRY:mainCRTStartup)
 launcher_target(launcher)
 set_target_properties(launcher PROPERTIES OUTPUT_NAME glint)
+set_source_files_properties(src/app/glint.rc PROPERTIES COMPILE_DEFINITIONS
+    "GLINT_VERSION=${PROJECT_VERSION_MAJOR},${PROJECT_VERSION_MINOR},${PROJECT_VERSION_PATCH},0;GLINT_VERSION_TEXT=\"${PROJECT_VERSION}\"")
 
 # The extensions that come with the launcher, beside it.
 add_custom_target(launcher_extensions ALL

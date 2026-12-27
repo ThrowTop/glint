@@ -105,6 +105,15 @@ void testConfig() {
     for (const auto& [name, value] : settingsOf({}))
         expect(config.written.contains(name), "The examples have every setting, also " + name);
 
+    const auto editor = root / "config" / ".luarc.json";
+    writeEditorFile(editor, "C:/one/glint.d.lua");
+    writeEditorFile(editor, "C:/two/glint.d.lua");
+    expect(readFile(editor)->contains("\"C:/two/glint.d.lua\"") && !readFile(editor)->contains("one"),
+        "An editor's file follows the launcher");
+    replaceFile(editor, "{}");
+    writeEditorFile(editor, "C:/two/glint.d.lua");
+    expect(readFile(editor) == "{}", "and stays when it was changed");
+
     const Choices choices{
         {"font", "Arial"}, {"results", "5"}, {"extension:emoji", "false"}, {"extension:web", "false"}, {"gone", "1"}};
     replaceFile(file, "glint.settings { results = 6 } glint.extension('web', true)");

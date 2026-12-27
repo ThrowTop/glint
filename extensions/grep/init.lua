@@ -1,3 +1,5 @@
+-- Search the text inside your projects. Uses git.
+--
 -- "grep words" searches the text in the files of your projects, with git, in every repository at once. Enter opens the
 -- place in the editor.
 

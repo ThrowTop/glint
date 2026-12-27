@@ -3,7 +3,7 @@
 The owner's own app launcher for Windows, in place of Flow Launcher. The code's namespace is still called
 `launcher`; the Lua table is `glint` (`launcher` is the same one, for older files). It stays running, opens on a shortcut, and is drawn with AppleUIKit (AUI).
 
-Build with `./dev.ps1`, test with `./dev.ps1 test`, start with `./dev.ps1 launch`, put in its own place with
+Build with `./dev.ps1`, test with `./dev.ps1 test`, start with `./dev.ps1 launch`, make the installer and run it with
 `./dev.ps1 install`. `tools/trial-panel.ps1` pictures the
 panel and the settings on a desktop that is never shown, without disturbing the owner: use it first. `tools/test-panel.ps1`
 does it on the screen with real keys, and times the opening. There is no command-line version (owner).
@@ -36,4 +36,4 @@ AUI is a separate repository with its own rules: `C:\custom\code\AppleUIKit`. As
 - A session here changes and commits only those two files there, at once, with explicit paths.
 - `dev.ps1` builds AUI's last commit (`build/aui-head`), never its working tree, which its sessions edit.
 - What the other side needs is in those files and in commits, never only in a message. The AUI session to talk to is in
-  `docs/handoff.md`.
+  `docs/handoff.md`; ask it in every message to message back when it is done (owner).

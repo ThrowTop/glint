@@ -1,3 +1,5 @@
+-- Ask Claude a question. Uses the [claude](https://github.com/anthropics/claude-code) program.
+--
 -- "ask question" asks Claude through its own program (claude). Nothing is sent before Enter, and it counts toward your use.
 
 local model = glint.option("model", { title = "Model", choices = { { "haiku", "Haiku" }, { "sonnet", "Sonnet" }, { "opus", "Opus" } }, default = "haiku" })

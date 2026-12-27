@@ -1,3 +1,5 @@
+-- Show how a command line program is used, from [tldr-pages](https://github.com/tldr-pages/tldr).
+--
 -- "cheat tar" shows how a command line program is used, from tldr-pages on GitHub. Asked when typing pauses.
 
 local base = "https://raw.githubusercontent.com/tldr-pages/tldr/main/pages/"

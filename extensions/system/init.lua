@@ -1,3 +1,5 @@
+-- Lock, sleep, restart and other things to do with the PC.
+--
 -- Things to do with the PC, found by their name.
 
 local function run(program, arguments)

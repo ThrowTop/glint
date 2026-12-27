@@ -1,3 +1,5 @@
+-- Open a project in the editor.
+--
 -- "p name" lists the project folders. Enter opens one in the editor.
 
 local folders = glint.option("folders", { title = "Folders",

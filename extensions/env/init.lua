@@ -1,3 +1,5 @@
+-- Search environment variables.
+--
 -- "env" finds the environment variables. A list such as PATH opens as a page of its own.
 
 local ffi = require("ffi")

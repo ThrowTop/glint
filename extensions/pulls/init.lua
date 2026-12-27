@@ -1,3 +1,5 @@
+-- Show your pull requests, reviews and issues on GitHub. Uses [gh](https://cli.github.com).
+--
 -- "pr" shows your open pull requests, what waits for your review and issues assigned to you, through GitHub's program gh.
 -- "pr words" searches among them.
 

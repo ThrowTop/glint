@@ -1,3 +1,5 @@
+-- Download videos and sound from YouTube and other sites. Uses [yt-dlp](https://github.com/yt-dlp/yt-dlp).
+--
 -- "dl address" downloads a video or its sound with yt-dlp, from YouTube and the many other sites it knows. Without an
 -- address, the one on the clipboard is taken. It goes on while the launcher is closed and shows how far it is.
 

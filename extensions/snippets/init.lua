@@ -1,3 +1,5 @@
+-- Save and paste text you use often.
+--
 -- "s name" finds your snippets. Enter pastes one. To add one, copy its text and type "s" and a new name.
 -- {date}, {time} and {clipboard} in a text are filled in.
 

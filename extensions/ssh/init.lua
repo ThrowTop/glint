@@ -1,3 +1,5 @@
+-- Open a terminal on an SSH host.
+--
 -- "ssh name" lists the hosts of ~/.ssh/config. Enter opens a terminal there; another name is taken as it is.
 
 local function connect(host)

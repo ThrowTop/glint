@@ -1,3 +1,5 @@
+-- Keep a to-do list: "todo milk".
+--
 -- "todo milk" writes something down to do; "todo" lists what is left. Enter ticks one off.
 
 local function all() return glint.load() or {} end

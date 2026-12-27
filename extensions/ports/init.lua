@@ -1,3 +1,5 @@
+-- Show which program uses a port: "port 3000".
+--
 -- "port 3000" shows which program listens on a port, "port" all of them. Ctrl+Delete ends the program.
 
 glint.command("port", { title = "Ports", subtitle = "Which program listens where", symbol = "network",

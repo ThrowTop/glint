@@ -1,3 +1,5 @@
+-- Find recently opened files and folders.
+--
 -- "r name" lists the files and folders opened lately, as Windows remembers them.
 
 local folder = glint.userFolder("home") .. "\\AppData\\Roaming\\Microsoft\\Windows\\Recent"

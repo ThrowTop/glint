@@ -1,3 +1,5 @@
+-- Search the bookmarks of Brave, Chrome, Edge and Vivaldi.
+--
 -- "b" finds the bookmarks of Brave, Chrome, Edge and Vivaldi.
 
 local browsers = {

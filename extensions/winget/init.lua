@@ -1,3 +1,5 @@
+-- Find and install programs with winget.
+--
 -- "wg name" finds programs with winget. Enter installs one, which goes on while the launcher is closed.
 
 local function install(id, title, verb)

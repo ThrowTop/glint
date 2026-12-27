@@ -1,3 +1,5 @@
+-- Change resolution, refresh rate and dark mode.
+--
 -- "screen" changes the resolution and the refresh rate of the main monitor; also dark mode.
 
 local ffi = require("ffi")

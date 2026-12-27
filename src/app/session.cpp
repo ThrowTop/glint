@@ -107,6 +107,8 @@ void Session::readData() {
     read("settings.lua", loadChoices, choices_);
     if (dataAvailable_ && !std::filesystem::exists(folders_.data / L"config.lua", error) && !error)
         replaceFile(folders_.data / L"config.lua", newConfigFile());
+    if (dataAvailable_)
+        writeEditorFile(folders_.data / L".luarc.json", folders_.extensions / L"glint.d.lua");
 }
 
 Session::~Session() {

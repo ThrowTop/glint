@@ -1,3 +1,5 @@
+-- Start your Steam games and search the [store](https://store.steampowered.com).
+--
 -- "play" shows the installed Steam games with their covers, the last played first; "play words" also finds games in the
 -- store (store.steampowered.com, asked when typing pauses), and says which of them you own.
 

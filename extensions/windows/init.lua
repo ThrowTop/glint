@@ -1,3 +1,5 @@
+-- Switch to an open window.
+--
 -- "w" lists the open windows. Enter goes to one.
 
 local about = { title = "Switch Window", subtitle = "The open windows, the front one first", symbol = "macwindow.on.rectangle" }

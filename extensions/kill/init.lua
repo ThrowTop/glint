@@ -1,3 +1,5 @@
+-- End a running program: "kill chrome".
+--
 -- "kill chrome" lists the running programs of that name, the largest first. Enter ends one.
 
 local function size(bytes)

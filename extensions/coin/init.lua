@@ -1,3 +1,5 @@
+-- Show crypto prices from [CoinGecko](https://www.coingecko.com): "coin sol", "coin 0.5 btc".
+--
 -- "coin" shows prices of cryptocurrencies from coingecko.com; "coin sol" finds others. "coin 0.5 btc" counts.
 
 local coins = glint.option("coins", { title = "Coins", default = { "bitcoin", "ethereum", "solana", "monero" } })

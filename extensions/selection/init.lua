@@ -1,3 +1,5 @@
+-- Rewrite the selected text with Claude: "ai make it formal". Uses the [claude](https://github.com/anthropics/claude-code) program.
+--
 -- "ai make it formal" changes the text selected in the window before, through Claude's own program (claude). The text is
 -- sent to Claude after Enter, and it counts toward your use. The answer takes the place of the selection.
 -- Options: prompts = { { title = "To Dutch", prompt = "Translate it into Dutch." } }

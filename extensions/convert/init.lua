@@ -1,3 +1,5 @@
+-- Convert, join and cut videos, sounds and pictures, from the actions of a file. Uses [ffmpeg](https://ffmpeg.org).
+--
 -- Converts videos, sounds and pictures with ffmpeg: "Convert" among the actions of a file, on the right arrow. The new
 -- file is written beside the old one. Several marked files are converted one after the other, or joined; "Cut Out a Part"
 -- takes times such as "1:05 1:30".

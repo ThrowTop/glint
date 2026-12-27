@@ -1,3 +1,5 @@
+-- Find your latest downloads.
+--
 -- "d" shows what was downloaded last, "d name" finds it by name. "Open Latest Download" opens the newest at once.
 
 local place = glint.option("folder", { title = "Folder", kind = "folder", default = glint.userFolder("downloads") })

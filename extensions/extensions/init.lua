@@ -1,3 +1,5 @@
+-- Make, install and edit extensions: "ext new name", "ext someone/something".
+--
 -- "ext" manages extensions: "ext new name" begins one, "ext https://github.com/someone/something" installs one with git.
 -- What is installed can do anything your programs can, so look at it first.
 
@@ -5,7 +7,7 @@ local own = glint.dataFolder .. "\\extensions"
 local bundled = glint.folder:match("^(.*)[\\/]")
 
 local template = [=[
--- "%s words" says what it does. The launcher shows this comment in its settings.
+-- What it does, in a few words. The settings show this, with links: [Glint](https://github.com/ThrowTop/glint).
 
 glint.command("%s", { title = "%s", subtitle = "What it does", symbol = "star" }, function(query)
     return {
@@ -23,7 +25,7 @@ local function about(folder)
     local content = glint.readFile(folder .. "\\init.lua")
     if not content then return end
     local first = content:match("^%-%-+%s*([^\r\n]+)")
-    return first or ""
+    return first and first:gsub("%[(.-)%]%(.-%)", "%1") or ""
 end
 
 -- "files (f)": the name with the words that call it.
@@ -35,16 +37,15 @@ local function titled(name)
     return #words > 0 and name .. " (" .. table.concat(words, ", ") .. ")" or name
 end
 
-local function edit(folder) glint.edit { folder, folder .. "\\init.lua" } end
+-- With the data folder open, the editor finds its .luarc.json and knows what the launcher offers.
+local function edit(folder) glint.edit { glint.dataFolder, folder .. "\\init.lua" } end
 
 local function new(name)
     return function()
         local folder = own .. "\\" .. name
         glint.makeFolder(folder)
         glint.writeFile(folder .. "\\init.lua", template:format(name, name, name:sub(1, 1):upper() .. name:sub(2)))
-        -- So the Lua language server of an editor knows what the launcher offers.
-        glint.writeFile(folder .. "\\.luarc.json",
-            glint.encode { ["workspace.library"] = { bundled .. "\\glint.d.lua" } })
+
         edit(folder)
         glint.notify("New extension: " .. name, "It is there the next time the launcher opens, as every change you make.")
     end
@@ -175,5 +176,5 @@ glint.item { title = "Update Extensions", subtitle = "Those installed with git",
 
 glint.item { title = "Edit config.lua", subtitle = "The launcher's configuration", symbol = "curlybraces",
     words = "settings configuration lua", action = function()
-        glint.edit(glint.dataFolder .. "\\config.lua")
+        glint.edit { glint.dataFolder, glint.dataFolder .. "\\config.lua" }
     end }

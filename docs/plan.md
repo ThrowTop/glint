@@ -43,6 +43,8 @@ Enter does a row's first action; the right arrow, with the cursor at the end of 
   also a synced one: `setDataFolder` copies the data there unless the folder already has some, and leaves the old one. The
   settings window offers it, and goes on with the new folder at once. Its export is a zip that can be unpacked and chosen.
 - If the chosen folder is not there, the launcher works and saves nothing, instead of beginning anew elsewhere.
+- `.luarc.json` in it tells an editor what `glint` has, for `config.lua` and all extensions; it is written at each start, unless
+  somebody changed it. Glint therefore opens that folder in the editor, together with the file.
 - `config.lua` is the owner's to write; the launcher only makes the first one, nearly empty, so nothing in it gets old. It is read again on opening after a change.
 - All that it can say is in `extensions/config.example.lua`, which comes with each version, is opened from the settings and never run. A test
   runs it and looks that no setting is missing.
@@ -81,7 +83,7 @@ Measured from asking for the panel to its first picture: about 10 ms. The start 
 | Setting | How | State |
 | --- | --- | --- |
 | Static | The screen copied once on opening. Glass still bends and moves over it; a video behind it stands still. | Built |
-| None | A plain background. For the least work. | Built |
+| None | A plain background, or with `blur` what is behind it, blurred (AUI's `Material`). | Built |
 | Live | Copied up to 60 times a second while open. | Later |
 
 Live has one problem: a copy of the screen contains the launcher too, so its glass would show itself. Windows can leave a
@@ -103,10 +105,20 @@ Ideas to try when live's turn comes, neither tested:
 
 Used daily and therefore needed to replace Flow: programs, aliases, ending a program, settings pages, a small calculator.
 
+## Releases
+
+- Inno Setup 7 (`installer/glint.iss`), for the user only, in `%LOCALAPPDATA%\Programs\Glint`. It stops the installed copy, not a
+  build from here, and starts the new one. Open at login is offered the first time only; later the settings say it.
+- `.github/workflows/release.yml`, started by hand, builds the version of `CMakeLists.txt` and publishes it here; there is no
+  repository for releases. It takes AUI at the commit in `aui.rev`, which `dev.ps1` writes, so that commit has to be pushed.
+- It reads AUI and `keetv2-build-inputs` (the symbols) with two read-only deploy keys, secrets of this repository. The log, the
+  artifacts and the cache are public once the repository is: `dev.ps1` shows no code of AUI there.
+- Not signed. Glint does not look for updates itself.
+
 ## Next
 
 1. The owner uses it daily in place of Flow Launcher, says what is missing or feels wrong, and which extensions can go.
-2. An installer for other PCs; on this one `./dev.ps1 install` does it.
+2. The first release: see "Releases".
 
 Not tested yet: run as administrator, other scalings than 100%.
 

@@ -1,3 +1,5 @@
+-- Move the front window: "Left Half", "Center", "Next Screen".
+--
 -- Puts the window in front into a half, a third or a corner of the screen: "Left Half", "Center", "Next Screen".
 -- With glint.hotkey("ctrl+alt+left", { run = "Left Half" }) in config.lua it happens without opening the launcher.
 

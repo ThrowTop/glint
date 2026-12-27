@@ -1,3 +1,5 @@
+-- Search the web: "g words", "wiki words", "yt words".
+--
 -- "g words" searches Google, "wiki", "gh", "yt" and others their places. For anything else a search is offered last.
 -- Options: engines = { { keyword = "x", title = "Name", address = "https://.../?q=%s" } }
 

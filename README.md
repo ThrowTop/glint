@@ -2,8 +2,12 @@
 
 # Glint
 
-An app launcher for Windows that looks and moves like macOS. Alt+Space opens it. Build and start: `./dev.ps1 launch`;
-put it in its own place: `./dev.ps1 install`.
+An app launcher for Windows that looks and moves like macOS. Alt+Space opens it.
+
+**[Download](../../releases/latest)** and run the installer. It needs no administrator, and running a newer one updates it.
+
+To build it: `./dev.ps1 launch` builds and starts, `./dev.ps1 install` makes the installer and runs it. Its framework,
+AppleUIKit, is not public yet, so for now only the owner can build it.
 
 ## Keys
 

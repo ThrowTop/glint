@@ -31,7 +31,11 @@ struct SettingsWindow {
     aui::State<std::string> wantedFont;
     aui::FocusState<bool> findingFont;
     aui::State<std::string> expanded; // the extension whose settings are shown
-    aui::State<std::string> extensionProblem; // with it
+    struct Problem {
+        std::string extension, text;
+        bool operator==(const Problem&) const = default;
+    };
+    aui::State<Problem> extensionProblem;
     // The setting that a file or folder is chosen for, by its place.
     struct Place {
         size_t extension = 0, option = 0;

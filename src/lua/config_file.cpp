@@ -78,6 +78,10 @@ void readSetting(Config& config, std::string_view name, std::string_view value) 
         good = number >= 0 && number <= 24;
         if (good)
             config.radius = number;
+    } else if (name == "blur") {
+        good = number >= 0 && number <= 100;
+        if (good)
+            config.blur = number;
     } else if (name == "remember") {
         good = number >= 0;
         if (good)
@@ -494,6 +498,7 @@ std::map<std::string, std::string> settingsOf(const Config& config) {
                     : config.density == DensitySetting::large ? "large"
                                                               : "normal"},
         {"radius", std::to_string(config.radius)},
+        {"blur", std::to_string(config.blur)},
         {"remember", std::to_string(config.remember)},
         {"editor", config.editor},
     };
@@ -634,6 +639,22 @@ int pushSettings(lua_State* state, const std::map<std::string, std::string>& set
         lua_setfield(state, -2, name.c_str());
     }
     return 1;
+}
+
+void writeEditorFile(const std::filesystem::path& file, const std::filesystem::path& declarations) {
+    constexpr std::string_view before = "{\n  \"runtime\": {\n    \"version\": \"LuaJIT\"\n  },\n  \"workspace\": {\n    \"library\": [\"",
+                               after = "\"],\n    \"checkThirdParty\": false\n  }\n}\n";
+    const std::u8string path = declarations.generic_u8string();
+    const std::string text = std::string(before) + std::string(path.begin(), path.end()) + std::string(after);
+    std::error_code error;
+    if (std::filesystem::exists(file, error)) {
+        // Another copy of the launcher can have written it.
+        const auto now = readFile(file);
+        if (!now || *now == text || !now->starts_with(before) || !now->ends_with(after))
+            return;
+    }
+    if (!error)
+        replaceFile(file, text);
 }
 
 std::string_view newConfigFile() {

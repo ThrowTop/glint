@@ -1,3 +1,5 @@
+-- Count days: "day 2027-03-01", "day +45", "day -2w".
+--
 -- "day 2027-03-01" tells the weekday, the week and how far it is; "day +45" and "day -2w" count from today.
 
 local names = { "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec" }

@@ -15,6 +15,8 @@ end)
 
 - An extension is a folder with an `init.lua`, beside the launcher or in `extensions` in the data folder. One there
   replaces one of the same name that came with the launcher.
+- The comment that `init.lua` begins with is its description in the settings: one or two short sentences that say what it does, not
+  how. `[beam](https://github.com/ThrowTop/beam)` is a link there. After a line with only `--` come details for who reads the file.
 - `glint.command` registers a keyword, which then answers alone once a space follows it; `glint.query` sees everything
   else that is typed; `glint.item` is found like a program.
 - `glint.fileActions` adds actions to every row that is a file, whoever made it. A row names its file in `file` and gets
@@ -28,7 +30,7 @@ end)
   or button. What is changed there goes to `settings.lua`; `config.lua` counts before it.
 - The owner can give a command another keyword, in the box beside the switch or with
   `glint.extension("ask", { keywords = { ask = "claude" } })`. The extension does not notice. The window says when another one has it too.
-- Modify (below an extension's settings) copies an extension that came with the launcher into the owner's folder, where it counts instead, and opens it in the editor; Revert to Original
+- Modify copies an extension that came with the launcher into the owner's folder, where it counts instead, and opens it in the editor; Revert
   puts the copy into the recycle bin.
 - `preview = { text = "...", code = "lua" }` shows Lua with colors.
 - `glint.settings` are the launcher's own: reading a field gives what counts now, writing one changes it as the settings

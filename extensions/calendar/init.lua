@@ -1,3 +1,5 @@
+-- Show a month: "cal", "cal march", "cal 2027-03".
+--
 -- "cal" shows this month, "cal march" or "cal 2027-03" another one. Enter copies a date.
 
 local months = { "january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december" }

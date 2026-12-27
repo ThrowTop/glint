@@ -1,3 +1,5 @@
+-- Show the weather, from [Open-Meteo](https://open-meteo.com).
+--
 -- "weather amsterdam", from open-meteo.com.
 
 local place = glint.option("place", { title = "Place", about = "When none is typed" })

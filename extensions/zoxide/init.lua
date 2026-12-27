@@ -1,3 +1,5 @@
+-- Go to your most used folders. Uses [zoxide](https://github.com/ajeetdsouza/zoxide).
+--
 -- "z name" goes to the folders used most, as zoxide knows them from the terminal. "z code/glint" goes on from there into
 -- folders it does not know yet, and finds them by their name the next time.
 

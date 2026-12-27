@@ -1,3 +1,5 @@
+-- Browse the JSON on the clipboard.
+--
 -- "json" shows the JSON on the clipboard, one level at a time: Enter goes into an object or list, and copies a value.
 
 local function brief(value)

@@ -1,3 +1,5 @@
+-- Manage startup programs and Windows services: "startup", "service name".
+--
 -- "startup" lists the programs that start with Windows, "service name" Windows' services.
 
 local places = {

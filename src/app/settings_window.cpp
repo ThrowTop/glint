@@ -32,6 +32,30 @@ const std::vector<std::string>& fontFamilies() {
     return families;
 }
 
+// "[beam](https://...)" as a link that opens in the browser.
+AttributedString withLinks(std::string_view text) {
+    std::string plain;
+    struct Link {
+        size_t from, to;
+        std::string address;
+    };
+    std::vector<Link> links;
+    while (!text.empty()) {
+        const size_t open = text.find('['), middle = text.find("](https://", open), close = text.find(')', middle);
+        if (open == text.npos || middle == text.npos || close == text.npos)
+            break;
+        plain += text.substr(0, open);
+        links.push_back({plain.size(), plain.size() + middle - open - 1, std::string(text.substr(middle + 2, close - middle - 2))});
+        plain += text.substr(open + 1, middle - open - 1);
+        text.remove_prefix(close + 1);
+    }
+    plain += text;
+    AttributedString result{Str(plain)};
+    for (const Link& link : links)
+        result[{link.from, link.to}].link = Str(link.address);
+    return result;
+}
+
 std::string lower(std::string text) {
     for (char& letter : text) {
         if (letter >= 'A' && letter <= 'Z')
@@ -146,7 +170,8 @@ void SettingsWindow::general() {
                         openInEditor(model->config().editor, {toUtf8((model->folders().extensions / L"config.example.lua").wstring())});
                     });
                     Button("Open", [model] {
-                        openInEditor(model->config().editor, {toUtf8((model->folders().data / L"config.lua").wstring())});
+                        openInEditor(model->config().editor, {toUtf8(model->folders().data.wstring()),
+                                                                 toUtf8((model->folders().data / L"config.lua").wstring())});
                     });
                 });
             },
@@ -173,9 +198,11 @@ struct NumberRow {
     const char* name;
     int Config::*value;
     int from, to, step;
+    const char* none = nullptr; // what 0 is called
 };
 constexpr NumberRow width{"Width", "width", &Config::width, 480, 1000, 40}, corners{"Corners", "radius", &Config::radius, 0, 24, 2},
-    results{"Rows at most", "results", &Config::results, 4, 14, 1};
+    results{"Rows at most", "results", &Config::results, 4, 14, 1},
+    blur{"Background blur", "blur", &Config::blur, 0, 100, 5, "Off"};
 
 // A number on a slider that stops at every step. One from the file can lie between them.
 void numberRow(PanelModel* model, const NumberRow* row) {
@@ -189,7 +216,7 @@ void numberRow(PanelModel* model, const NumberRow* row) {
                        }),
                 {static_cast<double>(row->from), static_cast<double>(row->to)}, row->step)
                 .frame({.width = 240});
-            Text(std::to_string(now))
+            Text(row->none && !now ? std::string(row->none) : std::to_string(now))
                 .monospacedDigit()
                 .foregroundStyle(ShapeStyle::Secondary)
                 .frame({.width = 34, .alignment = Alignment::Trailing});
@@ -300,6 +327,8 @@ void SettingsWindow::look() {
                 Text("Shows the screen behind the panel, as it was on opening.");
             })
             .disabled(config.written.contains("glass"));
+        if (config.glass == GlassSetting::none)
+            numberRow(model, &blur);
         LabeledContent("Font", [&] {
             Button([this] { choosingFont = !choosingFont.get(); },
                 [&] {
@@ -583,13 +612,15 @@ void SettingsWindow::option(size_t extension, size_t index) {
         },
         label)
         .padding(Edge::Set::Leading, inset)
-        .disabled(written);
+        .disabled(written)
+        .transition(Transition::opacity);
 }
 
 void SettingsWindow::extension(size_t index, ScrollViewProxy scroll) {
     PanelModel* model = props.model;
     const Session::ExtensionInfo& info = model->extensions()[index];
-    const bool open = expanded.get() == info.name;
+    const bool settings = info.keywords.size() > 1 || (info.on && !info.options.empty());
+    const bool open = settings && expanded.get() == info.name;
     const bool words = !model->config().written.contains("option:" + info.name + ":keywords");
     const auto word = [&](size_t which) {
         TextField(info.keywords[which].was, Reference{model, static_cast<uint32_t>(index), static_cast<uint32_t>(which)}.word())
@@ -597,35 +628,65 @@ void SettingsWindow::extension(size_t index, ScrollViewProxy scroll) {
             .disabled(!info.on || !words);
     };
     HStack({.alignment = VerticalAlignment::Center, .spacing = 10}, [&] {
-        Button(
-            [this, name = info.name, open] {
-                withAnimation(Animation::snappy(0.25f), [&] { expanded = open ? std::string() : name; });
-                extensionProblem = "";
-            },
-            [&] {
-                HStack({.alignment = VerticalAlignment::Center, .spacing = 10}, [&] {
-                    Image({.systemName = "chevron.right"})
-                        .font(Font::system(11, Font::Weight::Semibold))
-                        .foregroundStyle(ShapeStyle::Secondary)
-                        .rotationEffect(Angle::degrees(open ? 90 : 0))
-                        .frame({.width = 12});
-                    VStack({.alignment = HorizontalAlignment::Leading, .spacing = 2}, [&] {
-                        Text(info.name);
-                        if (!info.about.empty())
-                            Text(info.about).font(Font::Subheadline).foregroundStyle(ShapeStyle::Secondary).lineLimit(open ? 20 : 2);
-                    }).frame({.maxWidth = infinity, .alignment = Alignment::Leading});
-                }).contentShape(Rectangle{});
-            })
-            .buttonStyle(PrimitiveButtonStyle::Plain);
+        // Not a button, as the description can have links.
+        HStack({.alignment = VerticalAlignment::Center, .spacing = 10}, [&] {
+            Image({.systemName = "chevron.right"})
+                .font(Font::system(11, Font::Weight::Semibold))
+                .foregroundStyle(ShapeStyle::Secondary)
+                .rotationEffect(Angle::degrees(open ? 90 : 0))
+                .frame({.width = 12})
+                .opacity(settings ? 1 : 0);
+            VStack({.alignment = HorizontalAlignment::Leading, .spacing = 2}, [&] {
+                Text(info.name);
+                if (!info.about.empty())
+                    Text(withLinks(info.about)).font(Font::Subheadline).foregroundStyle(ShapeStyle::Secondary).lineLimit(3);
+            }).frame({.maxWidth = infinity, .alignment = Alignment::Leading});
+        })
+            .contentShape(Rectangle{})
+            .onClick([this, name = info.name, open, settings] {
+                if (settings)
+                    withAnimation(Animation::snappy(0.25f), [&] { expanded = open ? std::string() : name; });
+            });
         // With several they are below.
         if (info.keywords.size() == 1)
             word(0);
+        const auto edit = [model, name = info.name] {
+            // With the data folder open, the editor finds the .luarc.json there.
+            openInEditor(model->config().editor, {toUtf8(model->folders().data.wstring()),
+                                                     toUtf8((model->session().folderOf(name) / L"init.lua").wstring())});
+        };
+        const auto say = [this, name = info.name](std::optional<std::string> problem) {
+            extensionProblem = problem ? Problem{name, *problem} : Problem{};
+        };
+        if (!info.own) {
+            Button("Modify", [this, model, edit, say, scroll, name = info.name] {
+                withAnimation(Animation::snappy(0.35f), [&] {
+                    say(model->modifyExtension(name));
+                    // The copy is at the top, among the owner's own.
+                    scroll.scrollTo(name, UnitPoint::Center);
+                });
+                if (extensionProblem.get().text.empty())
+                    edit();
+            });
+        } else {
+            if (info.bundled)
+                Button("Revert", [model, say, name = info.name] {
+                    withAnimation(Animation::snappy(0.35f), [&] { say(model->revertExtension(name)); });
+                });
+            Button("Edit", edit);
+        }
         Toggle(info.name, Binding<bool>([model, index] { return model->extensionOn(index); },
                               [model, index](bool on) { model->turnExtension(index, on); }))
             .labelsHidden()
             .toggleStyle(ToggleStyle::Switch)
             .disabled(model->config().written.contains("extension:" + info.name));
     });
+    for (const Session::Keyword& each : info.keywords) {
+        if (!each.other.empty())
+            Text(std::format("\"{}\" also calls {}.", each.now, each.other)).foregroundStyle(ShapeStyle::Secondary).padding(Edge::Set::Leading, inset);
+    }
+    if (const Problem& problem = extensionProblem.get(); problem.extension == info.name)
+        Text(problem.text).foregroundStyle(ShapeStyle::Secondary).padding(Edge::Set::Leading, inset);
     if (!open)
         return;
     if (info.on)
@@ -633,38 +694,11 @@ void SettingsWindow::extension(size_t index, ScrollViewProxy scroll) {
             option(index, i);
     if (info.keywords.size() > 1) {
         for (size_t i = 0; i < info.keywords.size(); ++i)
-            LabeledContent([&] { word(i); }, [&] { Text("Word \"" + info.keywords[i].was + "\""); }).padding(Edge::Set::Leading, inset);
+            LabeledContent([&] { word(i); }, [&] { Text("Word \"" + info.keywords[i].was + "\""); })
+                .padding(Edge::Set::Leading, inset)
+                .transition(Transition::opacity);
     }
-    for (const Session::Keyword& each : info.keywords) {
-        if (!each.other.empty())
-            Text(std::format("\"{}\" also calls {}.", each.now, each.other)).foregroundStyle(ShapeStyle::Secondary).padding(Edge::Set::Leading, inset);
-    }
-    HStack({.spacing = 8}, [&] {
-        Text(extensionProblem.get()).foregroundStyle(ShapeStyle::Secondary).frame({.maxWidth = infinity, .alignment = Alignment::Leading});
-        const auto edit = [model, name = info.name] {
-            const std::filesystem::path folder = model->session().folderOf(name);
-            openInEditor(model->config().editor, {toUtf8(folder.wstring()), toUtf8((folder / L"init.lua").wstring())});
-        };
-        if (!info.own) {
-            Button("Modify", [this, model, edit, scroll, name = info.name] {
-                withAnimation(Animation::snappy(0.35f), [&] {
-                    extensionProblem = model->modifyExtension(name).value_or("");
-                    // The copy is at the top, among the owner's own.
-                    scroll.scrollTo(name, UnitPoint::Center);
-                });
-                if (extensionProblem.get().empty())
-                    edit();
-            });
-            return;
-        }
-        Button("Edit", edit);
-        if (info.bundled)
-            Button("Revert to Original", [this, model, name = info.name] {
-                withAnimation(Animation::snappy(0.35f), [&] { extensionProblem = model->revertExtension(name).value_or(""); });
-            });
-    }).padding(Edge::Set::Leading, inset);
 }
-
 void SettingsWindow::extensions(ScrollViewProxy scroll) {
     PanelModel* model = props.model;
     const std::vector<Session::ExtensionInfo>& all = model->extensions();

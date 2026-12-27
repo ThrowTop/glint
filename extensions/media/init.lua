@@ -1,3 +1,5 @@
+-- Show and control what is playing.
+--
 -- "m" shows what is playing, in any program that Windows knows of. Enter pauses it or lets it go on.
 
 local function clock(seconds)

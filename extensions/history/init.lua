@@ -1,3 +1,5 @@
+-- Search the history of Brave, Chrome, Edge and Vivaldi.
+--
 -- "h words" searches the history of Brave, Chrome, Edge and Vivaldi, by title and address. It stays on this PC.
 
 local browsers = {

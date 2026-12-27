@@ -1,3 +1,5 @@
+-- Find what takes the most space: "large C:\folder".
+--
 -- "large C:\folder" shows what takes the most room in a folder, and goes deeper from there.
 
 local function size(bytes)

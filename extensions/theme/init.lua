@@ -1,3 +1,5 @@
+-- Try another look for Glint.
+--
 -- "theme" changes how the launcher looks: Enter tries one at once and leaves the panel open.
 -- What config.lua sets stays as it is there.
 -- Options: themes = { { "My Own", tint = "#20304073", highlight = "#40a0ff99", radius = 10, density = "compact", width = 720 } }
@@ -16,7 +18,7 @@ local themes = {
         background = "#080c08", text = "#a0ffb0", secondaryText = "#50a060", border = "#205028" },
 }
 for _, own in ipairs(glint.options.themes or {}) do themes[#themes + 1] = own end
-local names = { "appearance", "glass", "tint", "font", "width", "density", "radius", "highlight", "background", "text", "secondaryText",
+local names = { "appearance", "glass", "tint", "font", "width", "density", "radius", "highlight", "blur", "background", "text", "secondaryText",
     "highlightText", "border" }
 
 glint.command("theme", { title = "Change Theme", subtitle = "Colors, size and corners of the launcher", symbol = "paintpalette", words = "look color appearance" },

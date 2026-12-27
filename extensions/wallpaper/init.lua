@@ -1,3 +1,5 @@
+-- Find and set wallpapers from [Wallhaven](https://wallhaven.cc).
+--
 -- "wall mountains" finds wallpapers on wallhaven.cc. Enter puts one on the desktop; it is kept in Pictures\Wallpapers.
 
 local ffi = require("ffi")

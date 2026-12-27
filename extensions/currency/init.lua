@@ -1,3 +1,5 @@
+-- Convert currencies: "100 usd to eur". Rates from [Frankfurter](https://frankfurter.dev).
+--
 -- "100 usd to eur", or "cc 100 usd" for the currencies of the settings. The rates are the European Central Bank's, from
 -- frankfurter.dev, fetched once a day when they are asked for.
 

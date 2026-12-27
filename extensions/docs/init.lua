@@ -1,3 +1,5 @@
+-- Search programming documentation from [DevDocs](https://devdocs.io): "doc cpp vector". Add one with "doc +python".
+--
 -- "doc vector at" searches documentation from devdocs.io, with the page beside it. "doc cpp vector" looks in one only.
 -- "doc +python" adds one, "doc -python" takes it away. The list of names is kept here; pages are read when they are shown.
 

@@ -1,3 +1,5 @@
+-- Make passwords and IDs, or change a text: "gen", "tx words".
+--
 -- "gen" makes identifiers, passwords and times. "tx words" changes a text: base64, web address, hash, letters.
 
 local ffi = require("ffi")

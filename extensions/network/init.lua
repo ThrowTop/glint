@@ -1,3 +1,5 @@
+-- Show this PC's addresses. The public one comes from [ipify](https://www.ipify.org).
+--
 -- "ip" shows the addresses of this PC. The one on the internet comes from api.ipify.org, asked only then.
 
 glint.command("ip", { title = "Network Addresses", subtitle = "Of this PC", symbol = "network", words = "ip lan" },

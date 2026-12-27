@@ -1,3 +1,5 @@
+-- List everything Glint can do.
+--
 -- "?" lists everything the launcher can do, with the word that calls it. "? video" searches it.
 
 -- One row for all the keys that do the same.

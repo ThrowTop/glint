@@ -1,3 +1,5 @@
+-- Show and copy a color: "#ff8800", "rgb(255, 136, 0)".
+--
 -- A color typed as "#ff8800", "f80" after a "#", "rgb(255, 136, 0)" or "hsl(32, 100%, 50%)" is shown and can be copied.
 
 local function toHsl(r, g, b)

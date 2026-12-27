@@ -1,3 +1,5 @@
+-- Show which repositories have changes, and commit them. Uses git.
+--
 -- "git" shows the repositories in your project folders: what is changed, and what is not pushed or pulled.
 
 local folders = glint.option("folders", { title = "Folders", default = { "C:/custom/code" } })

@@ -14,7 +14,8 @@ glint.settings = {
     density = "normal",       -- or "compact", "large"
     radius = 14,              -- of the corners, 0 to 24
     highlight = "#4080ff99",  -- a color for the selected row
-    background = "#101014",   -- this one and those below count with glass = "none"
+    blur = 0,                 -- of what is behind the panel, 0 to 100; this one and those below count with glass = "none"
+    background = "#101014",
     text = "#ffffff",
     secondaryText = "#a0a0a8",
     highlightText = "#ffffff",

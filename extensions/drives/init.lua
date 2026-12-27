@@ -1,3 +1,5 @@
+-- Eject USB drives.
+--
 -- "eject" lists the USB sticks and cards. Enter ejects one, so it can be pulled out.
 
 local ffi = require("ffi")

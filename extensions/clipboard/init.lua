@@ -1,3 +1,5 @@
+-- Search and paste from Windows' clipboard history.
+--
 -- "c" shows the clipboard history that Windows keeps (Win+V). Enter pastes an entry.
 
 local about = {

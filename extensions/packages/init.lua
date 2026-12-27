@@ -1,3 +1,5 @@
+-- Find npm, crates.io and PyPI packages.
+--
 -- "npm words", "crate words" and "pip name" find packages. Enter copies the command that installs one.
 
 local function encode(text) return (text:gsub("[^%w]", function(c) return ("%%%02X"):format(c:byte()) end)) end

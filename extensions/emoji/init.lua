@@ -1,3 +1,5 @@
+-- Find and paste emoji: "e smile".
+--
 -- "e smile" finds emoji. Enter pastes one; those used most lately come first.
 --
 -- emoji.txt is made from Unicode's emoji-test.txt and the English annotations of CLDR (Unicode License v3).

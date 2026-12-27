@@ -41,6 +41,13 @@ works. **At the end Glint runs again without `GLINT_DATA`.**
   writes `glint.ico` and `icon.png` for `src/app` and `docs/pictures`.
 - No volume or brightness: HyprWin does both (extension `volume` and `bright` taken out).
 
+## Waiting for the owner
+
+- The first release: push AUI (the commit in `aui.rev`) and this repository, choose a licence, make the repository public, then
+  `gh workflow run release.yml`. The workflow has never run.
+- beam: `beam send --json` and `beam link --json` with progress; the owner has the brief for its session. Then `extensions/beam` gets
+  a pill with progress and stop, and keeps the window for older versions.
+
 ## Queue
 
 1. Try what was built but never tried: setting a wallpaper, resolution, dark mode, services, removing a startup program (all of them
@@ -53,13 +60,11 @@ works. **At the end Glint runs again without `GLINT_DATA`.**
 
 - The tray icon is a magnifying glass: AUI takes only symbols there. Our own picture would be a request.
 - Whether HyprWin covers window halves; then the extension `layout` can go.
+- Links in descriptions were seen, not clicked.
 - Symbols: only those of `symbols.txt` are built in. AUI could read all of them from a file at run time; that would be a request.
-- `./dev.ps1 install` copies the launcher to `%LOCALAPPDATA%\Programs\glint` and starts it there, so building does not stop
-  the one in daily use. It works in a trial folder; it has not been run for real. Open at Login has to be switched on again there.
+- `./dev.ps1 install` has not been run for real here: Glint in daily use is still the one in `build/release`. The installer was
+  tried in a folder of its own: first install, update, uninstall.
 
 ## Waiting for AUI
 
-- Materials with a variable blur (row "Materials" in its `docs/aui-notes.md`): the owner wants it for the panel without glass, as a slider on
-  the page Appearance, below Glass. No workaround (owner): the setting is left out until AUI has it.
-- U+1FAE9 is drawn as a box though the font has it (row in area Text). The AUI session was told of this and of the materials.
 - Not blocking: `searchable` and a `Section` that expands.

@@ -1,3 +1,5 @@
+-- Roll dice, pick one or toss a coin: "roll 2d20+3", "roll pizza, sushi".
+--
 -- "roll" throws a die, "roll 2d20+3", "roll 1-100", "roll pizza, sushi, pasta" picks one and "roll heads" throws a coin.
 
 math.randomseed(os.time() + math.floor(os.clock() * 1e6))

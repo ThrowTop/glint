@@ -1,3 +1,5 @@
+-- Test your internet speed with [Cloudflare](https://speed.cloudflare.com). Uses up to 200 MB.
+--
 -- "Internet Speed" measures the connection against Cloudflare, about 10 s and up to 200 MB. Nothing is sent before Enter.
 
 local address = "https://speed.cloudflare.com/"

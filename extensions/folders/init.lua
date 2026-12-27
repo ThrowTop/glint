@@ -1,3 +1,5 @@
+-- Browse folders by typing a path: "C:\", "~\", "%appdata%\".
+--
 -- A path walks through the folders: "C:\", "~\", "%appdata%\". Tab goes into a folder.
 
 local function expand(text)

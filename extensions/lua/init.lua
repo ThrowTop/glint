@@ -1,3 +1,5 @@
+-- Run a line of Lua: "lua 2^10".
+--
 -- "lua 2^10" shows what Lua makes of it while it is typed. Enter runs it with all that extensions can do, such as
 -- glint.notify("hello"), and shows what comes out.
 

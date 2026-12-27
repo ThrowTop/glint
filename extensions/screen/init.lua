@@ -1,3 +1,5 @@
+-- Copy text or a color from the screen.
+--
 -- Reads text from any part of the screen and picks colors from it. Nothing leaves this PC.
 
 local function read(file)

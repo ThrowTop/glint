@@ -46,4 +46,8 @@ void setGlint(lua_State* state, void* self, lua_CFunction get, lua_CFunction set
 // What a new config.lua says. Nothing that a later version could change: that is in extensions/config.example.lua.
 std::string_view newConfigFile();
 
+// Tells an editor's Lua language server what "glint" has, for config.lua and the extensions beside it. One that somebody has
+// changed stays as it is.
+void writeEditorFile(const std::filesystem::path& file, const std::filesystem::path& declarations);
+
 } // namespace launcher

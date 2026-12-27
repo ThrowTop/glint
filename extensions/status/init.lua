@@ -1,3 +1,5 @@
+-- Show processor, memory, graphics card and disk use.
+--
 -- "stat" shows how busy the PC is: processor, memory, graphics card, disks and since when it runs.
 
 local ffi = require("ffi")

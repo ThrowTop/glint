@@ -1,3 +1,5 @@
+-- Show your screenshots as tiles.
+--
 -- "shots" shows your screenshots and pictures as tiles, the latest first. Folders in the folders count too, those named by
 -- month or day ("2026-12") only as far back as needed.
 

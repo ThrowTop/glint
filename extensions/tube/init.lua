@@ -1,3 +1,5 @@
+-- Search and play YouTube videos. Uses [yt-dlp](https://github.com/yt-dlp/yt-dlp).
+--
 -- "tube words" finds videos on YouTube with yt-dlp, when typing pauses. Enter plays one, Ctrl+Enter downloads it.
 
 local function count(number)

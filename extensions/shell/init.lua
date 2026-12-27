@@ -1,3 +1,5 @@
+-- Run a PowerShell command: "> command".
+--
 -- "> command" runs a command of PowerShell and shows what it writes. Ctrl+Enter opens a terminal with it.
 
 local shell = glint.option("shell", { title = "Shell", choices = { { "pwsh", "PowerShell 7" }, { "powershell", "Windows PowerShell" } }, default = "pwsh" })

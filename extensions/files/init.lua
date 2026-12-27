@@ -1,3 +1,5 @@
+-- Find files and folders on all drives.
+--
 -- "f name" finds files and folders by name on all drives. A word with a "/" or "\" has to be in the path.
 
 local about = {

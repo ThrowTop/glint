@@ -1,3 +1,5 @@
+-- Set a timer: "timer 10m tea", "timer 18:30 train".
+--
 -- "timer 10m tea", "timer 1h30m", "timer 18:30 train". It counts down among the activities and tells when it is over.
 
 local about = { title = "Timer", subtitle = "timer 10m tea", symbol = "timer", words = "alarm remind countdown" }

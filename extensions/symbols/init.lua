@@ -1,3 +1,5 @@
+-- Find and paste special characters: "sym arrow".
+--
 -- "sym arrow" finds special characters by name: arrows, mathematics, Greek, money, punctuation. Enter pastes one.
 
 local all = {}

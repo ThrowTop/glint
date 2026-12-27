@@ -1,3 +1,5 @@
+-- Convert units: "10 km to mi", "72 f in c".
+--
 -- "10 km to mi", "72 f in c", "5 ft": lengths, weights, temperatures, volumes, speeds, areas, data and times.
 
 local groups = {

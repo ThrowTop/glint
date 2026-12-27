@@ -1,3 +1,5 @@
+-- Ping a host or look up its addresses: "ping host", "dns host".
+--
 -- "ping host" measures how long a computer takes to answer; without a host it asks 1.1.1.1. "dns host" shows its addresses.
 
 glint.command("ping", { title = "Ping", subtitle = "Is it there, and how fast", symbol = "waveform", words = "latency internet network" },

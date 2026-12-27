@@ -1,0 +1,132 @@
+# Builds, tests and publishes the version in CMakeLists.txt: `gh workflow run release.yml`.
+#
+# By hand only, never for a pull request: it can read AppleUIKit, which is not public yet, with two deploy keys that only
+# read. Nothing of that source goes into the log, an artifact or a cache, as anybody can read those here.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish it as a release (off - only build and test)
+        type: boolean
+        default: true
+      notes:
+        description: What is new, as Markdown
+        type: string
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency: release
+
+env:
+  LLVM_VERSION: 22.1.8
+  INNO_VERSION: 7.1.1
+  INNO_SHA256: 8a5a6711c3766a6e5fb74f280ba0e3551e719ce94538d901fdbd1f8f9920b3f0
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      # GitHub's own actions only, each pinned to a commit: a tag can be moved to other code.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLISH: ${{ inputs.publish }}
+        run: |
+          $version = [regex]::Match((Get-Content -Raw CMakeLists.txt), 'project\(launcher VERSION (\d+\.\d+\.\d+)').Groups[1].Value
+          if (-not $version) { throw 'No version in CMakeLists.txt.' }
+          # Fails when it cannot be read; the first release has none before it.
+          $releases = gh release list --repo $env:GITHUB_REPOSITORY --limit 100 --json tagName -q '.[].tagName'
+          if ($LASTEXITCODE) { throw 'The releases cannot be read.' }
+          $taken = @($releases | Where-Object { $_ -match '^v\d+\.\d+\.\d+$' -and [version]$version -le [version]$_.TrimStart('v') })
+          if ($env:PUBLISH -eq 'true' -and $taken) { throw "$($taken[0]) is out already. Raise the version in CMakeLists.txt." }
+          "version=$version" >> $env:GITHUB_OUTPUT
+
+      # At the places that dev.ps1 and AppleUIKit's CMake files name. The commit is the one this version was made with.
+      - name: AppleUIKit
+        env:
+          AUI_KEY: ${{ secrets.APPLEUIKIT_DEPLOY_KEY }}
+          INPUTS_KEY: ${{ secrets.INPUTS_DEPLOY_KEY }}
+        run: |
+          git config --global core.autocrlf false
+          function Get-Source([string]$Repository, [string]$Key, [string]$Ref, [string]$Path, [switch]$Lfs) {
+            $file = Join-Path $env:RUNNER_TEMP ([IO.Path]::GetRandomFileName())
+            [IO.File]::WriteAllText($file, ($Key -replace "`r", '').TrimEnd() + "`n")
+            $env:GIT_SSH_COMMAND = "ssh -i '$($file.Replace('\', '/'))' -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
+            try {
+              New-Item -ItemType Directory -Force -Path $Path | Out-Null
+              git -C $Path init -q
+              git -C $Path remote add origin "git@github.com:$Repository.git"
+              if ($Lfs) { git -C $Path lfs install --local --skip-repo | Out-Null }
+              git -C $Path fetch -q --depth=1 origin $Ref
+              if ($LASTEXITCODE) { throw "$Repository $Ref cannot be fetched. Is it pushed?" }
+              git -C $Path checkout -q FETCH_HEAD
+              if ($LASTEXITCODE) { throw "$Repository $Ref cannot be checked out." }
+            } finally {
+              Remove-Item -LiteralPath $file -Force
+            }
+          }
+          Get-Source ThrowTop/AppleUIKit $env:AUI_KEY (Get-Content aui.rev -Raw).Trim() 'C:\custom\code\AppleUIKit'
+          Get-Source ThrowTop/keetv2-build-inputs $env:INPUTS_KEY main 'C:\custom\code\macos27-research' -Lfs
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: C:\LLVM
+          key: llvm-${{ env.LLVM_VERSION }}-win64
+      - name: Compiler
+        run: |
+          if (-not (Test-Path C:\LLVM\bin\clang++.exe)) {
+            Invoke-WebRequest "https://github.com/llvm/llvm-project/releases/download/llvmorg-$env:LLVM_VERSION/LLVM-$env:LLVM_VERSION-win64.exe" -OutFile "$env:RUNNER_TEMP\llvm.exe"
+            Start-Process "$env:RUNNER_TEMP\llvm.exe" -ArgumentList '/S', '/D=C:\LLVM' -Wait
+          }
+          'C:\LLVM\bin' >> $env:GITHUB_PATH
+          python -m pip install --disable-pip-version-check cmake==4.4.5 ninja==1.13.0
+          if ($LASTEXITCODE) { throw 'Installing CMake and Ninja failed.' }
+
+      # The runner has Inno Setup 6, which cannot read the script.
+      - name: Inno Setup
+        run: |
+          $installer = "$env:RUNNER_TEMP\innosetup.exe"
+          Invoke-WebRequest "https://github.com/jrsoftware/issrc/releases/download/is-$($env:INNO_VERSION -replace '\.', '_')/innosetup-$env:INNO_VERSION-x64.exe" -OutFile $installer
+          if ((Get-FileHash $installer).Hash -ne $env:INNO_SHA256) { throw 'It is not the Inno Setup that was pinned.' }
+          $run = Start-Process $installer -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER', '/SP-' -Wait -PassThru
+          if ($run.ExitCode) { throw "Installing Inno Setup failed ($($run.ExitCode))." }
+
+      - name: Configure
+        run: |
+          ./dev.ps1 configure -CMakeArgument '-DAUI_SF_SYMBOLS_EXPORT=C:/custom/code/macos27-research/sf-symbols/public-attributes-v2.jsonl.gz'
+          if ($LASTEXITCODE) { throw 'Configuring failed.' }
+      - name: Build, test and pack
+        run: |
+          ./dev.ps1 package
+          if ($LASTEXITCODE) { throw 'That failed.' }
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Glint-${{ steps.version.outputs.version }}
+          path: build/dist/Glint-${{ steps.version.outputs.version }}-Setup.exe
+
+      - name: Publish
+        if: inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOTES: ${{ inputs.notes }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $text = "$env:NOTES`n`nDownload **Glint-$env:VERSION-Setup.exe** and start it. It is not signed yet, so Windows may ask: More info, then Run anyway."
+          Set-Content "$env:RUNNER_TEMP\notes.md" $text.Trim()
+          gh release create "v$env:VERSION" "build/dist/Glint-$env:VERSION-Setup.exe" --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title "Glint $env:VERSION" --notes-file "$env:RUNNER_TEMP\notes.md"
+          if ($LASTEXITCODE) { throw 'The release could not be made.' }

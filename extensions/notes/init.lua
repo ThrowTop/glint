@@ -1,3 +1,5 @@
+-- Write down a note, or list them. Kept in Documents\notes.md.
+--
 -- "n text" writes a line down; "n" lists what was written. Kept in notes.md in Documents, one line each.
 
 local file = glint.option("file", { title = "File", kind = "file", default = glint.userFolder("documents") .. "/notes.md" })

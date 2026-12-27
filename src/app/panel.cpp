@@ -141,6 +141,53 @@ struct RowView {
     }
 };
 
+// What the panel is made of: the glass, or a color with a border.
+struct Surface {
+    struct Border {
+        std::optional<Color> color;
+        float radius;
+        bool operator==(const Border&) const = default;
+        void operator()() const {
+            if (color)
+                RoundedRectangle{radius}.strokeBorder(*color, 1);
+        }
+    };
+    ShapeStyle ink, background;
+    std::optional<Material> material; // below the background color
+    Glass glass;
+    Border border;
+    bool operator==(const Surface& other) const {
+        const auto same = [](const std::optional<Material>& a, const std::optional<Material>& b) {
+            return a.has_value() == b.has_value() && (!a || a->radius == b->radius);
+        };
+        return ink == other.ink && background == other.background && same(material, other.material) &&
+               glass.variant == other.glass.variant && glass.tintColor == other.glass.tintColor && border == other.border;
+    }
+
+    explicit Surface(const Config& config)
+        : ink(text(Look(config))), background(Color::Clear), glass(Glass::Identity), border{{}, Look(config).panelRadius()} {
+        if (config.glass == GlassSetting::none) {
+            const std::optional<Color> color = colorOf(config.background);
+            background = color.value_or(ShapeStyle::Background.color);
+            if (config.blur) {
+                material = Material::UltraThin.blurRadius(static_cast<float>(config.blur));
+                // A color that lets nothing through would hide it.
+                background = !color ? Color::Clear : color->opacity < 1 ? *color : color->withOpacity(0.5);
+            }
+            border.color = colorOf(config.border);
+        } else {
+            const std::optional<Color> tint = colorOf(config.tint);
+            glass = tint ? Glass::Regular.tint(*tint) : Glass::Regular;
+        }
+    }
+
+    // Of the field and rows, and of each task's pill.
+    template <class Shape> ViewRef&& behind(ViewRef&& view, Shape shape) const {
+        return material ? std::move(view).background(background, shape).background(*material, shape).glassEffect(glass, shape)
+                        : std::move(view).background(background, shape).glassEffect(glass, shape);
+    }
+};
+
 // Work that goes on, above the panel. A click shows all of it, and the cross ends it.
 struct TaskView {
     struct Props {
@@ -148,13 +195,12 @@ struct TaskView {
         uint64_t id;
         std::string title, text;
         double progress;
-        bool glass;
-        std::optional<Color> color; // the glass's tint, or the background without it
+        Surface surface;
         bool operator==(const Props&) const = default;
     } props;
 
     void body() {
-        HStack({.alignment = VerticalAlignment::Center, .spacing = 8}, [&] {
+        props.surface.behind(HStack({.alignment = VerticalAlignment::Center, .spacing = 8}, [&] {
             HStack({.alignment = VerticalAlignment::Center, .spacing = 8}, [&] {
                 if (props.progress < 0)
                     ProgressView().controlSize(ControlSize::Small);
@@ -178,12 +224,8 @@ struct TaskView {
                 .onClick([this] { props.model->stopTask(props.id); });
         })
             .padding(Edge::Set::Horizontal, 12)
-            .frame({.height = Look::taskHeight})
-            .background(!props.glass && props.color ? ShapeStyle(*props.color) : ShapeStyle(Color::Clear), Capsule{})
-            .glassEffect(!props.glass  ? Glass::Identity
-                         : props.color ? Glass::Regular.tint(*props.color)
-                                       : Glass::Regular,
-                Capsule{});
+            .frame({.height = Look::taskHeight}), Capsule{});
+
     }
 };
 
@@ -242,32 +284,6 @@ struct TileView {
                     props.model->point(props.index);
             })
             .onClick([this] { props.model->activate(props.index); });
-    }
-};
-
-// What the panel is made of: the glass, or a color with a border.
-struct Surface {
-    struct Border {
-        std::optional<Color> color;
-        float radius;
-        void operator()() const {
-            if (color)
-                RoundedRectangle{radius}.strokeBorder(*color, 1);
-        }
-    };
-    ShapeStyle ink, background;
-    Glass glass;
-    Border border;
-
-    explicit Surface(const Config& config)
-        : ink(text(Look(config))), background(Color::Clear), glass(Glass::Identity), border{{}, Look(config).panelRadius()} {
-        if (config.glass == GlassSetting::none) {
-            background = colorOf(config.background).value_or(ShapeStyle::Background.color);
-            border.color = colorOf(config.border);
-        } else {
-            const std::optional<Color> tint = colorOf(config.tint);
-            glass = tint ? Glass::Regular.tint(*tint) : Glass::Regular;
-        }
     }
 };
 
@@ -567,9 +583,7 @@ void Panel::preview(const Shown& shown, float height) {
 
 void Panel::tasks() {
     PanelModel* model = props.model;
-    const bool glass = model->glass() != GlassSetting::none;
-    const Config& config = model->config();
-    const std::optional<Color> tint = colorOf(config.tint);
+    const Surface surface(model->config());
     std::vector<TaskView::Props> shown;
     size_t more = 0;
     for (const Activity& activity : model->session().activities()) {
@@ -584,8 +598,8 @@ void Panel::tasks() {
             .title = activity.title,
             .text = activity.text,
             .progress = activity.progress,
-            .glass = glass,
-            .color = glass ? tint : colorOf(config.background).value_or(ShapeStyle::Background.color)});
+            .surface = surface});
+
     }
     HStack({.spacing = 8}, [&] {
         ForEach(shown, &TaskView::Props::id, [](const TaskView::Props& task) {
@@ -610,7 +624,7 @@ void Panel::body() {
     const float height = shown ? look.listHeight(model->visibleRows()) : heightOf(pages.back());
     const Surface surface(model->config());
     const auto panel = [&] {
-        VStack({.spacing = 0},
+        surface.behind(VStack({.spacing = 0},
             [&] {
                 field();
                 HStack({.alignment = VerticalAlignment::Top, .spacing = 0},
@@ -636,9 +650,7 @@ void Panel::body() {
             .padding(Edge::Set::Horizontal, Look::padding)
             .frame({.width = width})
             .foregroundStyle(surface.ink)
-            .background(surface.background, RoundedRectangle{look.panelRadius()})
-            .overlay(surface.border)
-            .glassEffect(surface.glass, RoundedRectangle{look.panelRadius()})
+            .overlay(surface.border), RoundedRectangle{look.panelRadius()})
             .animation(Animation::snappy(0.2f), height)
             .animation(Animation::snappy(0.28f), width);
     };
@@ -678,7 +690,7 @@ void PanelSample::body() {
             .symbol = "folder",
             .chevron = true}};
     ZStack([&] {
-        VStack({.spacing = 0}, [&] {
+        surface.behind(VStack({.spacing = 0}, [&] {
             HStack({.alignment = VerticalAlignment::Center, .spacing = 12}, [&] {
                 Image({.systemName = "magnifyingglass"})
                     .font(Font::system(20, Font::Weight::Medium))
@@ -701,9 +713,7 @@ void PanelSample::body() {
             // Rows, corners and texts have their real size; only the width is a smaller one.
             .frame({.maxWidth = look.width * 0.58f})
             .foregroundStyle(surface.ink)
-            .background(surface.background, RoundedRectangle{look.panelRadius()})
-            .overlay(surface.border)
-            .glassEffect(surface.glass, RoundedRectangle{look.panelRadius()});
+            .overlay(surface.border), RoundedRectangle{look.panelRadius()});
     })
         .padding(Edge::Set::Horizontal, 16)
         .frame({.maxWidth = infinity})

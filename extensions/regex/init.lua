@@ -1,3 +1,5 @@
+-- Try a regular expression on the clipboard: "re (\d+)", "re a(.) => b$1".
+--
 -- "re (\d+)-(\d+)" tries a .NET regular expression on the text in the clipboard. "re a(.) => b$1" replaces.
 
 local script = [=[

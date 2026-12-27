@@ -1,3 +1,5 @@
+-- Read the front page of [Hacker News](https://news.ycombinator.com).
+--
 -- "hn" lists the front page of Hacker News.
 
 glint.command("hn", { title = "Hacker News", subtitle = "The front page", symbol = "list.bullet", words = "news" }, function(query)
