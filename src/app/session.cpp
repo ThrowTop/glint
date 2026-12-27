@@ -185,12 +185,30 @@ std::vector<Session::ExtensionInfo> Session::extensions() const {
         ExtensionInfo info{.name = name, .on = setting == config_.extensions.end() || setting->second != "false",
             .own = folder.parent_path() == folders_.data / L"extensions"};
         std::ifstream file(folder / L"init.lua");
+        const auto keyword = [&](std::string_view word) {
+            info.keywords.append(info.keywords.empty() ? "" : ", ").append(word);
+        };
+        for (const ExtensionCommand& command : commands_) {
+            if (command.extension == name && !command.keyword.empty())
+                keyword(command.keyword);
+        }
+        // One that is switched off is not run, so its file says it.
+        const bool known = !info.keywords.empty();
         std::string line;
-        while (std::getline(file, line) && line.starts_with("--")) {
+        bool about = true;
+        while (std::getline(file, line)) {
             const size_t start = line.find_first_not_of("- ");
-            if (start == std::string::npos)
+            about = about && line.starts_with("--") && start != std::string::npos;
+            if (about)
+                info.about += (info.about.empty() ? "" : " ") + line.substr(start);
+            else if (known)
                 break;
-            info.about += (info.about.empty() ? "" : " ") + line.substr(start);
+            constexpr std::string_view command = "launcher.command(\"";
+            if (line.starts_with(command)) {
+                const std::string_view word = std::string_view(line).substr(command.size());
+                if (const size_t end = word.find('"'); end != std::string_view::npos && !word.contains('%'))
+                    keyword(word.substr(0, end));
+            }
         }
         all.push_back(std::move(info));
     }

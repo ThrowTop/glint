@@ -130,6 +130,7 @@ public:
     struct ExtensionInfo {
         std::string name;
         std::string about; // the comment its init.lua begins with
+        std::string keywords; // that call it: "startup, service"; empty when it has none
         bool on = true;
         bool own = false; // in the data folder, not one that comes with the launcher
     };

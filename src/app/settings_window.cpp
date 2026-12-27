@@ -277,7 +277,7 @@ void SettingsWindow::extensions() {
     const std::vector<Session::ExtensionInfo>& all = model->extensions();
     const std::string words = lower(wanted.get());
     const auto shown = [&](const Session::ExtensionInfo& extension, bool own) {
-        return extension.own == own && (words.empty() || lower(extension.name + " " + extension.about).contains(words));
+        return extension.own == own && (words.empty() || lower(extension.name + " " + extension.keywords + " " + extension.about).contains(words));
     };
     const auto toggles = [&](bool own) {
         struct Found {
@@ -295,7 +295,7 @@ void SettingsWindow::extensions() {
             Toggle(Binding<bool>([model, index] { return model->extensionOn(index); },
                        [model, index](bool on) { model->turnExtension(index, on); }),
                 [&] {
-                    Text(extension.name);
+                    Text(extension.keywords.empty() ? extension.name : extension.name + " (" + extension.keywords + ")");
                     if (!extension.about.empty())
                         Text(extension.about);
                 })
@@ -349,11 +349,7 @@ void SettingsWindow::body() {
                 case Page::extensions: extensions(); break;
                 }
             })
-                .formStyle(FormStyle::Grouped)
-                .safeAreaInset(VerticalEdge::Top, {.spacing = 0}, [&] {
-                    if (page.get() == Page::extensions)
-                        NSSearchField("Search", wanted).padding(EdgeInsets{8, 20, 8, 20});
-                });
+                .formStyle(FormStyle::Grouped);
         })
         .navigationTitle(page.get() == Page::general   ? "General"
                          : page.get() == Page::look    ? "Appearance"
@@ -361,6 +357,22 @@ void SettingsWindow::body() {
                                                        : "Extensions")
         // As in System Settings: four pages need no button that hides them.
         .toolbar({.removing = ToolbarDefaultItemKind::SidebarToggle})
+        .toolbar([this] {
+            if (page.get() == Page::extensions)
+                ToolbarItem(ToolbarItemPlacement::PrimaryAction, [this] {
+                    HStack({.spacing = 6}, [this] {
+                        Image({.systemName = "magnifyingglass"}).foregroundStyle(ShapeStyle::Secondary);
+                        TextField("Search", wanted).textFieldStyle(TextFieldStyle::Plain);
+                        if (!wanted.get().empty())
+                            Button([this] { wanted = ""; }, [] {
+                                Image({.systemName = "xmark.circle.fill"}).foregroundStyle(ShapeStyle::Secondary);
+                            }).buttonStyle(PrimitiveButtonStyle::Plain);
+                    })
+                        .padding(Edge::Set::Horizontal, 12)
+                        .frame({.width = 220, .height = 36})
+                        .glassEffect(Glass::Regular, Capsule{});
+                });
+        })
         .frame({.minWidth = 595, .minHeight = 440})
         .preferredColorScheme(model->appearance())
         .onChange(page.get(), [this](Page, Page) { stopRecording(); })

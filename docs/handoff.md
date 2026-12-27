@@ -10,11 +10,17 @@ What is being worked on, so a new or compacted session can go on. Rewrite it wit
 - Core first and well made; many niche features, rougher, so little is lost if one is dropped. "Neovim of launchers".
 - Reviewer when needed, seldom: Gemini 4 Neon (`delegate_task`, provider `antigravity`, model `gemini-4-neon`).
 - AUI: no workarounds; see AGENTS.md. One AUI session: thread
-  `mcp:launch:9ff88e90ce61035979bc5c93dd7bef51e5d95be5f0d7a439d03013fa2f4a2b2b`. This session is thread `a9b761cb-ca18-4a2d-b2ab-b70d984da917`.
+  `mcp:launch:9ff88e90ce61035979bc5c93dd7bef51e5d95be5f0d7a439d03013fa2f4a2b2b`.
 
 ## Now
 
 The queue, from the top. Everything up to the core customization (sizes, hotkeys that run, recall, `?`) is built.
+
+Asked of AUI, first: rows lose their left edge while the panel gets narrower (row "Animated geometry" in its `aui-notes.md`).
+Adopt the fix when `aui-changes.md` names glint, and look at `gl` typed after a list with a preview.
+
+Not seen in the real window yet: the settings' Extensions page (search in the toolbar, names as "files (f)"), its smallest
+size, and the list of `beam`; no file was sent with `beam`.
 
 **Send keys only while a window of ours is in front** (one Escape too many went to the owner's Paint). Trying things out: start with `GLINT_DATA` set to a folder in the scratchpad, so the owner's history stays clean. **At the
 end start it again without the variable.**
@@ -36,7 +42,10 @@ end start it again without the variable.**
 
 ## For the owner to decide
 
-- The folder `C:\custom\code\launcher` could be called `glint` too; it needs this session and AUI's documents to follow.
+- The data folder `C:\custom\config\launcher` could be called `glint` too.
+- The tray icon is a magnifying glass: AUI takes only symbols there. Our own picture would be a request.
+- `./dev.ps1 install` puts Glint in its own place, so that a build does not close the one in use.
+- Whether HyprWin covers window halves; then the extension `layout` can go.
 - Symbols: only those of `symbols.txt` are built in. AUI could read all of them from a file at run time; that would be a request.
 - `./dev.ps1 install` copies the launcher to `%LOCALAPPDATA%\Programs\glint` and starts it there, so building does not stop
   the one in daily use. It works in a trial folder; it has not been run for real. Open at Login has to be switched on again there.

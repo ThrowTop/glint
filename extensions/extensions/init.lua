@@ -26,6 +26,15 @@ local function about(folder)
     return first or ""
 end
 
+-- "files (f)": the name with the words that call it.
+local function titled(name)
+    local words = {}
+    for _, each in ipairs(launcher.commands()) do
+        if each.extension == name and each.keyword then words[#words + 1] = each.keyword end
+    end
+    return #words > 0 and name .. " (" .. table.concat(words, ", ") .. ")" or name
+end
+
 local function edit(folder) launcher.edit { folder, folder .. "\\init.lua" } end
 
 local function new(name)
@@ -101,8 +110,9 @@ launcher.command("ext", { title = "Extensions", subtitle = "Make, install and ch
         local says = folder.folder and about(folder.path)
         if says then
             yours[folder.name] = true
-            if (folder.name .. says):lower():find(query, 1, true) then
-                local row = { title = folder.name, subtitle = says, symbol = "puzzlepiece.extension", accessory = "yours",
+            local title = titled(folder.name)
+            if (title .. says):lower():find(query, 1, true) then
+                local row = { title = title, subtitle = says, symbol = "puzzlepiece.extension", accessory = "yours",
                     actions = {
                         { title = "Edit", symbol = "pencil", action = function() edit(folder.path) end },
                         { title = "Show in Folder", symbol = "folder", shortcut = "ctrl+o",
@@ -126,8 +136,9 @@ launcher.command("ext", { title = "Extensions", subtitle = "Make, install and ch
     end
     for _, folder in ipairs(launcher.list(bundled) or {}) do
         local says = folder.folder and not yours[folder.name] and about(folder.path)
-        if says and (folder.name .. says):lower():find(query, 1, true) then
-            rows[#rows + 1] = { title = folder.name, subtitle = says, symbol = "puzzlepiece.extension", actions = {
+        local title = says and titled(folder.name)
+        if says and (title .. says):lower():find(query, 1, true) then
+            rows[#rows + 1] = { title = title, subtitle = says, symbol = "puzzlepiece.extension", actions = {
                 { title = "Make a Copy to Change", symbol = "pencil", action = customize(folder.name) },
                 { title = "Show in Folder", symbol = "folder", shortcut = "ctrl+o",
                     action = function() launcher.open(folder.path) end },
