@@ -59,6 +59,7 @@ const Search& sample() {
         app("Core Temp"),
         app("Spotify"),
         app("Caf\u00E9 M\u00FCller"),
+        app("Sound", "audio playback", ItemKind::control),
         app("Sound", "audio volume", ItemKind::setting),
         app("Night Light", "blue", ItemKind::setting),
         app("Bluetooth", "devices", ItemKind::setting),
@@ -106,6 +107,9 @@ void testMatching() {
     expectFirst("sharex", "ShareX");
     expectFirst("portal", "Portal 2");
     expectFirst("sound", "Sound");
+    const auto sounds = sample().find("sound", {}, {}, today, 8);
+    expect(sounds.size() > 1 && sounds[0].item->kind == ItemKind::setting && sounds[1].item->kind == ItemKind::control,
+        "The Control Panel's comes below the settings page of the same name");
     expectFirst("blue", "Bluetooth");
     expect(titles("blue").size() == 2, "A keyword still finds its page");
     expectFirst("audio mixer", "Volume Mixer");

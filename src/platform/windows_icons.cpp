@@ -20,6 +20,7 @@ namespace {
 
 using Microsoft::WRL::ComPtr;
 
+constexpr const char* controlPanelApp = "shell:AppsFolder\\Microsoft.Windows.ControlPanel";
 constexpr const char* settingsApp =
     "shell:AppsFolder\\windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel";
 
@@ -80,6 +81,8 @@ std::optional<IconPixels> readIcon(const std::string& name) {
 std::string iconKey(const Item& item) {
     if (item.kind == ItemKind::setting)
         return settingsApp;
+    if (item.kind == ItemKind::control)
+        return controlPanelApp;
     if (item.kind == ItemKind::command)
         return {};
     // An address has only the icon of the browser.

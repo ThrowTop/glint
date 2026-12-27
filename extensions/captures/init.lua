@@ -1,6 +1,7 @@
 -- Show your screenshots as tiles.
 --
--- "shots" shows your screenshots and pictures as tiles, the latest first. Folders in the folders count too, those named by
+-- "shots" shows your screenshots and pictures as tiles, the latest first. Enter copies one, and Ctrl+Enter or a
+-- click with Ctrl opens it. Folders in the folders count too, those named by
 -- month or day ("2026-12") only as far back as needed.
 
 local pictures = glint.userFolder("pictures")
@@ -42,8 +43,12 @@ glint.command("shots", { title = "Screenshots", subtitle = "And other pictures, 
     for i = 1, math.min(#found, most) do
         local path = found[i].path
         rows[i] = { title = found[i].name, file = path, icon = path, symbol = "photo", actions = {
-            { title = "Open", symbol = "arrow.up.forward.app", action = function() glint.open(path) end },
-            { title = "Copy File", symbol = "doc.on.doc", shortcut = "ctrl+enter", action = function() glint.copyFiles { path } end },
+            { title = "Copy", symbol = "doc.on.doc", action = function()
+                -- As a picture an animation would stand still.
+                if path:lower():match("%.gif$") or not glint.copyPicture(path) then glint.copyFiles { path } end
+            end },
+            { title = "Open", symbol = "arrow.up.forward.app", shortcut = "ctrl+enter", action = function() glint.open(path) end },
+            { title = "Copy File", symbol = "doc", action = function() glint.copyFiles { path } end },
         } }
     end
     if #rows == 0 then return { { title = "No pictures", symbol = "photo" } } end

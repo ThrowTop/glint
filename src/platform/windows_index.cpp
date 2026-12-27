@@ -109,8 +109,10 @@ std::vector<Item> readWindowsIndex() {
         if (std::optional<Item> item = readApp(app.Get()))
             items.push_back(std::move(*item));
     }
-    if (!items.empty())
+    if (!items.empty()) {
         items.append_range(settingsPages());
+        items.append_range(controlPanel());
+    }
     return items;
 }
 

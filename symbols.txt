@@ -108,6 +108,7 @@ speaker.wave.2
 square.and.arrow.down
 square.and.arrow.up
 square.and.pencil
+square.grid.2x2
 star
 stop
 stop.circle

@@ -1,10 +1,11 @@
 -- Send files to your other PCs, or to anyone with a link. Uses [beam](https://github.com/ThrowTop/beam).
 --
--- "beam" sends files to your other PCs, or to anyone with a link: those marked here, copied, or downloaded last. It is
--- also among what can be done with any file.
+-- "beam" sends files to your other PCs, or to anyone with a link. In the settings it can also be put among the actions of
+-- every file.
 
 local program = glint.option("program", { title = "Program", kind = "file",
     default = os.getenv("LOCALAPPDATA") .. "\\Programs\\beam\\beam.exe" })
+local everywhere = glint.option("actions", { title = "Among the actions of every file", default = false })
 if not glint.info(program) then return end
 
 -- The paired PCs, asked from beam once and again each time "beam" is typed.
@@ -128,8 +129,10 @@ local function targets(paths)
     return rows
 end
 
-glint.fileActions(function(path) return targets { path } end)
-glint.filesActions(targets)
+if everywhere then
+    glint.fileActions(function(path) return targets { path } end)
+    glint.filesActions(targets)
+end
 
 local function latestDownload()
     local best

@@ -24,12 +24,13 @@ add_library(launcher_platform STATIC
     src/platform/windows_shortcut.cpp src/platform/windows_startup.cpp src/platform/windows_desktop.cpp
     src/platform/windows_program.cpp src/platform/windows_preview.cpp src/platform/windows_files.cpp
     src/platform/windows_winrt.cpp src/platform/windows_web.cpp src/platform/windows_database.cpp
-    src/platform/windows_media.cpp src/platform/windows_screen.cpp)
+    src/platform/windows_media.cpp src/platform/windows_screen.cpp src/platform/windows_apps.cpp
+    src/platform/control_panel.cpp)
 target_link_libraries(launcher_platform PUBLIC launcher_core PRIVATE ole32 shell32 shlwapi propsys uuid user32 gdi32 advapi32
-    dwmapi winhttp winsqlite3 runtimeobject)
+    dwmapi winhttp winsqlite3 runtimeobject msi windowscodecs)
 launcher_target(launcher_platform)
 set_source_files_properties(src/platform/windows_winrt.cpp src/platform/windows_media.cpp
-    src/platform/windows_screen.cpp PROPERTIES COMPILE_OPTIONS "-w") # Windows' headers
+    src/platform/windows_screen.cpp src/platform/windows_apps.cpp PROPERTIES COMPILE_OPTIONS "-w") # Windows' headers
 target_compile_options(launcher_platform PRIVATE -Wno-language-extension-token) # __uuidof
 
 include(cmake/LuaJIT.cmake)
@@ -80,7 +81,7 @@ target_compile_definitions(launcher-app-tests PRIVATE LAUNCHER_EXTENSIONS="${CMA
 add_test(NAME core COMMAND launcher-core-tests)
 set_tests_properties(core PROPERTIES TIMEOUT 20)
 # Each part in a process of its own, so ctest runs them at the same time.
-foreach(part config limit extensions waiting session pages keys options bundled files command database processes kill folder windows)
+foreach(part config limit extensions waiting session pages keys options bundled files command database processes apps kill folder windows)
     add_test(NAME ${part} COMMAND launcher-app-tests ${part})
     set_tests_properties(${part} PROPERTIES TIMEOUT 20)
 endforeach()

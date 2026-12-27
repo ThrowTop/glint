@@ -36,6 +36,7 @@ enum class ActionKind {
     copyPath,
     copyAddress,
     copyResult,
+    uninstall, // looks it up among what is installed
     copyOfActivity,
     pin,
     unpin,

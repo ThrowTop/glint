@@ -21,9 +21,13 @@ colors, labels on tiles (`accessory`), `shots` with month folders, pointing that
 the Extensions page going to the copy after Modify (with `editor = "where.exe"` in the trial's `config.lua` no editor opens).
 Glint is installed on the owner's laptop too (SSH host `laptop`, through beam), from `dev.ps1 package`; its frame rates are in
 `docs/measurements.md`. On battery they were not measured.
+Uninstalling was tried with an entry made for it, not with a real program; removing a Windows app (`Remove-AppxPackage`) only with
+one that does not exist.
 Not tried: Modify with the owner's real editor, and global shortcuts of extensions, which were tested without pressing them.
 
 - `play` reads which games are owned from Steam's own files (`extensions/games/licenses.lua`); a new form of them gives no "Owned".
+- `beam` is not among the actions of files unless its setting says so (owner: too much). In `shots` Enter copies the picture;
+  a click with Ctrl does what Ctrl+Enter does, in every list. That click was not tried.
 - `beam` sends and makes links in pills, with `beam --json` (0.1.4, its `docs/json.md`); an older beam opens its window. Tried with two
   copies of beam on this PC (`--home`), not with the laptop, nor somebody downloading from a link.
 - Emoji are drawn in color again. The extension leaves out those that Windows' font does not have yet (`inFont` in its `init.lua`).

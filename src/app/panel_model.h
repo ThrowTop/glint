@@ -188,6 +188,8 @@ public:
     bool pointed() const { return pointed_; }
     // Does an action of a row; the first is Enter's.
     void activate(size_t row, size_t action = 0);
+    // As Enter, or with Ctrl as Ctrl+Enter.
+    void click(size_t row, aui::EventModifiers modifiers);
     // Does what a key is for. False when that is nothing.
     bool press(const std::string& shortcut);
     // Does a use (core/config.h). False when there was nothing to do.

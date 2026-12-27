@@ -5,7 +5,7 @@ that is never shown, with its own data, and gets its keys as messages to its win
 The one in use goes on. What it does to the PC is real all the same: do not press Enter on what changes something.
 
 Once closed, by an action too, it does not open again there: start another. Keys with Ctrl, Alt or Shift cannot be given
-this way, and times are not those of the real screen (test-panel.ps1).
+this way; a letter right after such a key is lost, so send it twice. Times are not those of the real screen (test-panel.ps1).
 
 .EXAMPLE
 ./tools/trial-panel.ps1 -Out C:/temp/panel -Steps 'note', '{down}', '{f1}'

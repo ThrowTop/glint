@@ -101,6 +101,10 @@ Ideas to try when live's turn comes, neither tested:
 - Enter goes to the program if it already runs; the actions can start another. Built.
 - Small typing mistakes still match: swapped, missing and extra letters. Built: one from four letters, two from eight,
   and only when nothing begins like the query.
+- The old Control Panel's pages and dialogs are found too, below the settings page of the same name, with the Control Panel's
+  icon. Those that only open a page of the settings are left out. Built (`control_panel.cpp`).
+- `apps` lists what is installed, the latest first with its date, to uninstall it, open its folder or copy its path; "Uninstall…" of any program goes there with
+  its name. Glint asks once, because some uninstallers begin at once. Built.
 - Manuals, websites and uninstallers that come with programs are below the programs. Built.
 
 Used daily and therefore needed to replace Flow: programs, aliases, ending a program, settings pages, a small calculator.

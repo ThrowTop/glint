@@ -479,8 +479,10 @@ void PanelModel::changed() {
         if (!shown_ || (session_.rows().empty() && !session_.depth()))
             session_.setQuery(query.get());
     }
-    if (query.get() != session_.query())
+    if (query.get() != session_.query()) {
         query = session_.query();
+        written = written.get() + 1;
+    }
     // Where the extension wants to begin, unless the owner has moved already.
     if (const auto wish = session_.takeWish(); wish && !selected.get()) {
         pointed_ = false;
@@ -723,6 +725,11 @@ void PanelModel::activate(size_t row, size_t action) {
         return;
     }
     open(row, action);
+}
+
+void PanelModel::click(size_t row, EventModifiers modifiers) {
+    const auto second = modifiers.contains(EventModifiers::Control) ? session_.actionWith(row, "ctrl+enter") : std::nullopt;
+    activate(row, second.value_or(0));
 }
 
 void PanelModel::open(size_t row, size_t action) {

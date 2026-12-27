@@ -110,7 +110,7 @@ std::optional<std::vector<Item>> loadIndex(const std::filesystem::path& file) {
     std::vector<Item> items;
     const bool loaded = load<7>(file, indexHeader, [&items](const std::array<std::string_view, 7>& fields) {
         int kind = 0;
-        if (!parse(fields[0], kind) || kind < 0 || kind > static_cast<int>(ItemKind::setting))
+        if (!parse(fields[0], kind) || kind < 0 || kind > static_cast<int>(ItemKind::control))
             return false;
         items.push_back({std::string(fields[1]), std::string(fields[2]), std::string(fields[3]), std::string(fields[4]),
             static_cast<ItemKind>(kind), fields[5] == "1", std::string(fields[6]), {}});

@@ -1,5 +1,6 @@
 #include "platform/windows_actions.h"
 
+#include "core/store.h"
 #include "platform/windows_program.h"
 #include "platform/windows_text.h"
 
@@ -11,6 +12,8 @@
 #include <shlobj.h>
 #include <shlwapi.h>
 #include <tlhelp32.h>
+#include <wincodec.h>
+#include <wrl/client.h>
 
 #include <algorithm>
 #include <chrono>
@@ -19,6 +22,8 @@
 #include <format>
 #include <functional>
 #include <future>
+#include <initializer_list>
+#include <string_view>
 #include <thread>
 
 namespace launcher {
@@ -63,7 +68,13 @@ bool execute(const std::wstring& file, const std::wstring& arguments, const wcha
     return ShellExecuteExW(&info) != FALSE;
 }
 
-bool putOnClipboard(UINT format, const void* content, size_t bytes) {
+struct ClipboardPart {
+    UINT format;
+    std::string_view content;
+};
+
+// The same thing in several forms.
+bool putOnClipboard(std::initializer_list<ClipboardPart> parts) {
     // Another program can have the clipboard open for a moment.
     bool open = false;
     for (int attempt = 0; attempt < 10 && !(open = OpenClipboard(nullptr)); ++attempt)
@@ -71,16 +82,58 @@ bool putOnClipboard(UINT format, const void* content, size_t bytes) {
     if (!open)
         return false;
     bool copied = false;
-    if (const HGLOBAL memory = GlobalAlloc(GMEM_MOVEABLE, bytes)) {
-        std::memcpy(GlobalLock(memory), content, bytes);
+    EmptyClipboard();
+    for (const ClipboardPart& part : parts) {
+        const HGLOBAL memory = GlobalAlloc(GMEM_MOVEABLE, part.content.size());
+        if (!memory)
+            continue;
+        std::memcpy(GlobalLock(memory), part.content.data(), part.content.size());
         GlobalUnlock(memory);
-        EmptyClipboard();
-        copied = SetClipboardData(format, memory) != nullptr;
-        if (!copied)
+        if (SetClipboardData(part.format, memory))
+            copied = true;
+        else
             GlobalFree(memory);
     }
     CloseClipboard();
     return copied;
+}
+
+bool putOnClipboard(UINT format, const void* content, size_t bytes) {
+    return putOnClipboard({{format, {static_cast<const char*>(content), bytes}}});
+}
+
+// The rows of a picture as the clipboard has them (CF_DIB), or nothing.
+std::string readBitmap(const std::string& path) {
+    using Microsoft::WRL::ComPtr;
+    ComPtr<IWICImagingFactory> factory;
+    ComPtr<IWICBitmapDecoder> decoder;
+    ComPtr<IWICBitmapFrameDecode> frame;
+    ComPtr<IWICBitmapSource> pixels;
+    UINT width = 0, height = 0;
+    if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&factory))) ||
+        FAILED(factory->CreateDecoderFromFilename(
+            toWide(path).c_str(), nullptr, GENERIC_READ, WICDecodeMetadataCacheOnDemand, &decoder)) ||
+        FAILED(decoder->GetFrame(0, &frame)) ||
+        FAILED(WICConvertBitmapSource(GUID_WICPixelFormat32bppBGRA, frame.Get(), &pixels)) ||
+        FAILED(pixels->GetSize(&width, &height)) || !width || !height || uint64_t(width) * height > 250'000'000)
+        return {};
+    const UINT line = width * 4;
+    const BITMAPINFOHEADER header = {.biSize = sizeof(header),
+        .biWidth = static_cast<LONG>(width),
+        .biHeight = static_cast<LONG>(height), // the last row first, which every program knows
+        .biPlanes = 1,
+        .biBitCount = 32,
+        .biCompression = BI_RGB,
+        .biSizeImage = line * height};
+    std::string bitmap(sizeof(header) + size_t(line) * height, '\0');
+    std::memcpy(bitmap.data(), &header, sizeof(header));
+    for (UINT row = 0; row < height; ++row) {
+        const WICRect at = {0, static_cast<INT>(row), static_cast<INT>(width), 1};
+        char* const to = bitmap.data() + sizeof(header) + size_t(height - 1 - row) * line;
+        if (FAILED(pixels->CopyPixels(&at, line, line, reinterpret_cast<BYTE*>(to))))
+            return {};
+    }
+    return bitmap;
 }
 
 } // namespace
@@ -163,6 +216,23 @@ bool copyFiles(const std::vector<std::string>& paths) {
     }
     content.append(sizeof(wchar_t), '\0');
     return !paths.empty() && putOnClipboard(CF_HDROP, content.data(), content.size());
+}
+
+bool copyPicture(const std::string& path) {
+    const HRESULT com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    const std::string bitmap = readBitmap(path);
+    if (SUCCEEDED(com))
+        CoUninitialize();
+    if (bitmap.empty())
+        return false;
+    // Transparent parts are only kept in a PNG.
+    const std::filesystem::path file = toWide(path);
+    if (_wcsicmp(file.extension().c_str(), L".png") == 0) {
+        static const UINT png = RegisterClipboardFormatW(L"PNG");
+        if (const auto content = readFile(file))
+            return putOnClipboard({{png, *content}, {CF_DIB, bitmap}});
+    }
+    return putOnClipboard(CF_DIB, bitmap.data(), bitmap.size());
 }
 
 bool recycle(const std::string& path) {

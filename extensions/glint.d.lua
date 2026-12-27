@@ -70,6 +70,18 @@
 ---@field path string
 ---@field memory number Private bytes; 0 when Windows does not tell.
 
+---@class glint.App
+---@field id string For `uninstall`; of a Windows app its package's full name.
+---@field title string
+---@field version string
+---@field publisher string
+---@field folder string Empty when it is not known.
+---@field icon string For `iconOf`; empty when there is none.
+---@field command string That uninstalls it; empty for a Windows app.
+---@field size number Bytes; 0 when it is not known.
+---@field time number As os.time: when it was installed or updated; 0 when it is not known.
+---@field package boolean A Windows app, from the Store or as good as.
+
 ---@class glint.Window
 ---@field id number
 ---@field title string
@@ -354,6 +366,15 @@ function glint.processes() end
 ---@return boolean
 function glint.endProcess(id, name) end
 
+---The installed programs and Windows apps, the latest first.
+---@return glint.App[]
+function glint.apps() end
+
+---Starts a program's own uninstaller. Not for a Windows app.
+---@param id string
+---@return boolean
+function glint.uninstall(id) end
+
 ---The open windows, the front one first.
 ---@return glint.Window[]
 function glint.windows() end
@@ -392,6 +413,11 @@ function glint.restoreClipboard(id) end
 ---@param id string
 ---@return boolean
 function glint.deleteClipboard(id) end
+
+---Copies what is in an image file, as a screenshot is copied.
+---@param path string
+---@return boolean
+function glint.copyPicture(path) end
 
 ---Copies files as Explorer does.
 ---@param paths string[]

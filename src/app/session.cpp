@@ -599,6 +599,10 @@ Row Session::rowFor(const Item& item) const {
         row.subtitle = "Windows Settings";
         row.symbol = "gear";
         break;
+    case ItemKind::control:
+        row.subtitle = "Control Panel";
+        row.symbol = "gearshape";
+        break;
     case ItemKind::link:
         row.subtitle = item.id;
         row.symbol = item.path.empty() ? "globe" : "doc";
@@ -616,6 +620,8 @@ Row Session::rowFor(const Item& item) const {
     }
     if (row.window)
         row.actions.push_back({ActionKind::closeWindow, "Close Window", "xmark", "ctrl+w"});
+    if (item.kind == ItemKind::application && std::ranges::contains(commands_, "apps", &ExtensionCommand::extension))
+        row.actions.push_back({ActionKind::uninstall, "Uninstall…", "trash"});
     if (row.pinned)
         row.actions.push_back({ActionKind::unpin, "Remove from Top", "pin.slash", "ctrl+p"});
     else
@@ -976,6 +982,7 @@ bool Session::staysOpen(size_t rowIndex, size_t actionIndex) const {
     case ActionKind::pin:
     case ActionKind::unpin:
     case ActionKind::command:
+    case ActionKind::uninstall:
     case ActionKind::stopActivity: return true;
     case ActionKind::extension: {
         const Row& row =
@@ -1092,6 +1099,13 @@ bool Session::perform(const Row& row, const RowAction& action, size_t index) {
         if (command == commands_.end())
             return false;
         setQuery(command->keyword + " ");
+        return true;
+    }
+    case ActionKind::uninstall: {
+        const auto apps = std::ranges::find(commands_, "apps", &ExtensionCommand::extension);
+        if (apps == commands_.end())
+            return false;
+        setQuery(std::format("{} {}", apps->keyword, row.item.title));
         return true;
     }
     case ActionKind::stopActivity: {

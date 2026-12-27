@@ -5,6 +5,7 @@
 #include "lua/config_file.h"
 #include "lua/json.h"
 #include "platform/windows_actions.h"
+#include "platform/windows_apps.h"
 #include "platform/windows_database.h"
 #include "platform/windows_desktop.h"
 #include "platform/windows_media.h"
@@ -410,6 +411,35 @@ int endProcess(lua_State* state) {
     const auto id = static_cast<uint32_t>(luaL_checknumber(state, 1));
     const char* const name = luaL_checkstring(state, 2);
     lua_pushboolean(state, launcher::endProcess(id, name));
+    return 1;
+}
+
+int apps(lua_State* state) {
+    const std::vector<InstalledApp> all = installedApps();
+    lua_createtable(state, static_cast<int>(all.size()), 0);
+    int position = 0;
+    for (const InstalledApp& app : all) {
+        lua_createtable(state, 0, 9);
+        setField(state, "id", app.id);
+        setField(state, "title", app.title);
+        setField(state, "version", app.version);
+        setField(state, "publisher", app.publisher);
+        setField(state, "folder", app.folder);
+        setField(state, "icon", app.icon);
+        setField(state, "command", app.command);
+        lua_pushnumber(state, static_cast<double>(app.size));
+        lua_setfield(state, -2, "size");
+        lua_pushnumber(state, static_cast<double>(app.time));
+        lua_setfield(state, -2, "time");
+        lua_pushboolean(state, app.package);
+        lua_setfield(state, -2, "package");
+        lua_rawseti(state, -2, ++position);
+    }
+    return 1;
+}
+
+int uninstall(lua_State* state) {
+    lua_pushboolean(state, uninstallApp(luaL_checkstring(state, 1)));
     return 1;
 }
 
@@ -901,6 +931,11 @@ int copyFilesOf(lua_State* state) {
     return 1;
 }
 
+int copyPictureOf(lua_State* state) {
+    lua_pushboolean(state, copyPicture(luaL_checkstring(state, 1)));
+    return 1;
+}
+
 int restoreClipboard(lua_State* state) {
     luaL_checkstring(state, 1);
     lua_pushboolean(state, restoreClipboardEntry(text(state, 1)));
@@ -969,14 +1004,14 @@ int openSettings(lua_State* state) {
 constexpr std::pair<const char*, lua_CFunction> api[] = {{"command", command}, {"option", option}, {"item", item}, {"query", query},
     {"show", show}, {"activity", activity}, {"open", open}, {"edit", edit}, {"run", run}, {"readFile", readWhole},
     {"writeFile", writeWhole}, {"showFile", showFile}, {"copy", copy}, {"paste", paste}, {"clipboard", clipboard},
-    {"processes", processes}, {"endProcess", endProcess}, {"windows", windows}, {"showWindow", showWindow},
+    {"processes", processes}, {"endProcess", endProcess}, {"apps", apps}, {"uninstall", uninstall}, {"windows", windows}, {"showWindow", showWindow},
     {"closeWindow", closeWindow}, {"userFolder", userFolder}, {"list", list}, {"decode", decode}, {"encode", encode},
     {"wait", wait}, {"fetch", fetch}, {"database", database}, {"execute", execute}, {"findFiles", findFiles},
     {"clipboardHistory", clipboardHistoryOf}, {"restoreClipboard", restoreClipboard},
     {"deleteClipboard", deleteClipboard}, {"notify", notifyOwner}, {"openSettings", openSettings},
     {"openWith", openWith}, {"start", start}, {"fileActions", fileActions}, {"filesActions", filesActions}, {"home", home}, {"on", on}, {"commands", ExtensionApi::commands}, {"keys", ExtensionApi::keys}, {"media", mediaOf}, {"controlMedia", controlMediaOf},
     {"pickColor", pickColorOf}, {"captureRegion", captureRegionOf}, {"clipboardPicture", clipboardPictureOf},
-    {"textInPicture", textInPictureOf}, {"selectedText", selectedTextOf}, {"selectedFiles", selectedFilesOf}, {"showActions", showActionsOf}, {"copyFiles", copyFilesOf},
+    {"textInPicture", textInPictureOf}, {"selectedText", selectedTextOf}, {"selectedFiles", selectedFilesOf}, {"showActions", showActionsOf}, {"copyFiles", copyFilesOf}, {"copyPicture", copyPictureOf},
     {"recycle", recycleOf}, {"move", move}, {"info", info}, {"makeFolder", makeFolder}};
 
 } // namespace

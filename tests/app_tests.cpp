@@ -7,6 +7,7 @@
 #include "lua/flow_import.h"
 #include "lua/state.h"
 #include "platform/windows_actions.h"
+#include "platform/windows_apps.h"
 #include "platform/windows_database.h"
 #include "platform/windows_files.h"
 #include "platform/windows_program.h"
@@ -26,6 +27,7 @@
 #include <map>
 #include <mutex>
 #include <print>
+#include <set>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -808,6 +810,34 @@ void testProcesses() {
     expect(!endProcess(self, "another.exe"), "A process with another name is not ended");
 }
 
+void testApps() {
+    const auto split = [](std::wstring_view command) {
+        const SplitCommand parts = splitCommand(command);
+        return parts.program + L"|" + parts.arguments;
+    };
+    const auto program = root / L"with space" / L"un install.exe";
+    replaceFile(program, "");
+    expect(split(program.wstring() + L" /S _?=C:\\a b") == program.wstring() + L"|/S _?=C:\\a b",
+        "A path with spaces and no quotes is found");
+    expect(split(program.wstring()) == program.wstring() + L"|", "also alone");
+    expect(split(L"\"C:\\a b\\x.exe\" /quiet \"y z\"") == L"C:\\a b\\x.exe|/quiet \"y z\"", "Quotes are taken off");
+    expect(split(L"MsiExec.exe /X{1}") == L"MsiExec.exe|/X{1}" && split(L"winget uninstall x") == L"winget|uninstall x" &&
+               split(L"C:\\no such\\x.exe /S") == L"C:\\no such\\x.exe|/S" && split(L"") == L"|",
+        "and names are enough");
+
+    const auto start = std::chrono::steady_clock::now();
+    const std::vector<InstalledApp> apps = installedApps();
+    std::println("{} installed in {:.0f} ms", apps.size(), seconds(start) * 1000);
+    std::set<std::string> ids;
+    for (const InstalledApp& app : apps)
+        ids.insert(app.id);
+    expect(!apps.empty() && ids.size() == apps.size() && !ids.contains(""), "What is installed is listed, each once");
+    expect(!uninstallApp("nothing") && !uninstallApp("user\\no such program") && !uninstallApp(""), "What is not there is not uninstalled");
+    Host host({LAUNCHER_EXTENSIONS});
+    expect(host.ask("apps ").size() == apps.size() && host.reports().empty(), "The extension shows them all");
+    expect(host.ask("apps zzqxj").size() == 1, "or says that there is none");
+}
+
 // The extension that comes with the launcher, against a copy of this program under a name of its own.
 void testKill() {
     std::wstring self(32768, L'\0');
@@ -1044,7 +1074,7 @@ int main(int count, char** arguments) {
     constexpr std::pair<std::string_view, void (*)()> parts[] = {{"config", testConfig}, {"limit", testTimeLimit},
         {"extensions", testExtensions}, {"waiting", testWaiting}, {"session", testSession}, {"pages", testPages}, {"keys", testKeys},
         {"options", testOptions}, {"bundled", testBundled},
-        {"files", testFiles}, {"command", testCommandLine}, {"database", testDatabase}, {"processes", testProcesses},
+        {"files", testFiles}, {"command", testCommandLine}, {"database", testDatabase}, {"processes", testProcesses}, {"apps", testApps},
         {"kill", testKill}, {"folder", testDataFolder}, {"windows", testWindows}};
     const std::string_view name = count == 2 ? arguments[1] : "";
     // What the kill part starts and ends.

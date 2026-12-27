@@ -10,6 +10,8 @@ enum class ItemKind {
     // Manuals, websites, uninstallers: what installers put in the Start menu beside the program.
     extra,
     setting,
+    // A page or dialog of the old Control Panel.
+    control,
     // An address or file from an alias in the configuration. Never in the saved index.
     link,
     // A word that calls an extension, which is its id. Not in the saved index either.
@@ -17,7 +19,7 @@ enum class ItemKind {
 };
 
 struct Item {
-    // What Windows opens: "shell:AppsFolder\..." or "ms-settings:...". Also names the item in the history.
+    // What Windows opens: "shell:AppsFolder\...", "ms-settings:..." or a dialog of the Control Panel. Also names the item in the history.
     std::string id;
     std::string title;
     // More words that find the item, separated by spaces.

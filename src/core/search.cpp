@@ -27,6 +27,7 @@ double kindScore(ItemKind kind) {
     case ItemKind::command: return 0;
     case ItemKind::extra: return -250;
     case ItemKind::setting: return -30;
+    case ItemKind::control: return -35; // below the page of the same name
     }
     return 0;
 }
@@ -58,7 +59,7 @@ std::vector<Result> Search::find(
         int result = score(text, texts.title);
         // A program's file name is nearly its title. A settings page's keywords only say what it is about: "blue" is
         // Bluetooth before it is Night Light.
-        const int less = kind == ItemKind::setting ? 210 : 40;
+        const int less = kind == ItemKind::setting || kind == ItemKind::control ? 210 : 40;
         for (const FoldedText& keyword : texts.keywords)
             result = std::max(result, score(text, keyword) - less);
         for (const FoldedText& alias : texts.aliases) {

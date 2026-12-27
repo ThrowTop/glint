@@ -129,7 +129,7 @@ struct RowView {
                 if (inside)
                     props.model->point(props.index);
             })
-            .onClick([this] { props.model->activate(props.index); });
+            .onClick([this](const ClickEvent& click) { props.model->click(props.index, click.modifiers); });
     }
 
     void subtitle() const {
@@ -283,7 +283,7 @@ struct TileView {
                 if (inside)
                     props.model->point(props.index);
             })
-            .onClick([this] { props.model->activate(props.index); });
+            .onClick([this](const ClickEvent& click) { props.model->click(props.index, click.modifiers); });
     }
 };
 
