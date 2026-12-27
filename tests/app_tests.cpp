@@ -363,6 +363,7 @@ public:
     }
     void run(const ExtensionRow& row, size_t action = 0) { host_.run(row, action); }
     void stop(uint64_t activity) { host_.stop(activity); }
+    void closes() { host_.happened("close"); }
     // The next activity in this state.
     Activity wait(Activity::State state) {
         std::unique_lock lock(mutex_);
@@ -1367,6 +1368,76 @@ void testOptions() {
 }
 
 // Those that come with the launcher load without a complaint, and their settings have titles.
+void testDefine() {
+    const auto folder = root / "extensions";
+    std::filesystem::create_directories(folder);
+    std::filesystem::copy(std::filesystem::path(LAUNCHER_EXTENSIONS) / "define", folder / "define");
+    Host host({folder});
+    std::vector<ExtensionRow> rows;
+    // "|run v|run n|running n|"
+    const auto ask = [&](const std::string& query) {
+        rows = host.ask("define " + query);
+        std::string all = "|";
+        for (const ExtensionRow& row : rows)
+            all += row.title + " " + row.tag + "|";
+        return all;
+    };
+    const auto starts = [&](const std::string& query, const std::string& with) {
+        const std::string all = ask(query);
+        expect(all.starts_with("|" + with + "|"), std::format("{} gives {} first, not {}", query, with, all.substr(0, 80)));
+    };
+
+    expect(ask("run").starts_with("|run v|run n|running n|running adj|"), "The word itself, once for each type, then what begins so");
+    expect(rows.size() == 150 && !rows[0].subtitle.empty() && rows[0].preview.text.contains("Also: ") && rows[0].preview.text.contains("\n2.  "),
+        "It has its meanings, examples and synonyms");
+    expect(rows[0].actions.size() == 4 && rows[0].actions[0].title == "Copy Meaning" && rows[0].actions[2].shortcut == "tab" &&
+               rows[0].actions[2].query == "define run",
+        "Tab completes the word");
+    ExtensionRow page = rows[0];
+    page.actions.erase(page.actions.begin(), page.actions.begin() + 3);
+    const auto meanings = host.ask("", &page);
+    expect(meanings.size() > 20 && meanings[0].tag == "v" && meanings[0].actions.size() == 1, "All meanings are a page");
+
+    const std::string frequent = ask("beg");
+    expect(frequent.find("|begin v|") < frequent.find("|beggar n|") && frequent.find("|beggar n|") < frequent.find("|begonia n|"),
+        "Frequent words come first");
+    expect(ask("ubiq").starts_with("|ubiquitous adj|ubiquity n|"), "The beginning of a word");
+    const std::string middle = ask("phoni");
+    expect(middle.contains("|symphonic adj|") && middle.find("|phonics n|") < middle.find("|symphonic adj|"), "The middle of a word comes after its beginning");
+
+    starts("recieve", "receive v");
+    starts("RECIEVE", "receive v");
+    starts("definately", "definitely adv");
+    starts("seperate", "separate adj");
+    starts("occured", "occur v");
+    expect(ask("reciev").contains("|receive v|"), "Also while the word is typed");
+
+    starts("children", "child n");
+    expect(!rows.empty() && rows[0].accessory == "children", "The form that was typed is said");
+    starts("ran", "run v");
+    starts("mice", "mouse n");
+    starts("dogs", "dog n");
+    starts("studies", "study n");
+    starts("hoped", "hope v");
+    starts("left", "left adj");
+    expect(ask("left").contains("|leave v|") && ask("better").contains("|good adj|"), "A form that is a word too");
+    starts("the", "the det");
+    starts("with", "with prep");
+    starts("don't", "don't v");
+    starts("don\u2019t", "don't v");
+    starts("i", "I pron");
+    starts("caf\u00E9", "cafe n");
+    starts("  ice   cream ", "ice cream n");
+
+    for (const std::string& nothing : {std::string("zzzzqqqq"), std::string(500, 'a'), std::string("\u0436"), std::string("%d+[")})
+        expect(ask(nothing) == "|No such word |", "Nothing is found for " + nothing.substr(0, 10));
+    expect(ask("") == "|", "Nothing is asked");
+    host.closes();
+    starts("run", "run v"); // read anew
+    for (const std::string& problem : host.reports())
+        expect(false, problem);
+}
+
 void testBundled() {
     const Folders folders = {root / "cache", root / "data", LAUNCHER_EXTENSIONS};
     Loop loop;
@@ -1868,7 +1939,7 @@ void testClipboard() {
 int main(int count, char** arguments) {
     constexpr std::pair<std::string_view, void (*)()> parts[] = {{"config", testConfig}, {"environment", testEnvironment}, {"limit", testTimeLimit},
         {"extensions", testExtensions}, {"waiting", testWaiting}, {"session", testSession}, {"ranking", testRanking}, {"pages", testPages}, {"keys", testKeys},
-        {"options", testOptions}, {"bundled", testBundled},
+        {"options", testOptions}, {"bundled", testBundled}, {"define", testDefine},
         {"files", testFiles}, {"names", testSavedNames}, {"command", testCommandLine}, {"database", testDatabase}, {"processes", testProcesses}, {"apps", testApps},
         {"kill", testKill}, {"folder", testDataFolder}, {"windows", testWindows}, {"clipboard", testClipboard}, {"start", testStart}, {"handover", testHandover}, {"pick", testPick}};
     const std::string_view name = count == 2 ? arguments[1] : "";

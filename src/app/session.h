@@ -60,11 +60,12 @@ struct RowAction {
 struct Row {
     std::string title;
     std::string subtitle;
-    // The first of these that is there: in the icon store, an image file, the icon of a file, a color, the symbol.
+    // The first of these that is there: in the icon store, an image file, the icon of a file, a color, the tag, the symbol.
     std::string iconKey;
     std::string iconFile;
     std::string iconOf;
     std::string color;
+    std::string tag;
     std::string symbol;
     std::string accessory;
     double progress = -1; // 0 to 1

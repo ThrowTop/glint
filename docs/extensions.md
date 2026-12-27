@@ -53,6 +53,7 @@ end)
   lines of a text, or a picture, whole and at most 72 points high. `files = { ... }` gives the icon of files and says when
   they are gone. Such rows are as high as they need. Pictures are read only for rows
   in sight, so hundreds are fine. `clipboard` is the example.
+- `tag = "adj"` is a small pill in place of the icon, for lists whose rows are of a few kinds. `define` is the example.
 - An action does something, or opens a page: a list with a field of its own, on top of the one before.
 - They run on one thread, and the window never waits for it. Each query and action is a coroutine: what waits (web, programs,
   files) lets the others go on. Programs show at once; an extension's rows come in below and never move the selected row.
@@ -71,6 +72,8 @@ end)
 - Limits: 5 s of Lua to load, 1 s to answer and 10 s for an action, each time without waiting. LuaJIT is built with
   `LUAJIT_ENABLE_CHECKHOOK`, so they also stop loops it has compiled. Nothing can stop a C function called through FFI; the
   others then wait for it.
+- The hook for these limits makes LuaJIT leave compiled code at each turn of a loop, a hundred times slower. A loop over megabytes that
+  surely ends by itself can call `debug.sethook()` first, as `define` does; the next query or action has its limit again.
 - Extensions are trusted like programs: LuaJIT's FFI can call anything in Windows. The launcher is not elevated, so
   neither are they.
 - What is typed goes to a web service only for a command that says so; the row "Search Google" sends nothing until Enter.

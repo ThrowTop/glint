@@ -37,6 +37,7 @@
 ---@field iconOf? string A file or program, shown with its own icon.
 ---@field symbol? string An SF Symbol of the launcher's symbols.txt, or an emoji, a number or a few capitals.
 ---@field color? string "#rrggbb", shown in place of the icon.
+---@field tag? string Up to four letters in a small pill in place of the icon, such as "adj". Not on tiles.
 ---@field content? glint.Content Shown large in place of the icon and title, and the row is as high as that needs. The subtitle then
 ---stands small below the accessory. The title is still used where the row has only a line, such as over its actions.
 ---@field pinned? boolean A small pin beside the accessory.

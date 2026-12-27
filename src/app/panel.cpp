@@ -119,7 +119,7 @@ struct RowView {
         std::optional<uint64_t> page; // only in a list with content
         ExtensionContent content;
         NSImage image;
-        std::string title, subtitle, symbol, color, accessory;
+        std::string title, subtitle, symbol, color, tag, accessory;
         double progress = -1;
         bool marked = false, pinned = false, running = false, more = false;
         bool chevron = false; // the room for it, so that nothing moves when another row is selected
@@ -247,6 +247,8 @@ struct RowView {
                         .fill(*color)
                         .frame({.width = look.iconSize - 4, .height = look.iconSize - 4})
                         .padding(2);
+                else if (!props.tag.empty())
+                    tag();
                 else if (!props.plain)
                     picture(props.image, props.symbol, look.iconSize, secondary());
                 VStack({.alignment = HorizontalAlignment::Leading, .spacing = 1}, [&] {
@@ -280,6 +282,17 @@ struct RowView {
             .padding(Edge::Set::Horizontal, 10)
             .frame({.maxWidth = infinity})
             .frame({.height = look.rowHeight}));
+    }
+
+    // As wide for one letter as for four, so that the titles begin at the same place.
+    void tag() const {
+        const Look& look = props.look;
+        Text(props.tag)
+            .font(face(props.model, look.titleSize - 2, Font::Weight::Semibold))
+            .foregroundStyle(usualStyle())
+            .lineLimit(1)
+            .frame({.width = look.titleSize * 2.9f, .height = look.titleSize * 1.5f})
+            .background(own().value_or(Color::Primary).withOpacity(0.1), RoundedRectangle{look.titleSize * 0.45f});
     }
 
     void subtitle() const {
@@ -618,6 +631,7 @@ void Panel::list(const Session::Page& page, bool top, float height) {
             .subtitle = row.subtitle,
             .symbol = row.symbol,
             .color = row.color,
+            .tag = row.tag,
             .accessory = actions && !row.actions.empty() ? shownShortcut(row.actions.front().shortcut) : row.accessory,
             .progress = row.progress,
             .marked = model->marked(row),

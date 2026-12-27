@@ -1,0 +1,49 @@
+The word list of the extension "define" (words.txt, senses.txt, meanings.txt and forms.txt) is made from two sources and is not under
+Glint's license.
+
+1. Words, meanings, examples, synonyms and irregular forms: Open English WordNet 2026, by the Open English WordNet team
+   (https://en-word.net, https://github.com/globalwordnet/english-wordnet), derived from Princeton WordNet
+   (https://wordnet.princeton.edu). Licensed under the Creative Commons Attribution 4.0 International License
+   (https://creativecommons.org/licenses/by/4.0/) and the WordNet license below.
+   Changed: written in another form; pronunciations, the relations between words and other details were left out; pronouns,
+   prepositions, conjunctions, articles, helping verbs and exclamations were added (tools/define/small-words.txt, by Glint).
+
+2. The order of the words: Google Books Ngram dataset, English Fiction, version 20200217
+   (https://books.google.com/ngrams, https://storage.googleapis.com/books/ngrams/books/datasetsv3.html), by Google. Licensed under the
+   Creative Commons Attribution 3.0 Unported License (https://creativecommons.org/licenses/by/3.0/).
+   Changed: counts from 1980 on were added up, and only the order that they give is here.
+
+The material is provided as is, without warranties of any kind. None of its authors endorses Glint.
+
+---- WordNet license ----
+
+This software and database is being provided to you, the LICENSEE, by
+the Open English Wordnet team under the Creative Commons Attribution 4.0
+International License (CC-BY 4.0).
+
+Open English Wordnet 2026 Copyright 2026 by the Open English Wordnet team.
+
+Permission to use, copy, modify and distribute this software and
+database and its documentation for any purpose and without fee or
+royalty is hereby granted, provided that you agree to comply with
+the following copyright notice and statements, including the disclaimer,
+and that the same appear on ALL copies of the software, database and
+documentation, including modifications that you make for internal
+use or for distribution.
+
+WordNet 3.1 Copyright 2011 by Princeton University.  All rights reserved.
+
+THIS SOFTWARE AND DATABASE IS PROVIDED "AS IS" AND PRINCETON
+UNIVERSITY MAKES NO REPRESENTATIONS OR WARRANTIES, EXPRESS OR
+IMPLIED.  BY WAY OF EXAMPLE, BUT NOT LIMITATION, PRINCETON
+UNIVERSITY MAKES NO REPRESENTATIONS OR WARRANTIES OF MERCHANT-
+ABILITY OR FITNESS FOR ANY PARTICULAR PURPOSE OR THAT THE USE
+OF THE LICENSED SOFTWARE, DATABASE OR DOCUMENTATION WILL NOT
+INFRINGE ANY THIRD PARTY PATENTS, COPYRIGHTS, TRADEMARKS OR
+OTHER RIGHTS.
+
+The name of Princeton University or Princeton may not be used in
+advertising or publicity pertaining to distribution of the software
+and/or database.  Title to copyright in this software, database and
+any associated documentation shall at all times remain with
+Princeton University and LICENSEE agrees to preserve same.

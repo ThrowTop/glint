@@ -70,7 +70,8 @@ function New-Installer {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'extensions') -Destination $stage -Recurse
     $licenses = [ordered]@{ 'LuaJIT' = Join-Path $work '_deps/luajit-src/COPYRIGHT'
         'FreeType (portions of this software are copyright The FreeType Project, www.freetype.org)' =
-            Join-Path $PSScriptRoot 'build/aui-head/third_party/freetype/FTL.TXT' }
+            Join-Path $PSScriptRoot 'build/aui-head/third_party/freetype/FTL.TXT'
+        'Open English WordNet and Google Books Ngram' = Join-Path $PSScriptRoot 'extensions/define/LICENSE.txt' }
     $licenses.GetEnumerator() | ForEach-Object { "$($_.Key)`n`n$(Get-Content -Raw -LiteralPath $_.Value)`n" } |
         Set-Content -LiteralPath (Join-Path $stage 'licenses.txt')
     Invoke-Step 'Installer' $compiler @('/Q', "/DAppVersion=$version", "/DSourceDir=$stage", "/DOutputDir=$dist",

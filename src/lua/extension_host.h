@@ -64,6 +64,7 @@ struct ExtensionRow {
     std::string iconOf; // a file or program to show with its own icon
     std::string symbol;
     std::string color; // "#rrggbb", shown in place of the icon
+    std::string tag; // a few letters in a pill, in place of the icon
     std::string accessory;
     std::string info; // a line below its actions
     double progress = -1; // 0 to 1

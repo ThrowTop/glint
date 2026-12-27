@@ -103,7 +103,16 @@ std::optional<std::string> readFile(const std::filesystem::path& file) {
     std::ifstream stream(file, std::ios::binary);
     if (!stream)
         return std::nullopt;
-    return std::string(std::istreambuf_iterator<char>(stream), {});
+    // At once, which is ten times faster for some megabytes.
+    std::string content;
+    std::error_code error;
+    if (const auto size = std::filesystem::file_size(file, error); !error)
+        content.resize(static_cast<size_t>(size));
+    stream.read(content.data(), static_cast<std::streamsize>(content.size()));
+    content.resize(static_cast<size_t>(stream.gcount()));
+    // What has been written since, or all of what does not tell its size.
+    content.append(std::istreambuf_iterator<char>(stream), {});
+    return content;
 }
 
 std::optional<std::vector<Item>> loadIndex(const std::filesystem::path& file) {

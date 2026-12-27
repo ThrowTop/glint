@@ -108,6 +108,7 @@ Row Session::rowFor(ExtensionRow given) const {
     row.iconFile = given.icon;
     row.iconOf = given.iconOf;
     row.color = given.color;
+    row.tag = given.tag;
     row.symbol = given.symbol.empty() ? "puzzlepiece.extension" : given.symbol;
     row.accessory = given.accessory;
     row.pinned = given.pinned;

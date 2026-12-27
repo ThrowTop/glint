@@ -121,6 +121,7 @@ std::vector<ExtensionRow> Extension::readRows(lua_State* state, uint64_t query) 
                 .iconOf = stringField(state, "iconOf"),
                 .symbol = stringField(state, "symbol"),
                 .color = stringField(state, "color"),
+                .tag = stringField(state, "tag"),
                 .accessory = stringField(state, "accessory"),
                 .info = stringField(state, "info"),
                 .progress = numberField(state, "progress", -1),
