@@ -27,7 +27,7 @@ function Invoke-Step([string]$Label, [string]$Program, [string[]]$Arguments) {
     $lines = & $Program @Arguments 2>&1 | ForEach-Object { "$_" }
     if ($LASTEXITCODE) {
         # GitHub's log is public and AppleUIKit's source is not: without the lines of code that the compiler shows.
-        if ($env:CI) { $lines | Select-String 'error|failed|\(Failed\)' | Select-Object -First 30 | ForEach-Object { Write-Host $_.Line } }
+        if ($env:CI) { $lines | Select-String 'error|fail' | Select-Object -First 30 | ForEach-Object { Write-Host $_.Line } }
         else { $lines | Write-Host }
         Write-Host "$Label failed." -ForegroundColor Red
         exit 1
