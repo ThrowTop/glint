@@ -17,7 +17,7 @@ good for the size of a number, not for its last digit.
 | Starting from the launcher's own files, icons included | 27 to 29 ms, once at the start of the program |
 | Loading the saved index, 396 items with the settings pages | 1.8 ms |
 | One search over those 396 items | under 0.1 ms, 0.3 ms with a typing mistake |
-| Panel, from pressing the shortcut to its first picture on the screen, 36 extensions loaded | median 12 ms, slowest 14 ms, over 20 openings, with the clipboard history (2026-12-27) |
+| Panel, from pressing the shortcut to its first picture on the screen | median 12.8 ms, slowest 16 ms, over 25 openings of the owner's Glint, in turns with 39b05ab: 12.7 ms, and 3a9fc1f: 12.7 ms (2026-12-27). Single runs of 20 differ by 1 to 2 ms with nothing changed, so compare builds only side by side, in turns and with the same shortcut: one key without Alt gives 1 to 2 ms less |
 | Panel, from starting `glint.exe --query` to having the keyboard | 25 to 32 ms with Glint running, about 0.23 s without (2026-12-27) |
 | Launcher closed, 36 extensions loaded | 0 ms of CPU time in 10 s, 104 MB private (2026-12-27); with 23 of them 71 wakeups a second, NVIDIA's thread about 65 of them (12-26) |
 | Finding a file by name on all drives, 437,000 names | about 0.1 s for the first letters after opening, then at once until the panel closes (2026-12-27) |
