@@ -17,12 +17,12 @@ What is being worked on, so a new or compacted session can go on. Rewrite it wit
 Nothing is half done; all is committed. **First: adopt what AUI has built for us** (`docs/aui-changes.md` there, name glint):
 
 1. `scrollTo` for rows of a `Form` (`4e160b11`): after Modify the Extensions page scrolls up to the copy, which is at the top then.
-   In `src/app/settings_window.cpp`: a `ScrollViewReader` around the `Form` in `body`, and a counter that the Modify button raises,
-   with `onChange` and `scrollTo(name of the extension, UnitPoint::Center)` in `withAnimation`. The rows of both sections have the
-   same id now; if it finds the old one, give those in "Your own" another. Seen working when a trial does: `{wheel -5}`, expand
-   a row, click Modify, with `editor = "where.exe"` in the trial's `config.lua` so that no editor opens.
-2. `DisclosureGroup` (`87c709de`) in place of our chevron rows there, if the box and the switch still fit in its label.
-3. `SyntaxGrammar::lua()` in place of `src/app/lua_syntax.cpp`.
+   In `src/app/settings_window.cpp`: a `ScrollViewReader` around the `Form` in `body`, its proxy handed on to `extension`, and in
+   Modify's `withAnimation`, after `modifyExtension`, `proxy.scrollTo(name, UnitPoint::Center)`. To see it in a trial:
+   `{wheel -5}`, expand a row, click Modify, with `editor = "where.exe"` in the trial's `config.lua` so that no editor opens.
+2. `SyntaxGrammar::lua()` (`bf093ae2`) in place of `src/app/lua_syntax.cpp`, which can go; compare the colors once.
+3. `DisclosureGroup` is there too, but our rows on the Extensions page stay as they are: only its chevron toggles, and its content
+   is one row.
 4. `orderFrontRegardless` is not needed: pills show only while the panel is open, the owner wants it so.
 
 Built and seen in trials: settings of extensions (`glint.option`), other keywords, Modify and Revert to Original, pills, Lua with
