@@ -324,6 +324,8 @@ void ExtensionHost::answer(Query query) {
     kept.insert(query.number);
     for (const auto& extension : extensions_)
         extension->keep(kept);
+    if (query.nothing)
+        return;
 
     size_t handler = 0;
     if (!query.files.empty()) {

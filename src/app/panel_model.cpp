@@ -138,6 +138,8 @@ void PanelModel::request(Shortcut::Request what) {
     if (!what.show && shown_ && opened_ == what.shortcut)
         return hide();
     opened_ = what.shortcut;
+    if (!wanted.empty())
+        leftQuery_.clear(); // instead of it
     if (!shown_)
         show();
     if (!wanted.empty())
@@ -146,6 +148,7 @@ void PanelModel::request(Shortcut::Request what) {
 
 void PanelModel::openWith(std::string text) {
     session_.reset();
+    recalled_ = 0;
     session_.setQuery(std::move(text));
     // Also puts the cursor behind it.
     follow(0);
@@ -168,7 +171,6 @@ void PanelModel::show() {
                                                         std::chrono::steady_clock::now() - leftAt_ < std::chrono::seconds(seconds)) {
         selectsAll = true;
         openWith(leftQuery_);
-        recalled_ = 1;
     }
     POINT pointer{};
     GetCursorPos(&pointer);
@@ -178,6 +180,8 @@ void PanelModel::show() {
     withAnimation(Animation::snappy(0.25f), [this] { settled = true; });
     // After the first picture is on its way.
     DispatchQueue::main.async(whileAlive([this] {
+        if (!shown_)
+            return;
         if (!shortcutProblem_.empty()) {
             useShortcut();
             redraw();
@@ -200,14 +204,14 @@ void PanelModel::leave() {
         queries_.erase(queries_.begin());
 }
 
-bool PanelModel::recall(bool earlier) {
-    const size_t next = recalled_ + (earlier ? 1 : -1);
+bool PanelModel::recall() {
+    const size_t next = recalled_ + 1;
     // Only from an empty field or from one that was recalled, so nothing typed is lost.
-    if (session_.depth() || selected.get() || next > queries_.size() || (!earlier && !recalled_) ||
+    if (session_.depth() || selected.get() || next > queries_.size() ||
         query.get() != (recalled_ ? queries_[queries_.size() - recalled_] : ""))
         return false;
+    openWith(queries_[queries_.size() - next]);
     recalled_ = next;
-    openWith(next ? queries_[queries_.size() - next] : "");
     return true;
 }
 
@@ -219,9 +223,16 @@ void PanelModel::hide() {
     opened_ = 0;
     if (const auto panel = window())
         panel->orderOut();
-    // Now, so the next opening finds it ready.
+    putAway();
+}
+
+// Now, so the next opening finds it ready.
+void PanelModel::putAway() {
     settled = false;
     pictures_.closed();
+    // Also ends the wait for one that is still being read.
+    ++previews_;
+    preview_ = {};
     session_.reset();
     follow(0);
 }
@@ -399,6 +410,7 @@ void PanelModel::watchBusy() {
 
 void PanelModel::setQuery(std::string text) {
     query = text;
+    recalled_ = 0;
     session_.setQuery(std::move(text));
     follow(0);
 }
@@ -459,13 +471,17 @@ bool PanelModel::mark() {
 
 void PanelModel::activate(size_t row, size_t action) {
     // With files marked Enter is about them.
-    if (marking() && !action && row < session_.rows().size()) {
+    if (marking() && !action) {
         withAnimation(pageTurn, [&] {
             session_.showMarked(row);
             follow(0);
         });
         return;
     }
+    open(row, action);
+}
+
+void PanelModel::open(size_t row, size_t action) {
     if (row >= session_.rows().size() || action >= session_.rows()[row].actions.size())
         return;
     if (session_.staysOpen(row, action)) {
@@ -487,10 +503,7 @@ void PanelModel::activate(size_t row, size_t action) {
         panel->orderOut();
     if (!session_.act(row, action))
         MessageBeep(MB_ICONWARNING);
-    settled = false;
-    pictures_.closed();
-    session_.reset();
-    follow(0);
+    putAway();
 }
 
 bool PanelModel::press(const std::string& shortcut) {
@@ -525,7 +538,7 @@ bool PanelModel::command(std::string_view name) {
     else if (name == "settings")
         openSettings();
     else if (name == "recall")
-        recall(true);
+        recall();
     else if (name == "mark")
         mark();
     else if (name.starts_with("open "))
@@ -551,7 +564,7 @@ void PanelModel::complete() {
     const size_t row = selected.get();
     if (row < session_.rows().size() && !session_.rows()[row].actions.empty() &&
         session_.rows()[row].actions.front().kind == ActionKind::command)
-        activate(row);
+        open(row, 0);
     else
         showActions();
 }

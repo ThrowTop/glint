@@ -144,6 +144,7 @@ public:
         std::vector<std::string> files; // or with all of these
         // Earlier queries whose rows are still in use.
         std::vector<uint64_t> kept;
+        bool nothing = false; // asks nothing, only gives up what is still going on
     };
     void query(Query query);
 

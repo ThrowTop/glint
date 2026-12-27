@@ -29,6 +29,8 @@ std::string keptPicture(const MediaSession& session, const IRandomAccessStreamRe
     if (std::filesystem::exists(file, error))
         return toUtf8(file.wstring());
     const auto stream = reference.OpenReadAsync().get();
+    if (!stream)
+        return {};
     const auto size = static_cast<uint32_t>(stream.Size());
     Buffer buffer(size);
     const auto read = stream.ReadAsync(buffer, size, InputStreamOptions::None).get();
@@ -42,22 +44,28 @@ std::vector<MediaSession> mediaSessions(const std::string& pictureFolder) {
     std::vector<MediaSession> sessions;
     onOwnThread([&] {
         const auto manager = GlobalSystemMediaTransportControlsSessionManager::RequestAsync().get();
+        if (!manager)
+            return;
         const auto front = manager.GetCurrentSession();
         for (const auto& each : manager.GetSessions()) {
             // One can end meanwhile, which does not cost the others.
             try {
                 MediaSession session{.app = toUtf8(each.SourceAppUserModelId())};
                 session.current = front && front.SourceAppUserModelId() == each.SourceAppUserModelId();
-                session.playing = each.GetPlaybackInfo().PlaybackStatus() ==
-                                  GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing;
+                const auto playback = each.GetPlaybackInfo();
                 const auto line = each.GetTimelineProperties();
+                const auto about = each.TryGetMediaPropertiesAsync().get();
+                // As long as a program has not told what it plays.
+                if (!playback || !line || !about)
+                    continue;
+                session.playing = playback.PlaybackStatus() ==
+                                  GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing;
                 session.position = secondsOf(line.Position() - line.StartTime());
                 session.duration = secondsOf(line.EndTime() - line.StartTime());
                 // Programs tell the position now and then, not all the time.
                 if (session.playing && line.LastUpdatedTime().time_since_epoch().count() > 0)
                     session.position += secondsOf(winrt::clock::now() - line.LastUpdatedTime());
                 session.position = std::clamp(session.position, 0.0, std::max(session.duration, 0.0));
-                const auto about = each.TryGetMediaPropertiesAsync().get();
                 session.title = toUtf8(about.Title());
                 session.artist = toUtf8(about.Artist());
                 session.album = toUtf8(about.AlbumTitle());
@@ -75,6 +83,8 @@ bool controlMedia(const std::string& app, std::string_view action, double value)
     bool done = false;
     onOwnThread([&] {
         const auto manager = GlobalSystemMediaTransportControlsSessionManager::RequestAsync().get();
+        if (!manager)
+            return;
         const winrt::hstring wanted(toWide(app));
         for (const auto& each : manager.GetSessions()) {
             if (each.SourceAppUserModelId() != wanted)

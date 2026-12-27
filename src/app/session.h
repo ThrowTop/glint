@@ -200,6 +200,7 @@ private:
     void fillSearch(Page& page);
     void arrange(Page& page);
     void ask(Page& page);
+    void tell(ExtensionHost::Query asked);
     void push(Page page);
     // The index is the row's on the top page.
     void remember(const std::string& id);

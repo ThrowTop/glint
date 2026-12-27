@@ -479,14 +479,18 @@ void Session::ask(Page& page) {
     arrange(page);
     if (page.kind == Page::Kind::search && page.query.empty() && !open_)
         page.waiting = false;
-    if (!page.waiting)
-        return;
+    // Even then what was going on for the page before is given up.
     ExtensionHost::Query asked{.number = page.number,
         .text = page.query,
         .extension = page.extension,
         .function = page.function,
         .file = file,
-        .files = all ? marked_ : std::vector<std::string>()};
+        .files = all ? marked_ : std::vector<std::string>(),
+        .nothing = !page.waiting};
+    tell(std::move(asked));
+}
+
+void Session::tell(ExtensionHost::Query asked) {
     const auto keep = [&](const Row& row) {
         if (row.extension.query && !std::ranges::contains(asked.kept, row.extension.query))
             asked.kept.push_back(row.extension.query);
@@ -602,7 +606,8 @@ void Session::push(Page page) {
 }
 
 bool Session::mark(size_t row) {
-    if (top().kind == Page::Kind::actions || row >= rows().size())
+    // Not on what lies on top of the page that is about them.
+    if (std::ranges::contains(pages_, Page::Kind::actions, &Page::kind) || row >= rows().size())
         return false;
     const std::string& path = rows()[row].item.path;
     if (path.size() < 3 || path[1] != ':')
@@ -648,6 +653,8 @@ std::optional<size_t> Session::back() {
     // What it was still waiting for was given up when the other page was opened.
     if (top().waiting)
         ask(top());
+    else
+        tell({.number = ++number_, .nothing = true});
     return left;
 }
 
@@ -706,7 +713,10 @@ bool Session::act(size_t rowIndex, size_t actionIndex) {
     // An action is done with its list, but a page of an extension lies on top of it. First the action: going back can
     // ask anew, which would forget it.
     const bool page = origin.extension.actions[action.index].page;
+    const bool marks = top().origin->actions.empty();
     const bool done = perform(origin, action, rowIndex);
+    if (!page && marks)
+        marked_.clear();
     if (!page && depth())
         back();
     return done;

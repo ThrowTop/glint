@@ -20,32 +20,34 @@ namespace {
 
 constexpr size_t threadCount = 6;
 
-NSImage iconImage(const std::string& file) {
-    auto pixels = readIcon(file);
-    if (!pixels)
-        return {};
-    auto kept = std::make_unique<const IconPixels>(std::move(*pixels));
-    const void* const data = kept->data();
+NSImage iconImage(IconPixels pixels) {
+    auto kept = std::make_unique<const IconPixels>(std::move(pixels));
     return NSImage(
-        static_cast<const uint8_t*>(data), IconStore::size, IconStore::size, 2,
+        kept->data(), IconStore::size, IconStore::size, 2,
         [](void* kept) { delete static_cast<const IconPixels*>(kept); }, const_cast<IconPixels*>(kept.release()));
 }
 
-NSImage image(const CGImageSource& source, int size) {
-    CGImage image = source.createThumbnailAtIndex(
+CGImage image(const CGImageSource& source, int size) {
+    return source.createThumbnailAtIndex(
         0, {.thumbnailMaxPixelSize = size, .createThumbnailFromImageAlways = true, .createThumbnailWithTransform = true});
-    return image ? NSImage(std::move(image)) : NSImage();
 }
 
 } // namespace
 
-// Shared with the threads, which can be in the middle of one when the pictures go.
+// What the threads share. Closing begins another one, and those in the middle of a picture end with theirs.
 struct Pictures::Work {
+    // An NSImage is for the main thread only.
+    struct Read {
+        std::string key;
+        std::optional<IconPixels> icon;
+        CGImage image;
+    };
     std::mutex mutex;
     std::deque<Wanted> wanted;
-    std::vector<std::pair<std::string, NSImage>> done;
+    std::vector<Read> done;
     size_t running = 0;
     bool told = false;
+    std::stop_source stop;
     Pictures* owner = nullptr; // for the main thread only
 };
 
@@ -54,7 +56,7 @@ Pictures::Pictures(std::function<void()> changed) : changed_(std::move(changed))
 }
 
 Pictures::~Pictures() {
-    closed();
+    work_->stop.request_stop();
     work_->owner = nullptr;
 }
 
@@ -67,34 +69,35 @@ NSImage Pictures::find(Source source, const std::string& of, int size) {
     work_->wanted.push_back({std::move(key), source, of, size});
     if (work_->running < threadCount) {
         ++work_->running;
-        threads_.emplace_back([work = work_](std::stop_token stop) { read(work, stop); });
+        std::thread([work = work_] { read(work); }).detach();
     }
     return {};
 }
 
-void Pictures::read(const std::shared_ptr<Work>& work, std::stop_token stop) {
+void Pictures::read(const std::shared_ptr<Work>& work) {
+    const std::stop_token stop = work->stop.get_token();
     const HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
     std::unique_lock lock(work->mutex);
-    while (!work->wanted.empty()) {
+    while (!work->wanted.empty() && !stop.stop_requested()) {
         const Wanted next = std::move(work->wanted.front());
         work->wanted.pop_front();
         lock.unlock();
-        NSImage made;
+        Work::Read made{.key = next.key};
         if (next.source == Source::icon) {
-            made = iconImage(next.of);
+            made.icon = readIcon(next.of);
         } else if (next.of.starts_with("https://") || next.of.starts_with("http://")) {
             const WebAnswer answer = fetch({.address = next.of}, stop);
             if (answer.status == 200)
-                made = image(CGImageSource(std::span(
+                made.image = image(CGImageSource(std::span(
                                  reinterpret_cast<const uint8_t*>(answer.body.data()), answer.body.size())),
                     next.size);
         } else {
-            made = image(CGImageSource(URL::fileURLWithPath(next.of)), next.size);
+            made.image = image(CGImageSource(URL::fileURLWithPath(next.of)), next.size);
         }
         lock.lock();
-        if (!made)
+        if (!made.icon && !made.image)
             continue;
-        work->done.emplace_back(next.key, std::move(made));
+        work->done.push_back(std::move(made));
         // Several that are done at nearly the same time are shown together.
         if (!std::exchange(work->told, true)) {
             DispatchQueue::main.async([work] {
@@ -110,34 +113,27 @@ void Pictures::read(const std::shared_ptr<Work>& work, std::stop_token stop) {
 }
 
 void Pictures::take() {
-    std::vector<std::pair<std::string, NSImage>> done;
+    std::vector<Work::Read> done;
     {
         const std::lock_guard lock(work_->mutex);
         done.swap(work_->done);
         work_->told = false;
     }
-    for (auto& [key, image] : done)
-        images_[key] = std::move(image);
+    for (Work::Read& each : done)
+        images_[each.key] = each.icon ? iconImage(std::move(*each.icon)) : NSImage(std::move(each.image));
     changed_();
 }
 
 void Pictures::closed() {
-    {
-        const std::lock_guard lock(work_->mutex);
-        for (const Wanted& each : work_->wanted)
-            images_.erase(each.key);
-        work_->wanted.clear();
-    }
+    work_->stop.request_stop();
+    work_->owner = nullptr;
+    work_ = std::make_shared<Work>();
+    work_->owner = this;
     std::erase_if(images_, [](const auto& each) {
         // Also those that could not be read, which can be different the next time. The size is between the colons of the
         // key.
         return !each.second || std::atoi(each.first.c_str() + 2) > IconStore::size;
     });
-    for (std::jthread& thread : threads_) {
-        thread.request_stop();
-        thread.detach();
-    }
-    threads_.clear();
 }
 
 } // namespace launcher

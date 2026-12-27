@@ -14,6 +14,7 @@
 #include <filesystem>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace launcher {
 namespace {
@@ -33,7 +34,10 @@ std::string keptPicture(const std::string& id, const DataPackageView& content, c
         if (std::filesystem::exists(file, error))
             return toUtf8(file.wstring());
     }
-    const auto stream = content.GetBitmapAsync().get().OpenReadAsync().get();
+    const auto reference = content.GetBitmapAsync().get();
+    const auto stream = reference ? reference.OpenReadAsync().get() : nullptr;
+    if (!stream)
+        return {};
     const auto size = static_cast<uint32_t>(stream.Size());
     winrt::Windows::Storage::Streams::Buffer buffer(size);
     const auto read = stream.ReadAsync(buffer, size, winrt::Windows::Storage::Streams::InputStreamOptions::None).get();
@@ -43,9 +47,18 @@ std::string keptPicture(const std::string& id, const DataPackageView& content, c
     return !bytes.empty() && replaceFile(file, bytes) ? toUtf8(file.wstring()) : "";
 }
 
+// None when Windows refuses.
+std::vector<ClipboardHistoryItem> historyItems() {
+    const auto result = Clipboard::GetHistoryItemsAsync().get();
+    if (!result || result.Status() != ClipboardHistoryItemsResultStatus::Success)
+        return {};
+    const auto items = result.Items();
+    return {begin(items), end(items)};
+}
+
 ClipboardHistoryItem entryNamed(const std::string& id) {
     const winrt::hstring wanted(toWide(id));
-    for (const ClipboardHistoryItem& item : Clipboard::GetHistoryItemsAsync().get().Items()) {
+    for (const ClipboardHistoryItem& item : historyItems()) {
         if (item.Id() == wanted)
             return item;
     }
@@ -60,7 +73,7 @@ ClipboardHistory clipboardHistory(const std::string& pictureFolder) {
         history.enabled = Clipboard::IsHistoryEnabled();
         if (!history.enabled)
             return;
-        for (const ClipboardHistoryItem& item : Clipboard::GetHistoryItemsAsync().get().Items()) {
+        for (const ClipboardHistoryItem& item : historyItems()) {
             // One that has gone meanwhile, or whose program does not hand it out, does not cost the others.
             try {
                 ClipboardEntry entry{.id = toUtf8(item.Id()), .time = winrt::clock::to_time_t(item.Timestamp())};

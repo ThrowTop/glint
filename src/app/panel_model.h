@@ -153,8 +153,8 @@ public:
     bool showActions();
     // Puts a command's word into the field, or lists the actions.
     void complete();
-    // Puts an earlier query into the field, or a later one again. False when there is none.
-    bool recall(bool earlier);
+    // Puts an earlier query into the field. False when there is none.
+    bool recall();
     // Marks the selected file and goes to the next row.
     bool mark();
     bool marking() const { return session_.marking(); }
@@ -180,6 +180,8 @@ private:
     void follow(size_t select);
     void openWith(std::string text);
     void leave();
+    void putAway();
+    void open(size_t row, size_t action);
     void watchBusy();
     const Row* previewed() const;
     // For what other threads and timers call back: it does nothing once the model is gone.

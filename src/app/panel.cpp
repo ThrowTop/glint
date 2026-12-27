@@ -257,9 +257,9 @@ bool Panel::key(const KeyPress& press) {
     }
     const auto page = static_cast<int>(model->visibleRows());
     if (press.key == KeyEquivalent::UpArrow)
-        return (!model->selected.get() && model->recall(true)) || (model->moveLines(-1), true);
+        return (!model->selected.get() && model->recall()) || (model->moveLines(-1), true);
     else if (press.key == KeyEquivalent::DownArrow)
-        return model->recall(false) || (model->moveLines(1), true);
+        model->moveLines(1);
     else if (press.key == KeyEquivalent::PageUp)
         model->move(-page);
     else if (press.key == KeyEquivalent::PageDown)
@@ -303,7 +303,7 @@ void Panel::list(const Session::Page& page, bool top, float height) {
             .subtitle = row.subtitle,
             .symbol = row.symbol,
             .color = row.color,
-            .accessory = actions ? shownShortcut(row.actions.front().shortcut) : row.accessory,
+            .accessory = actions && !row.actions.empty() ? shownShortcut(row.actions.front().shortcut) : row.accessory,
             .progress = row.progress,
             .marked = model->marked(row),
             .pinned = row.pinned,

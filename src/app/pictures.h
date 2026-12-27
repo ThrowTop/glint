@@ -42,13 +42,12 @@ private:
     };
     struct Work;
 
-    static void read(const std::shared_ptr<Work>& work, std::stop_token stop);
+    static void read(const std::shared_ptr<Work>& work);
     void take();
 
     std::function<void()> changed_;
     std::unordered_map<std::string, aui::NSImage> images_;
     std::shared_ptr<Work> work_;
-    std::vector<std::jthread> threads_;
 };
 
 } // namespace launcher
