@@ -29,6 +29,7 @@ glint.command("kill", about, function(query)
             accessory = glint.size(process.memory),
             file = process.path ~= "" and process.path or nil,
             symbol = "app",
+            preview = false,
             actions = {
                 { title = "End", symbol = "xmark", keepOpen = true, action = function() glint.endProcess(process.id, process.name) end },
             },

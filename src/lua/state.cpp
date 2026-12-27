@@ -2,6 +2,7 @@
 
 #include "core/store.h"
 #include "lua/json.h"
+#include "platform/windows_environment.h"
 
 #include <format>
 #include <optional>
@@ -28,6 +29,19 @@ void printArguments(lua_State* state) {
 int print(lua_State* state) {
     printArguments(state);
     return 0;
+}
+
+void pushVariable(lua_State* state, const char* name) {
+    if (const std::optional<std::string> value = environmentVariable(name))
+        lua_pushlstring(state, value->data(), value->size());
+    else
+        lua_pushnil(state);
+}
+
+// Lua's own has the values from the start of the process.
+int getVariable(lua_State* state) {
+    pushVariable(state, luaL_checkstring(state, 1));
+    return 1;
 }
 
 // Leaves the loaded file or a message on the stack.
@@ -88,6 +102,11 @@ LuaState::LuaState(std::filesystem::path folder, std::function<void(std::string)
     lua_pushlightuserdata(state_, this);
     lua_pushcclosure(state_, launcher::print, 1);
     lua_setglobal(state_, "print");
+
+    lua_getglobal(state_, "os");
+    lua_pushcfunction(state_, getVariable);
+    lua_setfield(state_, -2, "getenv");
+    lua_pop(state_, 1);
 
     lua_getglobal(state_, "package");
     lua_getfield(state_, -1, "loaders");

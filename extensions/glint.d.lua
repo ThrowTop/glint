@@ -270,7 +270,7 @@ function glint.start(title) end
 ---@return { shortcut: string, title: string }[]
 function glint.keys() end
 
----Starts Glint anew, with PATH and the other environment variables as they are now. What extensions are doing ends.
+---Starts Glint anew. What extensions are doing ends. Not needed after a change of PATH: Glint follows those by itself.
 function glint.restart() end
 
 ---Opens the settings window.

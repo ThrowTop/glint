@@ -20,6 +20,7 @@ Saves 8 pictures one after the other, about 30 ms apart, right after the key: pa
 ./tools/trial-panel.ps1 -Out C:/temp/settings -Window settings -Size 480,360
 Pictures of the settings window instead, at this size. {click 90,120} clicks in it, {point 90,120} only moves
 there. In the panel that counts only when the real pointer has moved too, because it asks Windows where that is. {wheel -5} scrolls down.
+{environment} tells it, and nobody else, that the environment variables have changed.
 #>
 param([Parameter(Mandatory)][string]$Out, [string[]]$Steps = @(), [int]$Wait = 500,
     [ValidateSet('panel', 'settings')][string]$Window = 'panel', [int[]]$Size,
@@ -86,6 +87,7 @@ public static class Trial {
     }
     [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr window, IntPtr dc, uint flags);
     [DllImport("user32.dll")] static extern bool PostMessageW(IntPtr window, uint message, IntPtr first, IntPtr second);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessageTimeoutW(IntPtr window, uint message, IntPtr first, string second, uint flags, uint time, out IntPtr result);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowExW(IntPtr parent, IntPtr after, string type, string title);
     [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr value);
 
@@ -153,7 +155,12 @@ public static class Trial {
                 foreach (Match part in Regex.Matches(step, @"\{([^}]+)\}|[^{]")) {
                     string name = part.Groups[1].Value;
                     if (name == "") PostMessageW(window, 0x0102, (IntPtr)part.Value[0], (IntPtr)1);
-                    else if (name.StartsWith("wheel ")) {
+                    else if (name == "environment") {
+                        // Of the windows on this desktop, so never the one in use.
+                        IntPtr answer, watch = FindWindowExW(IntPtr.Zero, IntPtr.Zero, "glint.environment", null);
+                        if (watch == IntPtr.Zero || SendMessageTimeoutW(watch, 0x001A, IntPtr.Zero, "Environment", 2, 2000, out answer) == IntPtr.Zero)
+                            throw new Exception("It does not hear of the environment");
+                    } else if (name.StartsWith("wheel ")) {
                         // This message has its place on the screen.
                         RECT all; GetWindowRect(window, out all);
                         PostMessageW(window, 0x020A, new IntPtr(int.Parse(name.Substring(6)) * 120 << 16),

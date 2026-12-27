@@ -1,5 +1,7 @@
 #include "platform/windows_shortcut.h"
 
+#include "platform/windows_environment.h"
+
 #include <windows.h>
 
 #include <algorithm>
@@ -55,6 +57,7 @@ Shortcut::Shortcut(std::function<void(Request)> requested) : requested_(std::mov
         SetWindowLongPtrW(window, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(&requested_));
         window_ = window;
         ready.release();
+        const EnvironmentWatch environment; // this thread receives messages, and AppleUIKit's does not
         MSG message;
         while (window && GetMessageW(&message, nullptr, 0, 0) > 0)
             DispatchMessageW(&message);

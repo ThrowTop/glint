@@ -62,6 +62,7 @@ One program, not elevated, that starts with Windows and stays running.
 | Part | Does |
 | --- | --- |
 | Shortcut | `RegisterHotKey`, Alt+Space as in Flow Launcher, on a thread that sleeps: AUI's main thread takes no window messages. Windows lets the program that gets the key take the focus. |
+| Environment | A hidden top-level window on the shortcut's thread hears that variables such as PATH have changed (message-only windows do not) and takes Windows' own over, about 2 ms. What Glint was given besides them stays (`windows_environment.cpp`). |
 | Panel | An AUI window without a frame: search field, results, glass. Made at the start, then only shown and hidden. |
 | Index | Start menu, Windows apps and settings pages, with their icons. Kept in memory and in a file for the next start. |
 | File names | One file for each drive in the cache folder, written after an answer. Read when files are searched, together with NTFS' own journal, which names the folders that changed since; only those are read again. Without a journal (not NTFS) everything is read each time. Files not written for 30 days go, and more than 3 million names are not saved. |

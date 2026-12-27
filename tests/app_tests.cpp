@@ -9,6 +9,7 @@
 #include "platform/windows_actions.h"
 #include "platform/windows_apps.h"
 #include "platform/windows_database.h"
+#include "platform/windows_environment.h"
 #include "platform/windows_files.h"
 #include "platform/windows_names.h"
 #include "platform/windows_program.h"
@@ -183,6 +184,99 @@ void testConfig() {
         "Flow's shortcuts, without those for beginnings of words");
     expect(taken.pins == std::vector<std::pair<std::string, std::string>>{{"cs", "Counter-Strike 2"}},
         "Flow's programs on top");
+}
+
+// With variables given to it: Windows' own are not changed.
+void testEnvironment() {
+    const Environment real = windowsEnvironment();
+    expect(real.contains(L"path") && real.contains(L"USERPROFILE"), "Windows' variables are read, whatever the case of a name");
+
+    SetEnvironmentVariableW(L"GLINT_DATA", L"C:\\trial");
+    SetEnvironmentVariableW(L"GLINT_T_GIVEN", L"given");
+    SetEnvironmentVariableW(L"GLINT_T_PATH", L"C:\\old");
+    SetEnvironmentVariableW(L"GLINT_T_GONE", L"here");
+    Environment windows = {{L"Glint_T_Path", L"C:\\old"}, {L"GLINT_T_GONE", L"here"}, {L"GLINT_DATA", L"C:\\other"}};
+    int reads = 0;
+    EnvironmentWatch watch([&] { ++reads; return windows; });
+    const HWND window = static_cast<HWND>(watch.window());
+    expect(window && GetAncestor(window, GA_PARENT) == GetDesktopWindow() && !IsWindowVisible(window),
+        "The window is a top-level one, which gets announcements, and hidden");
+    const auto announce = [&](const wchar_t* what) {
+        SendMessageW(window, WM_SETTINGCHANGE, 0, reinterpret_cast<LPARAM>(what));
+    };
+    const auto receive = [&] {
+        MSG message;
+        while (PeekMessageW(&message, window, 0, 0, PM_REMOVE))
+            DispatchMessageW(&message);
+    };
+    LuaState lua(root, [](std::string) {});
+    const auto is = [&](const std::string& name, std::optional<std::string> value) {
+        lua_getglobal(lua.get(), "os");
+        lua_getfield(lua.get(), -1, "getenv");
+        lua_pushstring(lua.get(), name.c_str());
+        lua_call(lua.get(), 1, 1);
+        const char* const text = lua_tostring(lua.get(), -1);
+        const bool same = value ? text && *value == text : !text;
+        lua_pop(lua.get(), 2);
+        return same && environmentVariable(name) == value;
+    };
+
+    const std::wstring longPath(5000, L'\u0416');
+    windows = {{L"GLINT_T_PATH", longPath}, {L"GLINT_T_NEW", L"new"}, {L"GLINT_T_EMPTY", L""}};
+    announce(nullptr);
+    announce(L"intl");
+    receive();
+    expect(reads == 1 && is("GLINT_T_PATH", "C:\\old"), "Another announcement changes nothing");
+
+    // Another thread reads meanwhile, and always gets a whole value.
+    std::atomic<bool> torn = false;
+    std::jthread reader([&](std::stop_token stop) {
+        while (!stop.stop_requested()) {
+            const auto path = environmentVariable("GLINT_T_PATH");
+            if (path != "C:\\old" && (!path || path->size() != 10000))
+                torn = true;
+        }
+    });
+    announce(L"Environment");
+    announce(L"Environment");
+    receive();
+    reader = {};
+    expect(!torn, "A reader on another thread gets a whole value");
+    expect(reads == 2, "Announcements in a row are one refresh");
+    expect(environmentVariable("GLINT_T_PATH").value_or("").size() == 10000, "A changed variable is changed, a long one too");
+    expect(is("GLINT_T_NEW", "new") && is("GLINT_T_EMPTY", ""), "New ones are added, an empty one too");
+    expect(is("GLINT_T_GONE", std::nullopt), "One that was removed goes");
+    expect(is("GLINT_T_GIVEN", "given") && is("GLINT_DATA", "C:\\trial"), "What Glint was given stays");
+
+    // What a started program finds.
+    wchar_t self[MAX_PATH] = L"";
+    GetModuleFileNameW(nullptr, self, MAX_PATH);
+    const auto started = [&](const char* name) {
+        return runForOutput({.program = toUtf8Text(self), .arguments = {"variable", name}}, {}, {}).output;
+    };
+    expect(started("GLINT_T_NEW").starts_with("new") && started("GLINT_T_GONE").starts_with("(none)"), "A started program has them");
+
+    // A program found on PATH, only since the change.
+    std::filesystem::create_directories(root / "tools");
+    std::filesystem::copy_file(self, root / "tools" / "glint-t-tool.exe");
+    const auto found = [] { return SearchPathW(nullptr, L"glint-t-tool.exe", nullptr, 0, nullptr, nullptr) > 0; };
+    expect(!found(), "A program outside PATH is not found");
+    windows[L"PATH"] = real.at(L"PATH") + L";" + (root / "tools").wstring();
+    announce(L"Environment");
+    receive();
+    expect(found() && runForOutput({.program = "glint-t-tool", .arguments = {"variable", "GLINT_T_NEW"}}, {}, {}).output.starts_with("new"),
+        "but is once its folder is in PATH");
+
+    const Environment last = windows;
+    windows.clear();
+    announce(L"Environment");
+    receive();
+    expect(is("GLINT_T_NEW", "new"), "Nothing goes when Windows' variables cannot be read");
+    windows = last;
+    windows.erase(L"GLINT_T_NEW");
+    announce(L"Environment");
+    receive();
+    expect(is("GLINT_T_NEW", std::nullopt), "One that came by a change can go again");
 }
 
 void testTimeLimit() {
@@ -949,6 +1043,7 @@ void testKill() {
     const auto rows = host.ask("kill launcher-test-VICTIM");
     expect(rows.size() == 1 && rows[0].title == "launcher-test-victim.exe" && rows[0].actions.size() == 1,
         "The program is listed");
+    expect(rows.size() == 1 && rows[0].opensPreview == false, "without a preview beside it");
     if (rows.size() == 1)
         host.run(rows[0]);
     expect(WaitForSingleObject(process.hProcess, 5000) == WAIT_OBJECT_0, "and ended");
@@ -1176,7 +1271,7 @@ void testBundled() {
 } // namespace
 
 int main(int count, char** arguments) {
-    constexpr std::pair<std::string_view, void (*)()> parts[] = {{"config", testConfig}, {"limit", testTimeLimit},
+    constexpr std::pair<std::string_view, void (*)()> parts[] = {{"config", testConfig}, {"environment", testEnvironment}, {"limit", testTimeLimit},
         {"extensions", testExtensions}, {"waiting", testWaiting}, {"session", testSession}, {"pages", testPages}, {"keys", testKeys},
         {"options", testOptions}, {"bundled", testBundled},
         {"files", testFiles}, {"names", testSavedNames}, {"command", testCommandLine}, {"database", testDatabase}, {"processes", testProcesses}, {"apps", testApps},
@@ -1185,6 +1280,11 @@ int main(int count, char** arguments) {
     // What the kill part starts and ends.
     if (name == "wait") {
         Sleep(20000);
+        return 0;
+    }
+    // What the environment part starts.
+    if (count == 3 && std::string_view(arguments[1]) == "variable") {
+        std::println("{}", environmentVariable(arguments[2]).value_or("(none)"));
         return 0;
     }
     // What the waiting part starts: its argument, then its input, and a number of its own.
@@ -1197,7 +1297,7 @@ int main(int count, char** arguments) {
     const auto part = std::ranges::find(parts, name, &std::pair<std::string_view, void (*)()>::first);
     if (part == std::end(parts)) {
         std::println(
-            "Name a part: config, limit, extensions, waiting, session, pages, processes, kill, folder, windows");
+            "Name a part: config, environment, limit, extensions, waiting, session, pages, processes, kill, folder, windows");
         return 2;
     }
     if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED)))
