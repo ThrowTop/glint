@@ -2,13 +2,17 @@
 
 #include <condition_variable>
 #include <cstdint>
+#include <filesystem>
 #include <memory>
 #include <mutex>
 #include <stop_token>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace launcher {
+
+struct FileNames;
 
 struct FoundFile {
     std::string path;
@@ -17,10 +21,11 @@ struct FoundFile {
     int64_t time = 0; // of the last change, in seconds since 1970
 };
 
-// Finds files by name. It reads all names from the disk at the first search, which takes under a second for some hundred
-// thousand files, and keeps them until it is told to forget: so nothing has to watch the disk or keep an index.
+// Finds files by name. The names are in memory from the first search until it is told to forget. With a cache folder they
+// also stay on the disk, and only folders that changed since are read again: nothing has to watch the drives.
 class FileSearch {
 public:
+    explicit FileSearch(std::filesystem::path cache = {});
     // The best first. Every word has to be in the name, or in the path where it has a "\". Without folders all drives,
     // without what Windows and programs keep for themselves. Of the one that is newest when there is no text.
     std::vector<FoundFile> find(
@@ -29,15 +34,17 @@ public:
     void forget();
 
 private:
-    struct Names;
-    static std::shared_ptr<const Names> read(const std::vector<std::wstring>& folders, std::stop_token stop);
+    using Names = std::vector<std::shared_ptr<const FileNames>>; // one for each drive or folder
+    Names read(const std::vector<std::wstring>& folders, std::stop_token stop);
 
     std::mutex mutex_;
     std::condition_variable_any ready_;
     bool reading_ = false;
     std::stop_source reader_;
     std::vector<std::string> folders_;
-    std::shared_ptr<const Names> names_;
+    Names names_;
+    const std::filesystem::path cache_;
+    std::jthread saver_; // only used by the one that reads
 };
 
 } // namespace launcher

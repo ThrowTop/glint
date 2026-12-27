@@ -60,9 +60,6 @@ works. **At the end Glint runs again without `GLINT_DATA`.**
 
 ## Waiting for the owner
 
-- Whether `f` may keep the names of all files on disk (in `%LOCALAPPDATA%\glint`), so it answers at once and reads the drives anew
-  only when that list is older than about 10 minutes. Now each opening that searches files costs about 4 s of CPU time. Proposed,
-  recommended, not answered. A new file could be missing for a moment.
 - Making the repository public, then the first release: `gh workflow run release.yml`. Private until the owner says so; AUI stays private.
   The whole workflow has passed with `-f publish=false` (30e235a). What came later is not pushed, and `aui.rev` names a commit of
   AUI that is not on GitHub: both have to be pushed first, with the owner's leave.

@@ -10,6 +10,7 @@
 #include "platform/windows_apps.h"
 #include "platform/windows_database.h"
 #include "platform/windows_files.h"
+#include "platform/windows_names.h"
 #include "platform/windows_program.h"
 
 #include <windows.h>
@@ -782,6 +783,79 @@ void testFiles() {
     expect(search.find("file 12", folders, 100, {}).size() == 13, "It also is after being told to forget");
 }
 
+// The saved names, brought up to date, are the same as reading everything.
+void testSavedNames() {
+    namespace fs = std::filesystem;
+    const fs::path top = root / "tree", saved = root / "cache" / "tree.names";
+    for (int i = 0; i < 200; ++i)
+        replaceFile(top / std::format("a{}", i % 5) / std::format("b{}", i % 20) / std::format("Ünï {}.txt", i), "x");
+    const auto paths = [](const FileNames& names) {
+        std::vector<std::wstring> all;
+        for (uint32_t i = 0; i < names.entries.size(); ++i)
+            all.push_back(std::format(L"{} {} {}", names.path(i), names.entries[i].size, names.entries[i].time));
+        std::ranges::sort(all);
+        return all;
+    };
+    const auto same = [&](const ReadNames& read) { return paths(*read.names) == paths(*readNames(top.wstring(), {}, {}).names); };
+
+    ReadNames first = readNames(top.wstring(), saved, {});
+    if (!first.names->journal) {
+        std::println("This drive has no journal");
+        return;
+    }
+    expect(first.save && first.folders == 26 && same(first), "Everything is read the first time");
+    expect(saveNames(saved, *first.names), "and saved");
+    const ReadNames again = readNames(top.wstring(), saved, {});
+    expect(!again.save && again.folders == 0 && same(again), "Nothing is read when nothing changed");
+
+    replaceFile(top / "a0" / "b0" / "new.txt", "123");
+    replaceFile(top / "a0" / "b5" / "deep" / "er" / "new.txt", "123");
+    replaceFile(top / "a1" / "b1" / "Ünï 1.txt", "longer");
+    fs::remove(top / "a1" / "b1" / "Ünï 21.txt");
+    fs::remove_all(top / "a1" / "b6");
+    fs::rename(top / "a2", top / "renamed");
+    fs::rename(top / "a3" / "b3", top / "a4" / "moved");
+    fs::rename(top / "a3" / "b8", top / "renamed" / "b2" / "b8");
+    SetFileAttributesW((top / "a4" / "b4").c_str(), FILE_ATTRIBUTE_HIDDEN);
+    const ReadNames later = readNames(top.wstring(), saved, {});
+    expect(same(later) && later.folders < 20, "Only what changed is read, and it is right");
+    expect(saveNames(saved, *later.names) && same(readNames(top.wstring(), saved, {})), "also after saving it again");
+    const auto deep = std::ranges::count_if(paths(*later.names), [](const auto& path) { return path.contains(L"er\\new.txt"); });
+    expect(deep == 1, "New folders are read to the bottom");
+
+    std::string content = *readFile(saved);
+    for (const size_t size : {size_t(5), size_t(40), content.size() / 2}) {
+        replaceFile(saved, content.substr(0, size));
+        const ReadNames read = readNames(top.wstring(), saved, {});
+        expect(read.save && same(read), "A damaged file is not used");
+    }
+    fs::rename(top, root / "another");
+    replaceFile(saved, content);
+    replaceFile(top / "one.txt", "x");
+    expect(readNames(top.wstring(), saved, {}).names->entries.size() == 2, "Another folder of that name is read anew");
+
+    if (GetEnvironmentVariableW(L"GLINT_MEASURE", nullptr, 0))
+        for (const std::wstring& drive : fixedDrives())
+            for (int i = 0; i < 3; ++i) {
+                const fs::path file = root / "cache" / std::format("{}.names", drive[0] == L'C' ? "c" : "d");
+                const auto cpu = [] {
+                    FILETIME a, b, kernel, user;
+                    GetProcessTimes(GetCurrentProcess(), &a, &b, &kernel, &user);
+                    return (kernel.dwLowDateTime + user.dwLowDateTime) / 10000;
+                };
+                const auto before = cpu();
+                const auto start = std::chrono::steady_clock::now();
+                const ReadNames read = readNames(drive, file, {});
+                const double reading = seconds(start) * 1000;
+                const auto used = cpu() - before;
+                const auto middle = std::chrono::steady_clock::now();
+                if (!i)
+                    saveNames(file, *read.names);
+                std::println("{} entries, {} folders read in {:.0f} ms ({} CPU), saved in {:.0f} ms, {} KB", read.names->entries.size(),
+                    read.folders, reading, used, seconds(middle) * 1000, fs::file_size(file) / 1024);
+            }
+}
+
 void testCommandLine() {
     expect(commandLine({"-d", "C:\\a b\\", "say \"x\"", ""}) == R"(-d "C:\a b\\" "say \"x\"" "")",
         "Arguments are quoted as programs take them apart");
@@ -1074,7 +1148,7 @@ int main(int count, char** arguments) {
     constexpr std::pair<std::string_view, void (*)()> parts[] = {{"config", testConfig}, {"limit", testTimeLimit},
         {"extensions", testExtensions}, {"waiting", testWaiting}, {"session", testSession}, {"pages", testPages}, {"keys", testKeys},
         {"options", testOptions}, {"bundled", testBundled},
-        {"files", testFiles}, {"command", testCommandLine}, {"database", testDatabase}, {"processes", testProcesses}, {"apps", testApps},
+        {"files", testFiles}, {"names", testSavedNames}, {"command", testCommandLine}, {"database", testDatabase}, {"processes", testProcesses}, {"apps", testApps},
         {"kill", testKill}, {"folder", testDataFolder}, {"windows", testWindows}};
     const std::string_view name = count == 2 ? arguments[1] : "";
     // What the kill part starts and ends.

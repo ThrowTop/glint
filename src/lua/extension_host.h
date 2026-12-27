@@ -156,9 +156,9 @@ public:
     using Settings = std::map<std::string, std::string>;
 
     // Every folder in these with an init.lua is an extension; a later one replaces an earlier one of the same name. The
-    // storage folder is for what they save. The config.lua beside it is an extension too when it has commands.
+    // storage folder is for what they save, the cache for the names of files. The config.lua beside it is an extension too when it has commands.
     ExtensionHost(std::vector<std::filesystem::path> folders, std::filesystem::path storage, Settings settings,
-        Callbacks callbacks, Settings launcherSettings = {});
+        Callbacks callbacks, Settings launcherSettings = {}, std::filesystem::path cache = {});
     // Ends what is running and waits for it.
     ~ExtensionHost();
 

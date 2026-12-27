@@ -159,10 +159,11 @@ std::pair<std::string, std::string> splitCommand(std::string_view text) {
 
 ExtensionHost::ExtensionHost(
     std::vector<std::filesystem::path> folders, std::filesystem::path storage, Settings settings, Callbacks callbacks,
-    Settings launcherSettings)
+    Settings launcherSettings, std::filesystem::path cache)
     : folders_(std::move(folders)),
       storage_(std::move(storage)),
       settings_(std::move(settings)),
+      files_(std::move(cache)),
       callbacks_(std::move(callbacks)),
       launcherSettings_(std::move(launcherSettings)),
       thread_([this] { work(); }) {}

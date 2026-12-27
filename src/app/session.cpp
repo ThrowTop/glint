@@ -524,7 +524,7 @@ void Session::startExtensions() {
                     });
                 },
         },
-        settingsOf(config_));
+        settingsOf(config_), folders_.cache / L"files");
     tellSettings();
     ask(top());
 }
