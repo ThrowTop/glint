@@ -2,8 +2,10 @@
 --
 -- "ssh name" lists the hosts of ~/.ssh/config. Enter opens a terminal there; another name is taken as it is.
 
+local shell = glint.option("shell", { title = "Shell there", about = "Such as pwsh; empty for the one the machine gives", default = "" })
+
 local function connect(host)
-    return function() glint.run("ssh", { "--", host }) end
+    return function() glint.run("ssh", shell == "" and { "--", host } or { "-t", "--", host, shell }) end
 end
 
 glint.command("ssh", { title = "SSH", subtitle = "Open a terminal on another machine", symbol = "server.rack" },

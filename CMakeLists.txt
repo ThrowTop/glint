@@ -61,9 +61,10 @@ set_target_properties(launcher PROPERTIES OUTPUT_NAME glint)
 set_source_files_properties(src/app/glint.rc PROPERTIES COMPILE_DEFINITIONS
     "GLINT_VERSION=${PROJECT_VERSION_MAJOR},${PROJECT_VERSION_MINOR},${PROJECT_VERSION_PATCH},0;GLINT_VERSION_TEXT=\"${PROJECT_VERSION}\"")
 
-# The extensions that come with the launcher, beside it.
+# The extensions that come with the launcher, beside it. Anew each time, so one that was taken out goes there too.
 add_custom_target(launcher_extensions ALL
-    COMMAND "${CMAKE_COMMAND}" -E copy_directory_if_different
+    COMMAND "${CMAKE_COMMAND}" -E rm -rf "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/extensions"
+    COMMAND "${CMAKE_COMMAND}" -E copy_directory
         "${CMAKE_CURRENT_SOURCE_DIR}/extensions" "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/extensions")
 
 function(launcher_test_program name)

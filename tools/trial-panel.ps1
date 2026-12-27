@@ -4,8 +4,8 @@ Pictures of the panel without disturbing whoever uses the PC: a trial copy of th
 that is never shown, with its own data, and gets its keys as messages to its window. No real key or click, no focus taken.
 The one in use goes on. What it does to the PC is real all the same: do not press Enter on what changes something.
 
-Once closed, by an action too, it does not open again there: start another. Keys with Ctrl, Alt or Shift cannot be given
-this way; a letter right after such a key is lost, so send it twice. Times are not those of the real screen (test-panel.ps1).
+Once closed, by an action too, it does not open again there: start another. {ctrl+g} holds Ctrl for one key.
+A letter right after a key that was handled is lost, so send it twice. Times are not those of the real screen (test-panel.ps1).
 
 .EXAMPLE
 ./tools/trial-panel.ps1 -Out C:/temp/panel -Steps 'note', '{down}', '{f1}'
@@ -59,6 +59,30 @@ public static class Trial {
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out RECT rect);
     [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, IntPtr process);
+    [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+    [DllImport("user32.dll")] static extern bool AttachThreadInput(uint from, uint to, bool attach);
+    [DllImport("user32.dll")] static extern bool SetKeyboardState(byte[] state);
+
+    // With Ctrl, Alt or Shift: messages do not say that these are held, so the window's thread is given that state.
+    static void PressHeld(IntPtr window, string[] parts) {
+        var state = new byte[256]; bool alt = false;
+        for (int i = 0; i < parts.Length - 1; ++i) {
+            if (parts[i] == "alt") alt = true;
+            state[parts[i] == "ctrl" ? 0x11 : parts[i] == "alt" ? 0x12 : 0x10] = 0x80;
+            state[parts[i] == "ctrl" ? 0xA2 : parts[i] == "alt" ? 0xA4 : 0xA0] = 0x80;
+        }
+        string last = parts[parts.Length - 1];
+        int key = keys.ContainsKey(last) ? keys[last] : last == "space" ? 0x20 : last == "," ? 0xBC : char.ToUpper(last[0]);
+        uint mine = GetCurrentThreadId(), its = GetWindowThreadProcessId(window, IntPtr.Zero);
+        AttachThreadInput(mine, its, true);
+        SetKeyboardState(state);
+        PostMessageW(window, alt ? 0x0104u : 0x0100u, (IntPtr)key, (IntPtr)(alt ? 0x20000001 : 1));
+        Thread.Sleep(80);
+        SetKeyboardState(new byte[256]);
+        PostMessageW(window, alt ? 0x0105u : 0x0101u, (IntPtr)key, new IntPtr(unchecked((int)0xC0000001)));
+        AttachThreadInput(mine, its, false);
+    }
     [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr window, IntPtr dc, uint flags);
     [DllImport("user32.dll")] static extern bool PostMessageW(IntPtr window, uint message, IntPtr first, IntPtr second);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowExW(IntPtr parent, IntPtr after, string type, string title);
@@ -141,6 +165,8 @@ public static class Trial {
                         PostMessageW(window, 0x0201, (IntPtr)1, place);
                         Thread.Sleep(50);
                         PostMessageW(window, 0x0202, IntPtr.Zero, place);
+                    } else if (name.IndexOf('+') > 0) {
+                        PressHeld(window, name.Split('+'));
                     } else {
                         PostMessageW(window, 0x0100, (IntPtr)keys[name], (IntPtr)1);
                         PostMessageW(window, 0x0101, (IntPtr)keys[name], new IntPtr(unchecked((int)0xC0000001)));

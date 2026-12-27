@@ -8,6 +8,17 @@ local licenses = require("licenses")
 local function field(content, name) return content:match('"' .. name .. '"%s+"([^"]*)"') end
 
 local steam = licenses.steamFolder()
+local browser = glint.option("pages", { title = "Pages open in", choices = { { "browser", "Browser" }, { "steam", "Steam" } }, default = "browser" }) == "browser"
+
+-- Both ways to look at a game, the one that is wanted first. Steam itself takes seconds.
+local function pages(id, yours)
+    local store = { title = "Store Page", symbol = "globe", action = function() glint.open("https://store.steampowered.com/app/" .. id) end }
+    local client = { title = "Show in Steam", symbol = "macwindow",
+        action = function() glint.open((yours and "steam://nav/games/details/" or "steam://store/") .. id) end }
+    local first, second = browser and store or client, browser and client or store
+    first.shortcut = "ctrl+o"
+    return first, second
+end
 
 -- The wide picture of a game, somewhere below its folder in Steam's own cache.
 local function cover(id)
@@ -55,10 +66,10 @@ end
 
 local function rowOf(game)
     local function open(address) return function() glint.open(address) end end
+    local first, second = pages(game.id, true)
     return { title = game.name, icon = game.picture, symbol = "gamecontroller", accessory = game.state, actions = {
         { title = "Play", symbol = "play", action = open("steam://rungameid/" .. game.id) },
-        { title = "Show in Steam", symbol = "macwindow", action = open("steam://nav/games/details/" .. game.id) },
-        { title = "Store Page", symbol = "globe", shortcut = "ctrl+o", action = open("https://store.steampowered.com/app/" .. game.id) },
+        first, second,
         { title = "Game's Folder", symbol = "folder", action = open(game.folder) },
         { title = "Uninstall", symbol = "trash", action = open("steam://uninstall/" .. game.id) },
     } }
@@ -86,11 +97,9 @@ glint.command("play", { title = "Games", subtitle = "On Steam, with their covers
             local price = game.price and ("$%.2f"):format(game.price.final / 100) or "Free"
             local page = "https://store.steampowered.com/app/" .. game.id
             local yours = owned[game.id]
+            local first, second = pages(game.id, yours)
             local row = { title = game.name, accessory = yours or price, icon = game.tiny_image, symbol = "cube", actions = {
-                { title = "Show in Steam", symbol = "macwindow", action = function()
-                    glint.open((yours and "steam://nav/games/details/" or "steam://store/") .. game.id)
-                end },
-                { title = "Store Page", symbol = "globe", shortcut = "ctrl+o", action = function() glint.open(page) end },
+                first, second,
                 { title = "Copy Address", symbol = "doc.on.doc", shortcut = "ctrl+shift+c", action = function() glint.copy(page) end },
             } }
             if yours then
