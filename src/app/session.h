@@ -61,6 +61,8 @@ struct Row {
     double progress = -1; // 0 to 1
     bool pinned = false;
     bool running = false;
+    // Enter only shows the actions, so what is hard to take back needs a second one.
+    bool asks = false;
     // The first is what Enter does; the right arrow shows them all.
     std::vector<RowAction> actions;
 

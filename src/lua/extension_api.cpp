@@ -75,6 +75,8 @@ int item(lua_State* state) {
     lua_getfield(state, 1, "action");
     luaL_argcheck(state, lua_isfunction(state, -1), 1, "needs an action");
     const int function = luaL_ref(state, LUA_REGISTRYINDEX);
+    lua_getfield(state, 1, "confirm");
+    const bool confirm = lua_toboolean(state, -1);
     lua_settop(state, 1);
     Extension& extension = extensionOf(state);
     extension.items.push_back({.extension = extension.name,
@@ -84,6 +86,7 @@ int item(lua_State* state) {
         .symbol = stringField(state, "symbol"),
         .iconOf = stringField(state, "iconOf"),
         .words = stringField(state, "words"),
+        .confirm = confirm,
         .index = extension.index});
     return 0;
 }

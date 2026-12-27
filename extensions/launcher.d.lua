@@ -37,6 +37,7 @@
 ---@field symbol? string
 ---@field iconOf? string
 ---@field words? string More words that find it.
+---@field confirm? boolean Enter asks before it does it.
 
 ---@class launcher.About
 ---@field title? string

@@ -22,8 +22,12 @@ local function key(code)
     end
 end
 
+local risky = { ["Restart"] = true, ["Restart to Firmware"] = true, ["Shut Down"] = true, ["Sign Out"] = true,
+    ["Empty Recycle Bin"] = true, ["Restart Explorer"] = true }
+
 local function item(title, symbol, words, action, subtitle)
-    launcher.item { title = title, symbol = symbol, words = words, action = action, subtitle = subtitle or "System" }
+    launcher.item { title = title, symbol = symbol, words = words, action = action, subtitle = subtitle or "System",
+        confirm = risky[title] }
 end
 
 item("Launcher Settings", "gearshape", "preferences options config", launcher.openSettings, "Launcher")

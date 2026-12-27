@@ -221,7 +221,7 @@ void Panel::list(const Session::Page& page, bool top, float height) {
             .progress = row.progress,
             .pinned = row.pinned,
             .running = row.running,
-            .more = rows.size() == selected && row.actions.size() > 1});
+            .more = rows.size() == selected && (row.actions.size() > 1 || row.asks)});
     }
     ScrollViewReader([&](ScrollViewProxy proxy) {
         ScrollView([&] {

@@ -273,9 +273,10 @@ Row Session::rowFor(const Item& item) const {
         }
         if (row.symbol.empty())
             row.symbol = "puzzlepiece.extension";
-        if (command != commands_.end() && command->keyword.empty())
-            row.actions.push_back({ActionKind::item, "Do It", "arrow.right"});
-        else
+        if (command != commands_.end() && command->keyword.empty()) {
+            row.asks = command->confirm;
+            row.actions.push_back({ActionKind::item, row.asks ? item.title : "Do It", "arrow.right"});
+        } else
             row.actions.push_back({ActionKind::command, "Use", "arrow.right"});
     } else if (const OpenWindow* const window = windowOf(item)) {
         row.running = true;
@@ -355,10 +356,10 @@ Row Session::rowFor(const Activity& activity) const {
     case Activity::State::done: row.symbol = "checkmark.circle"; break;
     case Activity::State::failed: row.symbol = "exclamationmark.triangle"; break;
     }
-    if (activity.state == Activity::State::running)
+    if (activity.state == Activity::State::running) {
+        row.asks = true;
         row.actions.push_back({ActionKind::stopActivity, "Stop", "stop.circle"});
-    else
-{
+    } else {
         if (!activity.file.empty()) {
             row.iconOf = activity.file;
             // As a file from an alias, so it opens and shows like one.
@@ -512,7 +513,8 @@ void Session::push(Page page) {
 }
 
 bool Session::showActions(size_t row) {
-    if (top().kind == Page::Kind::actions || row >= rows().size() || rows()[row].actions.size() < 2)
+    if (top().kind == Page::Kind::actions || row >= rows().size() ||
+        (rows()[row].actions.size() < 2 && !rows()[row].asks))
         return false;
     push({.title = "Actions", .origin = rows()[row], .left = row, .kind = Page::Kind::actions});
     return true;
@@ -546,6 +548,8 @@ std::optional<size_t> Session::actionWith(size_t row, std::string_view shortcut)
 bool Session::staysOpen(size_t rowIndex, size_t actionIndex) const {
     if (rowIndex >= rows().size() || actionIndex >= rows()[rowIndex].actions.size())
         return true;
+    if (rows()[rowIndex].asks && !actionIndex)
+        return true;
     const RowAction& action = rows()[rowIndex].actions[actionIndex];
     switch (action.kind) {
     case ActionKind::pin:
@@ -564,6 +568,8 @@ bool Session::staysOpen(size_t rowIndex, size_t actionIndex) const {
 bool Session::act(size_t rowIndex, size_t actionIndex) {
     if (rowIndex >= rows().size() || actionIndex >= rows()[rowIndex].actions.size())
         return false;
+    if (rows()[rowIndex].asks && !actionIndex)
+        return showActions(rowIndex);
     // Copies, because the rows change.
     const RowAction action = rows()[rowIndex].actions[actionIndex];
     if (top().kind != Page::Kind::actions)

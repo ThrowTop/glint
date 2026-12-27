@@ -68,6 +68,7 @@ struct ExtensionCommand {
     std::string symbol;
     std::string iconOf;
     std::string words; // more that find it
+    bool confirm = false;
     size_t index = 0;  // of the extension
     bool operator==(const ExtensionCommand&) const = default;
 };
