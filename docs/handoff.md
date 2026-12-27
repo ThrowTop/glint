@@ -41,4 +41,4 @@ end start it again without the variable.**
 
 ## Waiting for AUI
 
-Nothing.
+The scroll edge effect under a title bar (settings window): row in its `aui-notes.md`, not blocking.
