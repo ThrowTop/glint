@@ -17,8 +17,12 @@ What is being worked on, so a new or compacted session can go on. Rewrite it wit
 Built and seen in trials: settings of extensions (`glint.option`), other keywords, Modify and Revert to Original, pills for what is
 going on, Lua with colors. Global shortcuts of extensions were tested without pressing them.
 
-A pill for `beam`: `beam send` prints its progress only to a terminal (`src/main.cpp` in `C:\custom\code\beam`), so it needs a
-change there first, and the extension then reads the lines. Not decided by the owner yet.
+Pills show only while the panel is open: the owner wants it so, a glance by opening it. One for `beam` comes when the owner has
+changed beam (`beam send` prints its progress only to a terminal, `src/main.cpp` in `C:\custom\code\beam`).
+
+`play` reads which games are owned from Steam's own files (`extensions/games/licenses.lua`); a new form of them gives no "Owned".
+
+The owner deletes `C:\custom\code\launcher` and the T3 project "launcher" after the next restart.
 
 The queue, from the top. Everything up to the core customization (sizes, hotkeys that run, recall, `?`) is built.
 
@@ -47,9 +51,6 @@ works. **At the end Glint runs again without `GLINT_DATA`.**
 ## For the owner to decide
 
 - The data folder `C:\custom\config\launcher` could be called `glint` too.
-- Its `extensions` folder has copies of `beam` and `extensions` that take the place of those that come with Glint. The one of
-  `extensions` is an older version, so its fixes do not arrive. Revert to Original in the settings does it, if they are not there
-  on purpose.
 - The tray icon is a magnifying glass: AUI takes only symbols there. Our own picture would be a request.
 - `./dev.ps1 install` puts Glint in its own place, so that a build does not close the one in use.
 - Whether HyprWin covers window halves; then the extension `layout` can go.
@@ -60,5 +61,5 @@ works. **At the end Glint runs again without `GLINT_DATA`.**
 
 ## Waiting for AUI
 
-- A window that shows without taking the focus, for the pills while the panel is closed (`docs/aui-notes.md`, 2026-12-27).
+- Scrolling to a row of a `Form`: Modify moves the extension to the top of the page, and the page should scroll there too.
 - `DisclosureGroup` and a Lua grammar; not blocking. Ours: `src/app/settings_window.cpp`, `src/app/lua_syntax.cpp`.

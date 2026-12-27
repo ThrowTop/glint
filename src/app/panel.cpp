@@ -58,6 +58,7 @@ struct RowView {
         std::string title, subtitle, symbol, color, accessory;
         double progress = -1;
         bool marked = false, pinned = false, running = false, more = false;
+        bool chevron = false; // the room for it, so that nothing moves when another row is selected
         bool selected = false; // only told where it changes a color
         bool operator==(const Props&) const = default;
     } props;
@@ -103,10 +104,11 @@ struct RowView {
                     Image({.systemName = "checkmark.circle.fill"}).foregroundStyle(Color::Accent);
                 if (props.pinned)
                     Image({.systemName = "pin.fill"}).font(Font::system(11)).foregroundStyle(secondary());
-                if (props.more)
+                if (props.chevron)
                     Image({.systemName = "chevron.right"})
                         .font(Font::system(11, Font::Weight::Semibold))
-                        .foregroundStyle(secondary());
+                        .foregroundStyle(secondary())
+                        .opacity(props.more ? 1 : 0);
             })
             .foregroundStyle(own() ? ShapeStyle(*own()) : text(look))
             .padding(Edge::Set::Horizontal, 10)
@@ -181,7 +183,7 @@ struct TileView {
         Look look;
         size_t index, columns;
         NSImage image;
-        std::string title, symbol, color;
+        std::string title, symbol, color, accessory;
         bool operator==(const Props&) const = default;
     } props;
 
@@ -202,7 +204,19 @@ struct TileView {
                             .clipShape(RoundedRectangle{look.rowRadius - 4});
                     else
                         picture(props.image, props.symbol, std::min(width, height) * 0.68f, secondary(look));
-                }).frame({.width = width - 8, .height = height - 8 - (named ? Look::tileCaption : 0)});
+                })
+                    .frame({.width = width - 8, .height = height - 8 - (named ? Look::tileCaption : 0)})
+                    .overlay(Alignment::BottomTrailing, [&] {
+                        if (named && !props.accessory.empty())
+                            Text(props.accessory)
+                                .font(face(props.model, 10, Font::Weight::Medium))
+                                .foregroundStyle(Color::White)
+                                .lineLimit(1)
+                                .padding(Edge::Set::Horizontal, 6)
+                                .padding(Edge::Set::Vertical, 2)
+                                .background(Color::Black.withOpacity(0.65), Capsule{})
+                                .padding(5);
+                    });
                 if (named)
                     Text(props.title)
                         .font(face(props.model, 11))
@@ -334,6 +348,8 @@ void Panel::list(const Session::Page& page, bool top, float height) {
     // By place, not by item: with every letter the rows are other ones, at once and without moving.
     std::vector<RowView::Props> rows;
     const bool actions = page.kind == Session::Page::Kind::actions;
+    const auto more = [](const Row& row) { return row.actions.size() > 1 || row.asks; };
+    const bool chevron = std::ranges::any_of(page.rows, more);
     for (const Row& row : page.rows) {
         rows.push_back({.model = model,
             .look = look,
@@ -348,7 +364,8 @@ void Panel::list(const Session::Page& page, bool top, float height) {
             .marked = model->marked(row),
             .pinned = row.pinned,
             .running = row.running,
-            .more = rows.size() == selected && (row.actions.size() > 1 || row.asks),
+            .more = rows.size() == selected && more(row),
+            .chevron = chevron,
             .selected = !look.highlightText.empty() && rows.size() == selected});
     }
     ScrollViewReader([&](ScrollViewProxy proxy) {
@@ -369,7 +386,11 @@ void Panel::list(const Session::Page& page, bool top, float height) {
         })
             .safeAreaInset(VerticalEdge::Bottom, {.spacing = 0}, edgeRoom)
             .frame({.height = height})
-            .onChange(selected, [proxy](size_t, size_t now) { proxy.scrollTo(now); })
+            // Not for the pointer: the rows would move away below it.
+            .onChange(selected, [proxy, model](size_t, size_t now) {
+                if (!model->pointed())
+                    proxy.scrollTo(now);
+            })
             // The pages below lie to the left, and the top one comes from the right and goes there.
             .offset(top ? 0 : -(look.inside()))
             .opacity(top ? 1 : 0)
@@ -395,7 +416,8 @@ void Panel::tiles(const Session::Page& page, bool top, float height) {
             .image = model->tile(row),
             .title = row.title,
             .symbol = row.symbol,
-            .color = row.color});
+            .color = row.color,
+            .accessory = row.accessory});
     }
     const float width = look.tileWidth(columns), tall = look.tileHeight(columns);
     const size_t line = selected / columns;
@@ -421,7 +443,10 @@ void Panel::tiles(const Session::Page& page, bool top, float height) {
         })
             .safeAreaInset(VerticalEdge::Bottom, {.spacing = 0}, edgeRoom)
             .frame({.height = height})
-            .onChange(line, [proxy](size_t, size_t now) { proxy.scrollTo(now); })
+            .onChange(line, [proxy, model](size_t, size_t now) {
+                if (!model->pointed())
+                    proxy.scrollTo(now);
+            })
             .offset(top ? 0 : -(look.inside()))
             .opacity(top ? 1 : 0)
             .transition(Transition::move(Edge::Set::Trailing).combined(Transition::opacity));

@@ -28,7 +28,7 @@ end)
   or button. What is changed there goes to `settings.lua`; `config.lua` counts before it.
 - The owner can give a command another keyword, in the box beside the switch or with
   `glint.extension("ask", { keywords = { ask = "claude" } })`. The extension does not notice. The window says when another one has it too.
-- Modify copies an extension that came with the launcher into the owner's folder, where it counts instead; Revert to Original
+- Modify (below an extension's settings) copies an extension that came with the launcher into the owner's folder, where it counts instead, and opens it in the editor; Revert to Original
   puts the copy into the recycle bin.
 - `preview = { text = "...", code = "lua" }` shows Lua with colors.
 - `glint.settings` are the launcher's own: reading a field gives what counts now, writing one changes it as the settings

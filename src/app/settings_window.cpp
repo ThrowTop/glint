@@ -124,7 +124,13 @@ void SettingsWindow::general() {
                                     }));
     });
     Section("Data", [&] {
-        LabeledContent([&] { Button("Choose…", [this] { choosingFolder = true; }); },
+        LabeledContent(
+            [&] {
+                HStack({.spacing = 8}, [&] {
+                    Button("Open", [model] { openItem(toUtf8(std::filesystem::path(model->folders().data).make_preferred().wstring()), OpenMode::normal); });
+                    Button("Choose…", [this] { choosingFolder = true; });
+                });
+            },
             [&] {
                 Text("Folder");
                 Text(toUtf8(std::filesystem::path(model->folders().data).make_preferred().wstring()));
@@ -577,33 +583,28 @@ void SettingsWindow::extension(size_t index) {
         if (!each.other.empty())
             Text(std::format("\"{}\" also calls {}.", each.now, each.other)).foregroundStyle(ShapeStyle::Secondary).padding(Edge::Set::Leading, inset);
     }
-    LabeledContent(
-        [&] {
-            HStack({.spacing = 8}, [&] {
-                if (!info.own) {
-                    Button("Modify", [this, model, name = info.name] {
-                        withAnimation(Animation::snappy(0.3f), [&] { extensionProblem = model->modifyExtension(name).value_or(""); });
-                    });
-                    return;
-                }
-                Button("Edit", [model, name = info.name] {
-                    const std::filesystem::path folder = model->session().folderOf(name);
-                    openInEditor(model->config().editor, {toUtf8(folder.wstring()), toUtf8((folder / L"init.lua").wstring())});
+    HStack({.spacing = 8}, [&] {
+        Text(extensionProblem.get()).foregroundStyle(ShapeStyle::Secondary).frame({.maxWidth = infinity, .alignment = Alignment::Leading});
+        const auto edit = [model, name = info.name] {
+            const std::filesystem::path folder = model->session().folderOf(name);
+            openInEditor(model->config().editor, {toUtf8(folder.wstring()), toUtf8((folder / L"init.lua").wstring())});
+        };
+        if (!info.own) {
+            Button("Modify", [this, model, edit, name = info.name] {
+                withAnimation(Animation::snappy(0.35f), [&] {
+                    extensionProblem = model->modifyExtension(name).value_or("");
                 });
-                if (info.bundled)
-                    Button("Revert to Original", [this, model, name = info.name] {
-                        withAnimation(Animation::snappy(0.3f), [&] { extensionProblem = model->revertExtension(name).value_or(""); });
-                    });
+                if (extensionProblem.get().empty())
+                    edit();
             });
-        },
-        [&] {
-            Text(!info.own ? "Its Lua" : info.bundled ? "Your copy" : "Your extension");
-            Text(!extensionProblem.get().empty() ? extensionProblem.get()
-                 : !info.own  ? "Modify makes a copy of it in your folder, which then counts instead."
-                 : info.bundled ? "The original is still there. Going back puts your copy into the recycle bin."
-                                : "In your folder.");
-        })
-        .padding(Edge::Set::Leading, inset);
+            return;
+        }
+        Button("Edit", edit);
+        if (info.bundled)
+            Button("Revert to Original", [this, model, name = info.name] {
+                withAnimation(Animation::snappy(0.35f), [&] { extensionProblem = model->revertExtension(name).value_or(""); });
+            });
+    }).padding(Edge::Set::Leading, inset);
 }
 
 void SettingsWindow::extensions() {

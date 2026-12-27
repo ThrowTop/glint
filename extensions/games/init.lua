@@ -1,18 +1,14 @@
 -- "play" shows the installed Steam games with their covers, the last played first; "play words" also finds games in the
--- store (store.steampowered.com, asked when typing pauses).
+-- store (store.steampowered.com, asked when typing pauses), and says which of them you own.
 
-local names = {}
+local licenses = require("licenses")
 
 local function field(content, name) return content:match('"' .. name .. '"%s+"([^"]*)"') end
 
-local function steamFolder()
-    local result = glint.execute { program = "reg", arguments = { "query", "HKCU\\Software\\Valve\\Steam", "/v", "SteamPath" } }
-    local path = result and result.output:match("REG_SZ%s+([^\r\n]+)")
-    return path and path:gsub("/", "\\"):gsub("%s+$", "")
-end
+local steam = licenses.steamFolder()
 
 -- The wide picture of a game, somewhere below its folder in Steam's own cache.
-local function cover(steam, id)
+local function cover(id)
     local folder = steam .. "\\appcache\\librarycache\\" .. id
     local found
     local function look(in_)
@@ -26,10 +22,14 @@ local function cover(steam, id)
     return found
 end
 
-local steam
+-- By the bits of StateFlags.
+local function state(flags)
+    if bit.band(flags, 4) == 0 then return "Not finished" end
+    if bit.band(flags, 64) ~= 0 then return "Running" end
+    return bit.band(flags, 2) ~= 0 and "Update" or "Installed"
+end
 
 local function installed()
-    steam = steam or steamFolder()
     if not steam then return {} end
     local games = {}
     local libraries = glint.readFile(steam .. "\\steamapps\\libraryfolders.vdf") or ""
@@ -42,6 +42,7 @@ local function installed()
             if id and id ~= "228980" then
                 games[#games + 1] = { id = id, name = field(content, "name") or id,
                     played = tonumber(field(content, "LastPlayed")) or 0, size = tonumber(field(content, "SizeOnDisk")) or 0,
+                    state = state(tonumber(field(content, "StateFlags")) or 4),
                     folder = folder .. "\\common\\" .. (field(content, "installdir") or "") }
             end
         end
@@ -52,7 +53,7 @@ end
 
 local function rowOf(game)
     local function open(address) return function() glint.open(address) end end
-    return { title = game.name, icon = game.picture, symbol = "gamecontroller", actions = {
+    return { title = game.name, icon = game.picture, symbol = "gamecontroller", accessory = game.state, actions = {
         { title = "Play", symbol = "play", action = open("steam://rungameid/" .. game.id) },
         { title = "Show in Steam", symbol = "macwindow", action = open("steam://nav/games/details/" .. game.id) },
         { title = "Store Page", symbol = "globe", shortcut = "ctrl+o", action = open("https://store.steampowered.com/app/" .. game.id) },
@@ -62,12 +63,12 @@ local function rowOf(game)
 end
 
 glint.command("play", { title = "Games", subtitle = "On Steam, with their covers", symbol = "gamecontroller",
-    words = "steam games store" }, function(query)
-    local rows = { columns = 4 }
+    iconOf = steam and steam .. "\\steam.exe", words = "steam games store" }, function(query)
+    local rows, there = { columns = 4 }, {}
     for _, game in ipairs(installed()) do
+        there[game.id] = true
         if game.name:lower():find(query:lower(), 1, true) then
-            game.picture = cover(steam, game.id)
-            names[game.id] = true
+            game.picture = cover(game.id)
             rows[#rows + 1] = rowOf(game)
         end
     end
@@ -77,16 +78,27 @@ glint.command("play", { title = "Games", subtitle = "On Steam, with their covers
     local answer = glint.fetch("https://store.steampowered.com/api/storesearch/?l=english&cc=US&term="
         .. query:gsub("[^%w]", function(c) return ("%%%02X"):format(c:byte()) end))
     local found = answer and answer.ok and glint.decode(answer.body)
+    local owned, others = steam and licenses.owned(steam) or {}, {}
     for _, game in ipairs(found and found.items or {}) do
-        if not names[tostring(game.id)] then
+        if not there[tostring(game.id)] then
             local price = game.price and ("$%.2f"):format(game.price.final / 100) or "Free"
             local page = "https://store.steampowered.com/app/" .. game.id
-            rows[#rows + 1] = { title = game.name .. " · " .. price, icon = game.tiny_image, symbol = "cube", actions = {
-                { title = "Show in Steam", symbol = "macwindow", action = function() glint.open("steam://store/" .. game.id) end },
+            local yours = owned[game.id]
+            local row = { title = game.name, accessory = yours or price, icon = game.tiny_image, symbol = "cube", actions = {
+                { title = "Show in Steam", symbol = "macwindow", action = function()
+                    glint.open((yours and "steam://nav/games/details/" or "steam://store/") .. game.id)
+                end },
                 { title = "Store Page", symbol = "globe", shortcut = "ctrl+o", action = function() glint.open(page) end },
                 { title = "Copy Address", symbol = "doc.on.doc", shortcut = "ctrl+shift+c", action = function() glint.copy(page) end },
             } }
+            if yours then
+                table.insert(row.actions, 2, { title = "Install", symbol = "arrow.down.circle",
+                    action = function() glint.open("steam://install/" .. game.id) end })
+            end
+            local list = yours and rows or others
+            list[#list + 1] = row
         end
     end
+    for _, row in ipairs(others) do rows[#rows + 1] = row end
     return rows
 end)

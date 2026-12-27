@@ -178,6 +178,8 @@ public:
     // By rows of tiles, or as move in a list.
     void moveLines(int by);
     void point(size_t index);
+    // The selected row is the one below the pointer, not one that a key or a query went to.
+    bool pointed() const { return pointed_; }
     // Does an action of a row; the first is Enter's.
     void activate(size_t row, size_t action = 0);
     // Does what a key is for. False when that is nothing.
@@ -252,6 +254,7 @@ private:
     std::chrono::steady_clock::time_point leftAt_;
     // Where the pointer was at the last key: rows moving below it do not count as pointing.
     long pointerX_ = 0, pointerY_ = 0;
+    bool pointed_ = false;
 
     struct CachedIcon {
         std::shared_ptr<const IconPixels> pixels;

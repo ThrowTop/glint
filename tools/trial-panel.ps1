@@ -17,7 +17,8 @@ Saves 8 pictures one after the other, about 30 ms apart, right after the key: pa
 
 .EXAMPLE
 ./tools/trial-panel.ps1 -Out C:/temp/settings -Window settings -Size 480,360
-Pictures of the settings window instead, at this size. {click 90,120} clicks in it.
+Pictures of the settings window instead, at this size. {click 90,120} clicks in it, {point 90,120} only moves
+there. In the panel that counts only when the real pointer has moved too, because it asks Windows where that is. {wheel -5} scrolls down.
 #>
 param([Parameter(Mandatory)][string]$Out, [string[]]$Steps = @(), [int]$Wait = 500,
     [ValidateSet('panel', 'settings')][string]$Window = 'panel', [int[]]$Size,
@@ -127,10 +128,16 @@ public static class Trial {
                 foreach (Match part in Regex.Matches(step, @"\{([^}]+)\}|[^{]")) {
                     string name = part.Groups[1].Value;
                     if (name == "") PostMessageW(window, 0x0102, (IntPtr)part.Value[0], (IntPtr)1);
-                    else if (name.StartsWith("click ")) {
+                    else if (name.StartsWith("wheel ")) {
+                        // This message has its place on the screen.
+                        RECT all; GetWindowRect(window, out all);
+                        PostMessageW(window, 0x020A, new IntPtr(int.Parse(name.Substring(6)) * 120 << 16),
+                            (IntPtr)((all.T + all.B) / 2 << 16 | (all.L + all.R) / 2 & 0xffff));
+                    } else if (name.StartsWith("click ") || name.StartsWith("point ")) {
                         string[] at = name.Substring(6).Split(',');
                         IntPtr place = (IntPtr)(int.Parse(at[1]) << 16 | int.Parse(at[0]));
                         PostMessageW(window, 0x0200, IntPtr.Zero, place);
+                        if (name[0] == 'p') continue;
                         PostMessageW(window, 0x0201, (IntPtr)1, place);
                         Thread.Sleep(50);
                         PostMessageW(window, 0x0202, IntPtr.Zero, place);

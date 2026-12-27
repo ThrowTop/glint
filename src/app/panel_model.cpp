@@ -477,8 +477,10 @@ void PanelModel::changed() {
     if (query.get() != session_.query())
         query = session_.query();
     // Where the extension wants to begin, unless the owner has moved already.
-    if (const auto wish = session_.takeWish(); wish && !selected.get())
+    if (const auto wish = session_.takeWish(); wish && !selected.get()) {
+        pointed_ = false;
         selected = *wish;
+    }
     if (const size_t rows = session_.rows().size(); selected.get() >= rows)
         selected = rows ? rows - 1 : 0;
     if (!session_.waitingForExtensions())
@@ -616,6 +618,7 @@ void PanelModel::togglePreview() {
 
 void PanelModel::follow(size_t select) {
     const size_t rows = session_.rows().size();
+    pointed_ = false;
     selected = rows ? std::min(select, rows - 1) : 0;
     if (query.get() != session_.query()) {
         query = session_.query();
@@ -643,6 +646,7 @@ void PanelModel::setQuery(std::string text) {
 }
 
 void PanelModel::move(int by) {
+    pointed_ = false;
     POINT pointer{};
     GetCursorPos(&pointer);
     pointerX_ = pointer.x;
@@ -681,8 +685,10 @@ void PanelModel::point(size_t index) {
         return;
     pointerX_ = pointer.x;
     pointerY_ = pointer.y;
-    if (index < session_.rows().size())
+    if (index < session_.rows().size()) {
         selected = index;
+        pointed_ = true;
+    }
 }
 
 bool PanelModel::mark() {
