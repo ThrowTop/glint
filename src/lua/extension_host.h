@@ -113,6 +113,10 @@ public:
         std::function<void()> settings;
         // One opens the launcher with this in the field.
         std::function<void(std::string)> openWith;
+        // One does what the item or program with this title does.
+        std::function<void(std::string)> start;
+        // One changes a setting of the launcher, or takes back what was chosen for it.
+        std::function<void(std::string name, std::optional<std::string> value)> choose;
         // An error or printed text of an extension.
         std::function<void(std::string text)> report;
     };
@@ -157,6 +161,15 @@ public:
     void openWith(std::string text) const {
         if (callbacks_.openWith)
             callbacks_.openWith(std::move(text));
+    }
+
+    void startItem(std::string title) const {
+        if (callbacks_.start)
+            callbacks_.start(std::move(title));
+    }
+    void choose(std::string name, std::optional<std::string> value) const {
+        if (callbacks_.choose)
+            callbacks_.choose(std::move(name), std::move(value));
     }
 
     // Ends the work of an activity.

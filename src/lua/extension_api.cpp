@@ -744,6 +744,26 @@ int notifyOwner(lua_State* state) {
     return 0;
 }
 
+int start(lua_State* state) {
+    luaL_checkstring(state, 1);
+    extensionOf(state).host.startItem(text(state, 1));
+    return 0;
+}
+
+int set(lua_State* state) {
+    // Extensions and aliases are no settings of this kind.
+    luaL_argcheck(state, !std::strchr(luaL_checkstring(state, 1), ':'), 1, "is no setting");
+    if (!lua_isnoneornil(state, 2) && !lua_isboolean(state, 2))
+        luaL_checkstring(state, 2);
+    std::optional<std::string> value;
+    if (lua_isboolean(state, 2))
+        value = lua_toboolean(state, 2) ? "true" : "false";
+    else if (!lua_isnoneornil(state, 2))
+        value = text(state, 2);
+    extensionOf(state).host.choose(text(state, 1), std::move(value));
+    return 0;
+}
+
 int openWith(lua_State* state) {
     luaL_checkstring(state, 1);
     extensionOf(state).host.openWith(text(state, 1));
@@ -763,7 +783,7 @@ constexpr std::pair<const char*, lua_CFunction> api[] = {{"command", command}, {
     {"wait", wait}, {"fetch", fetch}, {"database", database}, {"execute", execute}, {"findFiles", findFiles},
     {"clipboardHistory", clipboardHistoryOf}, {"restoreClipboard", restoreClipboard},
     {"deleteClipboard", deleteClipboard}, {"notify", notifyOwner}, {"openSettings", openSettings},
-    {"openWith", openWith}, {"fileActions", fileActions}, {"filesActions", filesActions}, {"home", home}, {"commands", ExtensionApi::commands}, {"media", mediaOf}, {"controlMedia", controlMediaOf},
+    {"openWith", openWith}, {"start", start}, {"set", set}, {"fileActions", fileActions}, {"filesActions", filesActions}, {"home", home}, {"commands", ExtensionApi::commands}, {"media", mediaOf}, {"controlMedia", controlMediaOf},
     {"pickColor", pickColorOf}, {"captureRegion", captureRegionOf}, {"clipboardPicture", clipboardPictureOf},
     {"textInPicture", textInPictureOf}, {"selectedText", selectedTextOf}, {"copyFiles", copyFilesOf},
     {"recycle", recycleOf}, {"move", move}, {"info", info}, {"makeFolder", makeFolder}};

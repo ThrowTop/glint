@@ -242,6 +242,11 @@ launcher.settings {
 -- launcher.hotkey("alt+v", "c ")
 -- Or what they do without opening it: anything the launcher finds, by its title.
 -- launcher.hotkey("alt+shift+c", { run = "Pick Color from Screen" })
+-- One thing that does several:
+-- launcher.item { title = "Start Work", action = function()
+--     launcher.start("Visual Studio Code")
+--     launcher.open("https://github.com")
+-- end }
 
 -- Keys in the launcher: down, up, page down, page up, actions, back, close, complete, preview, settings,
 -- recall (the query before), mark (a file, for what is done with several), open 1 to open 9.

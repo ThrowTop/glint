@@ -245,6 +245,21 @@ void Session::startExtensions() {
                             callbacks_.openWith(std::move(text));
                     });
                 },
+            .start =
+                [this, post](std::string title) {
+                    post([this, title = std::move(title)] {
+                        if (!run(title)) {
+                            extensionProblems_.push_back(std::format("There is nothing called \"{}\" to start.", title));
+                            callbacks_.changed();
+                        }
+                    });
+                },
+            .choose =
+                [this, post](std::string name, std::optional<std::string> value) {
+                    post([this, name = std::move(name), value = std::move(value)]() mutable {
+                        choose(name, std::move(value));
+                    });
+                },
             .report =
                 [this, post](std::string text) {
                     post([this, text = std::move(text)] {

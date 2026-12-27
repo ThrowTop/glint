@@ -26,6 +26,7 @@ struct Look {
     float titleSize = 14;
     float rowRadius = 14;
     bool inOneLine = false; // the subtitle beside the title
+    std::string font, highlight;
     static constexpr float padding = 8;
     static constexpr float fieldHeight = 56;
     static constexpr float rowSpacing = 2;
@@ -36,7 +37,8 @@ struct Look {
     static constexpr float tileCaption = 18;
 
     explicit Look(const Config& config)
-        : width(static_cast<float>(config.width)), rowRadius(static_cast<float>(config.radius)) {
+        : width(static_cast<float>(config.width)), rowRadius(static_cast<float>(config.radius)),
+          font(config.font), highlight(config.highlight) {
         if (config.density == DensitySetting::compact) {
             rowHeight = 34;
             iconSize = 22;
@@ -49,6 +51,9 @@ struct Look {
             titleSize = 16;
         }
     }
+
+    // So that rows are drawn again when it is another one.
+    bool operator==(const Look&) const = default;
 
     // Concentric corners: the panel's radius is the highlighted row's plus the padding between them.
     float panelRadius() const { return rowRadius + padding; }

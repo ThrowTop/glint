@@ -169,6 +169,16 @@ function launcher.notify(title, text) end
 ---@return { extension: string, keyword?: string, title: string, subtitle: string, symbol: string }[]
 function launcher.commands() end
 
+---Does what the item with this title does, of any extension, or opens the program with this name.
+---@param title string
+function launcher.start(title) end
+
+---Changes a setting of the launcher as its settings window does; without a value it takes the change back. What config.lua
+---says still counts before it.
+---@param name "appearance"|"glass"|"tint"|"font"|"width"|"density"|"radius"|"highlight"|"results"|"preview"|"remember"|"display"
+---@param value? string|number|boolean
+function launcher.set(name, value) end
+
 ---Opens the settings window.
 function launcher.openSettings() end
 

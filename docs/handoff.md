@@ -41,4 +41,4 @@ end start it again without the variable.**
 
 ## Waiting for AUI
 
-A TextField beside a Text does not fill the width (row in its `aui-notes.md`): the field is narrower beside a tile's name.
+Nothing.

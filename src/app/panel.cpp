@@ -51,6 +51,7 @@ Color highlight(const PanelModel* model) {
 struct RowView {
     struct Props {
         PanelModel* model;
+        Look look;
         size_t index;
         NSImage image;
         std::string title, subtitle, symbol, color, accessory;
@@ -60,7 +61,7 @@ struct RowView {
     } props;
 
     void body() {
-        const Look look = props.model->look();
+        const Look& look = props.look;
         HStack({.alignment = VerticalAlignment::Center, .spacing = 12},
             [&] {
                 if (const auto color = colorOf(props.color))
@@ -122,6 +123,7 @@ struct RowView {
 struct TileView {
     struct Props {
         PanelModel* model;
+        Look look;
         size_t index, columns;
         NSImage image;
         std::string title, symbol, color;
@@ -129,7 +131,7 @@ struct TileView {
     } props;
 
     void body() {
-        const Look look = props.model->look();
+        const Look& look = props.look;
         const float width = look.tileWidth(props.columns), height = look.tileHeight(props.columns);
         const bool named = props.columns <= 6;
         VStack({.spacing = 0},
@@ -294,6 +296,7 @@ void Panel::list(const Session::Page& page, bool top, float height) {
     const bool actions = page.kind == Session::Page::Kind::actions;
     for (const Row& row : page.rows) {
         rows.push_back({.model = model,
+            .look = look,
             .index = rows.size(),
             .image = model->icon(row),
             .title = row.title,
@@ -344,6 +347,7 @@ void Panel::tiles(const Session::Page& page, bool top, float height) {
         if (i % columns == 0)
             lines.push_back({.index = lines.size()});
         lines.back().tiles.push_back({.model = model,
+            .look = look,
             .index = i,
             .columns = columns,
             .image = model->tile(row),

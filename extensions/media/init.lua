@@ -1,4 +1,5 @@
 -- "m" shows what is playing, in any program that Windows knows of. Enter pauses it or lets it go on.
+-- Settings: home = true, to have it on the empty panel too while something plays
 
 local function clock(seconds)
     if seconds >= 3600 then
@@ -14,8 +15,7 @@ local function control(app, title, symbol, action, shortcut, seconds)
     end }
 end
 
-launcher.command("m", { title = "Now Playing", subtitle = "Music and videos", symbol = "music.note",
-    words = "media song spotify pause" }, function(query)
+local function list(query)
     local rows = {}
     for _, media in ipairs(launcher.media()) do
         local about = media.artist
@@ -46,11 +46,23 @@ launcher.command("m", { title = "Now Playing", subtitle = "Music and videos", sy
         end
         table.insert(rows, media.current and 1 or #rows + 1, row)
     end
-    if #rows == 0 then
-        rows[1] = { title = "Nothing is playing", symbol = "music.note" }
-    end
+    return rows
+end
+
+launcher.command("m", { title = "Now Playing", subtitle = "Music and videos", symbol = "music.note",
+    words = "media song spotify pause" }, function(query)
+    local rows = list(query)
+    if #rows == 0 then rows[1] = { title = "Nothing is playing", symbol = "music.note" } end
     return rows
 end)
+
+if launcher.settings.home then
+    launcher.home(function()
+        for _, media in ipairs(launcher.media()) do
+            if media.playing then return { list("")[1] } end
+        end
+    end)
+end
 
 for _, each in ipairs {
     { "Play or Pause", "play", "toggle", "music media resume stop" },

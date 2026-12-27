@@ -134,3 +134,6 @@ bitcoinsign.circle
 dice
 text.magnifyingglass
 rectangle.split.2x1
+gauge.with.dots.needle.50percent
+chart.bar
+memorychip
