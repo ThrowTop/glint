@@ -14,8 +14,9 @@ struct SettingsWindow {
     aui::State<Page> page = Page::general;
     aui::State<bool> recording = false;
     aui::State<bool> choosingFolder = false;
-    aui::State<std::string> folderProblem;
+    aui::State<std::string> folderProblem, exported;
     aui::State<std::string> alias, target, imported;
+    aui::State<std::string> wanted; // in the extensions
     aui::FocusState<bool> recorder;
     aui::Environment<&aui::EnvironmentValues::appearsActive> appearsActive;
 

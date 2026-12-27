@@ -119,6 +119,8 @@ public:
         std::function<void(std::string)> start;
         // One changes a setting of the launcher, or takes back what was chosen for it.
         std::function<void(std::string name, std::optional<std::string> value)> choose;
+        // One opens files in the owner's editor, or in the one it names.
+        std::function<void(std::vector<std::string> paths, int line, std::string editor)> edit;
         // An error or printed text of an extension.
         std::function<void(std::string text)> report;
     };

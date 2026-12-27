@@ -1,8 +1,6 @@
 -- "ext" manages extensions: "ext new name" begins one, "ext https://github.com/someone/something" installs one with git.
 -- What is installed can do anything your programs can, so look at it first.
--- Settings: editor = "code"
 
-local editor = launcher.settings.editor or "code"
 local own = launcher.dataFolder .. "\\extensions"
 local bundled = launcher.folder:match("^(.*)[\\/]")
 
@@ -28,7 +26,7 @@ local function about(folder)
     return first or ""
 end
 
-local function edit(folder) launcher.run(editor, { folder, folder .. "\\init.lua" }, true) end
+local function edit(folder) launcher.edit { folder, folder .. "\\init.lua" } end
 
 local function new(name)
     return function()
@@ -156,5 +154,5 @@ launcher.item { title = "Update Extensions", subtitle = "Those installed with gi
 
 launcher.item { title = "Edit config.lua", subtitle = "The launcher's configuration", symbol = "curlybraces",
     words = "settings configuration lua", action = function()
-        launcher.run(editor, { launcher.dataFolder .. "\\config.lua" }, true)
+        launcher.edit(launcher.dataFolder .. "\\config.lua")
     end }

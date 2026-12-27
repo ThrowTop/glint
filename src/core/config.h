@@ -67,6 +67,7 @@ struct Config {
     int radius = 14;       // of the highlighted row; the panel's own follows from it
     std::string highlight; // the color of the highlighted row, "#rrggbb"; empty for the usual gray
     int remember = 0;      // for how many seconds after closing the query is still there
+    std::string editor;    // a program; empty for the one Windows opens .lua files with
     std::vector<GlobalHotkey> hotkeys;
     // Keys in the panel, each with the name of a command, or "query " and what to put into the field.
     std::map<std::string, std::string> keys;

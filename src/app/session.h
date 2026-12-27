@@ -117,6 +117,9 @@ public:
     Session(Folders folders, Callbacks callbacks);
     ~Session();
 
+    // Goes on with the data of another folder.
+    void useData(std::filesystem::path folder);
+
     const Config& config() const { return config_; }
     // What the settings window changes, by its name in config.lua; nothing takes back an earlier choice.
     void choose(const std::string& name, std::optional<std::string> value);
@@ -128,6 +131,7 @@ public:
         std::string name;
         std::string about; // the comment its init.lua begins with
         bool on = true;
+        bool own = false; // in the data folder, not one that comes with the launcher
     };
     std::vector<ExtensionInfo> extensions() const;
 
@@ -211,6 +215,7 @@ private:
 
     // False for a file that must not be written over.
     bool mayWrite(const char* name) const { return dataAvailable_ && !unreadable_.contains(name); }
+    void readData();
     void loadConfiguration();
     void startExtensions();
     void setItems(std::vector<Item> items);

@@ -1,8 +1,7 @@
--- "p name" lists the project folders. Enter opens one in Visual Studio Code.
--- Settings: folders = { "C:/custom/code" }, editor = "code"
+-- "p name" lists the project folders. Enter opens one in the editor.
+-- Settings: folders = { "C:/custom/code" }
 
 local folders = launcher.settings.folders or { "C:/custom/code", os.getenv("USERPROFILE") .. "/source/repos" }
-local editor = launcher.settings.editor or "code"
 
 launcher.command("p", { title = "Projects", subtitle = "Open one in the editor", symbol = "hammer", words = "code repo git" },
     function(query)
@@ -20,7 +19,7 @@ launcher.command("p", { title = "Projects", subtitle = "Open one in the editor",
             local path = found[i].path:gsub("/", "\\")
             rows[i] = { title = found[i].name, subtitle = path, file = path, symbol = "folder", actions = {
                 { title = "Open in the Editor", symbol = "chevron.left.forwardslash.chevron.right",
-                    action = function() launcher.run(editor, { path }, true) end },
+                    action = function() launcher.edit(path) end },
                 { title = "Open Folder", symbol = "folder", shortcut = "ctrl+o", action = function() launcher.open(path) end },
                 { title = "Open Terminal", symbol = "terminal", shortcut = "ctrl+enter",
                     action = function() launcher.run("wt", { "-d", (path:gsub(";", "\\;")) }) end },

@@ -1,8 +1,7 @@
 -- "git" shows the repositories in your project folders: what is changed, and what is not pushed or pulled.
--- Settings: folders = { "C:/custom/code" }, editor = "code"
+-- Settings: folders = { "C:/custom/code" }
 
 local folders = launcher.settings.folders or { "C:/custom/code" }
-local editor = launcher.settings.editor or "code"
 
 local function git(folder, ...)
     local result = launcher.execute { program = "git", folder = folder, arguments = { ... } }
@@ -74,7 +73,7 @@ launcher.command("git", { title = "Repositories", subtitle = "What is changed an
         rows[i] = { title = each.name, subtitle = "…", file = each.path, symbol = "folder", actions = {
             { title = "Commits", symbol = "list.bullet", page = commits(each.path) },
             { title = "Open in the Editor", symbol = "chevron.left.forwardslash.chevron.right", shortcut = "ctrl+enter",
-                action = function() launcher.run(editor, { each.path }, true) end },
+                action = function() launcher.edit(each.path) end },
             { title = "Commit All", symbol = "checkmark.circle", page = commit(each.path) },
             { title = "Pull", symbol = "arrow.down.circle", action = act("Pull", each.path, "pull", "--ff-only") },
             { title = "Push", symbol = "square.and.arrow.up", action = act("Push", each.path, "push") },

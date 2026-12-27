@@ -131,6 +131,10 @@ public:
     bool extensionOn(size_t index) const { return index < extensions_.size() && extensions_[index].on; }
     void turnExtension(size_t index, bool on);
     std::string importFlow();
+    // Goes on with this data folder. Returns what went wrong.
+    std::optional<std::string> useData(const std::filesystem::path& folder);
+    // Asks for a place and puts all the data there as one zip file; says later what came of it.
+    void exportData(std::function<void(std::string)> done);
     const std::string& shortcutProblem() const { return shortcutProblem_; }
     // Without the shortcut while another one is typed.
     void listen(bool on);

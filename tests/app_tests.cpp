@@ -728,6 +728,20 @@ void testDataFolder() {
     expect(!setDataFolder(now, root / "synced") && readFile(root / "synced" / "config.lua") == "-- from another PC" &&
                !std::filesystem::exists(root / "synced" / "extensions"),
         "A folder with launcher data is used as it is");
+
+    const auto zip = root / L"all \u0416.zip";
+    expect(!exportData(now, zip) && readFile(zip).value_or("").starts_with("PK"), "Everything in one file");
+    expect(exportData(now, now.data / "config.lua" / "all.zip").has_value(), "What cannot be written is told");
+
+    Loop loop;
+    Session session(now,
+        {.post = [&loop](std::function<void()> function) { loop.post(std::move(function)); }, .changed = [] {}});
+    replaceFile(root / "synced" / "extensions" / "two" / "init.lua", "-- two");
+    session.choose("results", "5");
+    session.useData(root / "synced");
+    const auto extensions = session.extensions();
+    expect(session.config().results == 8 && extensions.size() == 1 && extensions[0].name == "two" && extensions[0].own,
+        "Another folder is used at once");
 }
 
 // The real apps of this PC, saved only in the test's folder.

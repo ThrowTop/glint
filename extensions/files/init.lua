@@ -28,7 +28,7 @@ local function rowOf(file)
         action = function() launcher.open(file.path) end,
         actions = {
             { title = "Open in Visual Studio Code", symbol = "chevron.left.forwardslash.chevron.right",
-                shortcut = "ctrl+e", action = function() launcher.run("code", { file.path }, true) end },
+                shortcut = "ctrl+e", action = function() launcher.edit(file.path) end },
         },
     }
 end

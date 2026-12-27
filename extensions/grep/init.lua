@@ -1,9 +1,8 @@
 -- "grep words" searches the text in the files of your projects, with git, in every repository at once. Enter opens the
 -- place in the editor.
--- Settings: folders = { "C:/custom/code" }, editor = "code"
+-- Settings: folders = { "C:/custom/code" }
 
 local folders = launcher.settings.folders or { "C:/custom/code" }
-local editor = launcher.settings.editor or "code"
 
 launcher.command("grep", { title = "Search in Projects", subtitle = "The text in their files", symbol = "magnifyingglass",
     words = "find code text content" }, function(query)
@@ -25,7 +24,7 @@ launcher.command("grep", { title = "Search in Projects", subtitle = "The text in
                     rows[#rows + 1] = { title = text:gsub("^%s+", ""):sub(1, 160), file = path, symbol = "doc.text",
                         subtitle = project.name .. "/" .. file .. ":" .. line, actions = {
                             { title = "Open in the Editor", symbol = "chevron.left.forwardslash.chevron.right",
-                                action = function() launcher.run(editor, { "-g", path .. ":" .. line }, true) end },
+                                action = function() launcher.edit(path, tonumber(line)) end },
                             { title = "Copy Line", symbol = "doc.on.doc", action = function() launcher.copy(text) end },
                         } }
                     if #rows == 200 then return rows end

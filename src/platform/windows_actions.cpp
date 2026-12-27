@@ -1,5 +1,6 @@
 #include "platform/windows_actions.h"
 
+#include "platform/windows_program.h"
 #include "platform/windows_text.h"
 
 #include <windows.h>
@@ -8,11 +9,13 @@
 #include <psapi.h>
 #include <shellapi.h>
 #include <shlobj.h>
+#include <shlwapi.h>
 #include <tlhelp32.h>
 
 #include <chrono>
 #include <cstring>
 #include <filesystem>
+#include <format>
 #include <functional>
 #include <future>
 #include <thread>
@@ -38,6 +41,9 @@ bool execute(const std::wstring& file, const std::wstring& arguments, const wcha
     // In the file's own folder, as from Explorer; some programs look for their parts there.
     const std::filesystem::path path = file;
     const std::wstring folder = path.is_absolute() ? path.parent_path().wstring() : L"";
+    // Many programs hand the file to the one that runs already, which could not come to the front by itself.
+    if (show == SW_SHOWNORMAL)
+        AllowSetForegroundWindow(ASFW_ANY);
     SHELLEXECUTEINFOW info = {.cbSize = sizeof(info)};
     info.fMask = SEE_MASK_FLAG_NO_UI | SEE_MASK_NOASYNC;
     info.lpVerb = verb;
@@ -80,6 +86,45 @@ bool openItem(const std::string& id, OpenMode mode) {
 bool runProgram(const std::string& program, const std::string& arguments, bool hidden) {
     return inPassing([file = toWide(program), rest = toWide(arguments), hidden] {
         return execute(file, rest, nullptr, hidden ? SW_HIDE : SW_SHOWNORMAL);
+    });
+}
+
+static std::filesystem::path editorProgram(const std::string& name) {
+    wchar_t found[32768];
+    if (name.empty()) {
+        DWORD size = static_cast<DWORD>(std::size(found));
+        if (SUCCEEDED(AssocQueryStringW(ASSOCF_INIT_IGNOREUNKNOWN, ASSOCSTR_EXECUTABLE, L".lua", L"open", found, &size)))
+            return found;
+        return editorProgram("code");
+    }
+    const std::wstring wide = toWide(name);
+    if (SearchPathW(nullptr, wide.c_str(), L".exe", static_cast<DWORD>(std::size(found)), found, nullptr))
+        return found;
+    if (!SearchPathW(nullptr, wide.c_str(), L".cmd", static_cast<DWORD>(std::size(found)), found, nullptr))
+        return {};
+    // Visual Studio Code and those made from it put a script into the path. Started from one without a window, they have none.
+    const std::filesystem::path script = found;
+    std::filesystem::path program = script.parent_path().parent_path() / script.filename();
+    program.replace_extension(L".exe");
+    std::error_code error;
+    return std::filesystem::exists(program, error) ? program : script;
+}
+
+bool openInEditor(const std::string& editor, const std::vector<std::string>& paths, int line) {
+    return inPassing([editor, paths, line] {
+        const std::filesystem::path program = editorProgram(editor);
+        if (program.empty())
+            return false;
+        std::vector<std::string> arguments = paths;
+        if (line > 0 && paths.size() == 1) {
+            std::error_code error;
+            const std::string place = std::format("{}:{}", paths.front(), line);
+            if (_wcsicmp(program.stem().c_str(), L"zed") == 0)
+                arguments = {place};
+            else if (std::filesystem::exists(program.parent_path() / L"bin" / program.stem().concat(L".cmd"), error))
+                arguments = {"-g", place};
+        }
+        return execute(program.wstring(), toWide(commandLine(arguments)), nullptr, SW_SHOWNORMAL);
     });
 }
 

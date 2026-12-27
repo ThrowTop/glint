@@ -32,10 +32,11 @@ Enter does a row's first action; the right arrow, with the cursor at the end of 
 
 - `%LOCALAPPDATA%\launcher`: the index and icons, which can be read again, and `data-folder.txt`.
 - The data folder: `config.lua`, `extensions`, history and pins. `%APPDATA%\launcher`, or any folder the owner chooses,
-  also a synced one: `setDataFolder` copies the data there unless the folder already has some, and leaves the old one. It
-  applies from the next start. The settings window offers it.
+  also a synced one: `setDataFolder` copies the data there unless the folder already has some, and leaves the old one. The
+  settings window offers it, and goes on with the new folder at once. Its export is a zip that can be unpacked and chosen.
 - If the chosen folder is not there, the launcher works and saves nothing, instead of beginning anew elsewhere.
 - `config.lua` is the owner's to write; the launcher only makes the first one. It is read again on opening after a change.
+- Files open in the editor of `editor` in `config.lua`, or else in the program Windows has for .lua files (`openInEditor`).
 - The settings window writes `settings.tsv` beside it. `config.lua` counts first, and what it sets is gray in the window.
 - With the environment variable `LAUNCHER_DATA` another data folder is used, to try things without the owner's history.
 

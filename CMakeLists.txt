@@ -24,7 +24,7 @@ add_library(launcher_platform STATIC
     src/platform/windows_program.cpp src/platform/windows_preview.cpp src/platform/windows_files.cpp
     src/platform/windows_winrt.cpp src/platform/windows_web.cpp src/platform/windows_database.cpp
     src/platform/windows_media.cpp src/platform/windows_screen.cpp)
-target_link_libraries(launcher_platform PUBLIC launcher_core PRIVATE ole32 shell32 propsys uuid user32 gdi32 advapi32
+target_link_libraries(launcher_platform PUBLIC launcher_core PRIVATE ole32 shell32 shlwapi propsys uuid user32 gdi32 advapi32
     dwmapi winhttp winsqlite3 runtimeobject)
 launcher_target(launcher_platform)
 set_source_files_properties(src/platform/windows_winrt.cpp src/platform/windows_media.cpp

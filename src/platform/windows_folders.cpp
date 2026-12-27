@@ -1,6 +1,7 @@
 #include "platform/windows_folders.h"
 
 #include "core/store.h"
+#include "platform/windows_program.h"
 #include "platform/windows_text.h"
 
 #include <windows.h>
@@ -73,6 +74,26 @@ std::optional<std::string> setDataFolder(const Folders& now, const std::filesyst
     }
     if (!replaceFile(now.cache / locationFile, toUtf8(folder.wstring())))
         return "The choice could not be saved.";
+    return std::nullopt;
+}
+
+std::optional<std::string> exportData(const Folders& now, const std::filesystem::path& file) {
+    ProgramCall call{.program = toUtf8((knownFolder(FOLDERID_System) / L"tar.exe").wstring()),
+        .arguments = {"--format", "zip", "-c", "-f", "-"},
+        // Neither path is an argument: tar knows only the letters of the system's code page in them.
+        .folder = toUtf8(now.data.wstring())};
+    std::error_code error;
+    for (const wchar_t* name : dataNames) {
+        if (std::filesystem::exists(now.data / name, error))
+            call.arguments.push_back(toUtf8(name));
+    }
+    const ProgramResult result = runForOutput(call, {});
+    if (!result.started)
+        return "tar.exe of Windows could not be started.";
+    if (result.code != 0)
+        return result.errors.empty() ? "tar.exe of Windows failed." : result.errors;
+    if (!replaceFile(file, result.output))
+        return "The file could not be written.";
     return std::nullopt;
 }
 

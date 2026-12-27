@@ -72,6 +72,7 @@ int command(lua_State* state) {
         command.shown.title = stringField(state, "title");
         command.shown.subtitle = stringField(state, "subtitle");
         command.shown.symbol = stringField(state, "symbol");
+        command.shown.iconOf = stringField(state, "iconOf");
         command.shown.words = stringField(state, "words");
     }
     Extension& extension = extensionOf(state);
@@ -795,6 +796,17 @@ int set(lua_State* state) {
     return 0;
 }
 
+int edit(lua_State* state) {
+    if (!lua_istable(state, 1))
+        luaL_checkstring(state, 1);
+    std::vector<std::string> paths = lua_istable(state, 1) ? texts(state, 1) : std::vector{text(state, 1)};
+    const int line = static_cast<int>(luaL_optinteger(state, 2, 0));
+    luaL_optstring(state, 3, "");
+    if (const auto& edit = extensionOf(state).callbacks().edit)
+        edit(std::move(paths), line, lua_isnoneornil(state, 3) ? "" : text(state, 3));
+    return 0;
+}
+
 int openWith(lua_State* state) {
     luaL_checkstring(state, 1);
     extensionOf(state).host.openWith(text(state, 1));
@@ -807,7 +819,7 @@ int openSettings(lua_State* state) {
 }
 
 constexpr std::pair<const char*, lua_CFunction> api[] = {{"command", command}, {"item", item}, {"query", query},
-    {"show", show}, {"activity", activity}, {"open", open}, {"run", run}, {"readFile", readWhole},
+    {"show", show}, {"activity", activity}, {"open", open}, {"edit", edit}, {"run", run}, {"readFile", readWhole},
     {"writeFile", writeWhole}, {"showFile", showFile}, {"copy", copy}, {"paste", paste}, {"clipboard", clipboard},
     {"processes", processes}, {"endProcess", endProcess}, {"windows", windows}, {"showWindow", showWindow},
     {"closeWindow", closeWindow}, {"userFolder", userFolder}, {"list", list}, {"decode", decode}, {"encode", encode},

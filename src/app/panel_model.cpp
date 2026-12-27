@@ -120,6 +120,39 @@ std::string PanelModel::importFlow() {
     return result;
 }
 
+std::optional<std::string> PanelModel::useData(const std::filesystem::path& folder) {
+    if (auto problem = setDataFolder(session_.folders(), folder))
+        return problem;
+    session_.useData(folder);
+    extensions_ = session_.extensions();
+    useShortcut();
+    redraw();
+    return std::nullopt;
+}
+
+void PanelModel::exportData(std::function<void(std::string)> done) {
+    const std::chrono::zoned_time now(
+        std::chrono::current_zone(), std::chrono::floor<std::chrono::days>(std::chrono::system_clock::now()));
+    NSSavePanel panel;
+    panel.title = "Export";
+    panel.nameFieldStringValue = std::format("Launcher {:%Y-%m-%d}.zip", now);
+    const bool open = panel.begin([this, done](NSApplication::ModalResponse response, const URL& url) {
+        if (response != NSApplication::ModalResponse::OK)
+            return;
+        std::filesystem::path file = toWide(url.path());
+        if (_wcsicmp(file.extension().c_str(), L".zip") != 0)
+            file += L".zip";
+        std::thread([alive = std::weak_ptr(alive_), folders = session_.folders(), file, done] {
+            const auto problem = launcher::exportData(folders, file);
+            DispatchQueue::main.async(guard(alive, [problem, file, done]() mutable {
+                done(problem ? *problem : "Exported to " + toUtf8(file.make_preferred().wstring()));
+            }));
+        }).detach();
+    });
+    if (!open)
+        done("Windows' dialog could not be opened.");
+}
+
 void PanelModel::turnExtension(size_t index, bool on) {
     if (index < extensions_.size())
         choose("extension:" + extensions_[index].name, on ? std::nullopt : std::optional<std::string>("false"));

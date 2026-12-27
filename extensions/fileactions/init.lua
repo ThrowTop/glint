@@ -74,8 +74,7 @@ launcher.fileActions(function(path, folder)
         add("Open With…", "arrow.up.forward.app",
             function() launcher.run("rundll32", "shell32.dll,OpenAs_RunDLL " .. path) end)
     end
-    add("Open in Visual Studio Code", "chevron.left.forwardslash.chevron.right",
-        function() launcher.run("code", { path }, true) end)
+    add("Open in the Editor", "chevron.left.forwardslash.chevron.right", function() launcher.edit(path) end)
     if #path <= 3 then return rows end -- a drive
     add("Rename", "pencil", nil, { page = rename(path) })
     add("Move to…", "folder", nil, { page = moving.page({ path }) })
@@ -177,7 +176,7 @@ launcher.filesActions(function(paths)
     }
     if #paths == 2 then
         table.insert(rows, 4, { title = "Compare", symbol = "arrow.left.arrow.right", action = function()
-            launcher.run("code", { "--diff", paths[1], paths[2] }, true)
+            launcher.edit({ "--diff", paths[1], paths[2] }, nil, "code")
         end })
     end
     return rows

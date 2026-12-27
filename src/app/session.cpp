@@ -47,6 +47,31 @@ std::string idOf(const ExtensionCommand& command) {
 
 Session::Session(Folders folders, Callbacks callbacks)
     : folders_(std::move(folders)), callbacks_(std::move(callbacks)), self_(std::make_shared<Session*>(this)) {
+    readData();
+    icons_ = loadIcons(folders_.cache / L"icons.bin");
+    loadConfiguration();
+    setItems(loadIndex(folders_.cache / L"index.tsv").value_or(std::vector<Item>()));
+    startExtensions();
+}
+
+void Session::useData(std::filesystem::path folder) {
+    // It reads the folder's name.
+    if (refresher_.joinable())
+        refresher_.join();
+    folders_.data = std::move(folder);
+    history_ = {};
+    pins_ = {};
+    choices_.clear();
+    unreadable_.clear();
+    fileProblems_.clear();
+    readData();
+    loadConfiguration();
+    setItems(std::move(indexed_));
+    startExtensions();
+    callbacks_.changed();
+}
+
+void Session::readData() {
     std::error_code error;
     // A chosen folder can be on a drive that is not there now. Then nothing is saved, instead of beginning anew.
     std::filesystem::create_directories(folders_.data, error);
@@ -80,11 +105,6 @@ Session::Session(Folders folders, Callbacks callbacks)
     read("settings.tsv", loadChoices, choices_);
     if (dataAvailable_ && !std::filesystem::exists(folders_.data / L"config.lua", error) && !error)
         replaceFile(folders_.data / L"config.lua", newConfigFile());
-
-    icons_ = loadIcons(folders_.cache / L"icons.bin");
-    loadConfiguration();
-    setItems(loadIndex(folders_.cache / L"index.tsv").value_or(std::vector<Item>()));
-    startExtensions();
 }
 
 Session::~Session() {
@@ -162,7 +182,8 @@ std::vector<Session::ExtensionInfo> Session::extensions() const {
     std::vector<ExtensionInfo> all;
     for (const auto& [name, folder] : findExtensions(extensionFolders())) {
         const auto setting = config_.extensions.find(name);
-        ExtensionInfo info{.name = name, .on = setting == config_.extensions.end() || setting->second != "false"};
+        ExtensionInfo info{.name = name, .on = setting == config_.extensions.end() || setting->second != "false",
+            .own = folder.parent_path() == folders_.data / L"extensions"};
         std::ifstream file(folder / L"init.lua");
         std::string line;
         while (std::getline(file, line) && line.starts_with("--")) {
@@ -269,6 +290,12 @@ void Session::startExtensions() {
                 [this, post](std::string name, std::optional<std::string> value) {
                     post([this, name = std::move(name), value = std::move(value)]() mutable {
                         choose(name, std::move(value));
+                    });
+                },
+            .edit =
+                [this, post](std::vector<std::string> paths, int line, std::string editor) {
+                    post([this, paths = std::move(paths), line, editor = std::move(editor)] {
+                        openInEditor(editor.empty() ? config_.editor : editor, paths, line);
                     });
                 },
             .report =

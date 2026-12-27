@@ -50,6 +50,7 @@
 ---@field title? string
 ---@field subtitle? string
 ---@field symbol? string
+---@field iconOf? string
 ---@field words? string More words that find it.
 
 ---@class launcher.File
@@ -207,6 +208,13 @@ function launcher.openWith(text) end
 ---@param target string
 ---@return boolean
 function launcher.open(target) end
+
+---Opens files or folders in the editor: the one of `editor` in `launcher.settings`, or else the program Windows opens .lua
+---files with.
+---@param paths string|string[]
+---@param line? integer For one file.
+---@param editor? string Another one, as "code".
+function launcher.edit(paths, line, editor) end
 
 ---Selects a file in Explorer.
 ---@param path string

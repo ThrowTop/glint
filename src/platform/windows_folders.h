@@ -21,8 +21,11 @@ Folders launcherFolders();
 // Where Flow Launcher keeps its settings.
 std::filesystem::path flowSettingsFolder();
 
-// Uses another data folder from the next start. When it has no launcher data yet, the present data is copied there; the
+// Remembers another data folder for the next start. When it has no launcher data yet, the present data is copied there; the
 // old folder is left as it is. Returns what went wrong.
 std::optional<std::string> setDataFolder(const Folders& now, const std::filesystem::path& folder);
+
+// Everything of the data folder as one zip file. Waits. Unpacked, it is a folder that can be chosen. Returns why it failed.
+std::optional<std::string> exportData(const Folders& now, const std::filesystem::path& file);
 
 } // namespace launcher

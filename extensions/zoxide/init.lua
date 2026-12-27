@@ -1,7 +1,4 @@
 -- "z name" goes to the folders used most, as zoxide knows them from the terminal.
--- Settings: editor = "code"
-
-local editor = launcher.settings.editor or "code"
 
 launcher.command("z", { title = "Often Used Folders", subtitle = "From zoxide", symbol = "folder", words = "cd jump" },
     function(query)
@@ -25,7 +22,7 @@ launcher.command("z", { title = "Often Used Folders", subtitle = "From zoxide", 
                     { title = "Open Terminal", symbol = "terminal", shortcut = "ctrl+enter",
                         action = go(function() launcher.run("wt", { "-d", (path:gsub(";", "\\;")) }) end) },
                     { title = "Open in the Editor", symbol = "chevron.left.forwardslash.chevron.right", shortcut = "ctrl+e",
-                        action = go(function() launcher.run(editor, { path }, true) end) },
+                        action = go(function() launcher.edit(path) end) },
                     { title = "Copy Path", symbol = "doc.on.doc", shortcut = "ctrl+shift+c",
                         action = function() launcher.copy(path) end },
                 } }

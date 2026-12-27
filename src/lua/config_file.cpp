@@ -41,6 +41,8 @@ void readSetting(Config& config, std::string_view name, std::string_view value) 
             config.display = value == "main"      ? DisplaySetting::main
                              : value == "pointer" ? DisplaySetting::pointer
                                                   : DisplaySetting::activeWindow;
+    } else if (name == "editor") {
+        config.editor = value;
     } else if (name == "font") {
         config.font = value;
     } else if (name == "tint") {
@@ -235,6 +237,7 @@ launcher.settings {
     -- highlight = "#4080ff", -- a color for the selected row
     -- remember = 0,         -- for how many seconds after closing the query is still there
     -- display = "main",     -- or "pointer", "active": where the pointer or the active window is
+    -- editor = "code",      -- otherwise the program Windows opens .lua files with
 }
 
 -- Short names for programs, addresses and files. They match while they are being typed.

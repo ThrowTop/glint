@@ -16,6 +16,10 @@ bool openItem(const std::string& id, OpenMode mode);
 // Starts a program with arguments, without a console window of its own when it is a console program and hidden.
 bool runProgram(const std::string& program, const std::string& arguments, bool hidden);
 
+// Opens files and folders in an editor: a program's name or path, or when empty the one Windows has for .lua files. A line
+// is for the only file, from 1; 0 for none.
+bool openInEditor(const std::string& editor, const std::vector<std::string>& paths, int line = 0);
+
 // Opens the folder a file is in, with the file selected.
 bool showInFolder(const std::string& path);
 

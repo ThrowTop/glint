@@ -32,6 +32,14 @@ const std::vector<std::string>& fontFamilies() {
     return families;
 }
 
+std::string lower(std::string text) {
+    for (char& letter : text) {
+        if (letter >= 'A' && letter <= 'Z')
+            letter += 'a' - 'A';
+    }
+    return text;
+}
+
 } // namespace
 
 bool SettingsWindow::record(const KeyPress& press) {
@@ -103,11 +111,22 @@ void SettingsWindow::general() {
         LabeledContent(
             [&] {
                 Button("Open",
-                    [model] { openItem(toUtf8((model->folders().data / L"config.lua").wstring()), OpenMode::normal); });
+                    [model] {
+                        openInEditor(model->config().editor, {toUtf8((model->folders().data / L"config.lua").wstring())});
+                    });
             },
             [] {
                 Text("config.lua");
                 Text("Aliases and everything here, as Lua. What it says cannot be changed here.");
+            });
+        LabeledContent(
+            [&] {
+                Button("Export…", [this, model] { model->exportData([this](std::string result) { exported = result; }); });
+            },
+            [&] {
+                Text("Everything as one file");
+                Text(exported.get().empty() ? "Settings, extensions and history as a zip. Unpacked, it can be chosen as the folder."
+                                            : exported.get());
             });
     });
 }
@@ -255,10 +274,24 @@ void SettingsWindow::aliases() {
 
 void SettingsWindow::extensions() {
     PanelModel* model = props.model;
-    Section("Extensions", [&] {
-        const std::vector<Session::ExtensionInfo>& all = model->extensions();
-        for (const Session::ExtensionInfo& extension : all) {
-            const size_t index = &extension - all.data();
+    const std::vector<Session::ExtensionInfo>& all = model->extensions();
+    const std::string words = lower(wanted.get());
+    const auto shown = [&](const Session::ExtensionInfo& extension, bool own) {
+        return extension.own == own && (words.empty() || lower(extension.name + " " + extension.about).contains(words));
+    };
+    const auto toggles = [&](bool own) {
+        struct Found {
+            std::string id;
+            size_t index;
+        };
+        std::vector<Found> found;
+        for (size_t i = 0; i < all.size(); ++i) {
+            if (shown(all[i], own))
+                found.push_back({all[i].name, i});
+        }
+        ForEach(found, [&](const Found& each) {
+            const size_t index = each.index;
+            const Session::ExtensionInfo& extension = all[index];
             Toggle(Binding<bool>([model, index] { return model->extensionOn(index); },
                        [model, index](bool on) { model->turnExtension(index, on); }),
                 [&] {
@@ -267,23 +300,33 @@ void SettingsWindow::extensions() {
                         Text(extension.about);
                 })
                 .disabled(model->config().written.contains("extension:" + extension.name));
-        }
-    });
-    Section("Your own", [&] {
-        LabeledContent(
-            [&] {
-                Button("Open Folder", [model] {
-                    const std::filesystem::path folder = model->folders().data / L"extensions";
-                    std::error_code error;
-                    std::filesystem::create_directories(folder, error);
-                    openItem(toUtf8(folder.wstring()), OpenMode::normal);
+        });
+    };
+    const auto any = [&](bool own) { return std::ranges::any_of(all, [&](const auto& each) { return shown(each, own); }); };
+    if (words.empty() || any(true)) {
+        Section("Your own", [&] {
+            toggles(true);
+            if (!words.empty())
+                return;
+            LabeledContent(
+                [&] {
+                    Button("Open Folder", [model] {
+                        const std::filesystem::path folder = model->folders().data / L"extensions";
+                        std::error_code error;
+                        std::filesystem::create_directories(folder, error);
+                        openItem(toUtf8(folder.wstring()), OpenMode::normal);
+                    });
+                },
+                [] {
+                    Text("A folder with an init.lua");
+                    Text("One with the name of an extension below replaces it. \"ext new name\" in the launcher begins one.");
                 });
-            },
-            [] {
-                Text("A folder with an init.lua");
-                Text("One with the name of an extension above replaces it.");
-            });
-    });
+        });
+    }
+    if (any(false))
+        Section("Extensions", [&] { toggles(false); });
+    else if (!words.empty() && !any(true))
+        Section("Extensions", [] { Text("None has these words.").foregroundStyle(ShapeStyle::Secondary); });
 }
 
 void SettingsWindow::body() {
@@ -305,7 +348,12 @@ void SettingsWindow::body() {
                 case Page::aliases: aliases(); break;
                 case Page::extensions: extensions(); break;
                 }
-            }).formStyle(FormStyle::Grouped);
+            })
+                .formStyle(FormStyle::Grouped)
+                .safeAreaInset(VerticalEdge::Top, {.spacing = 0}, [&] {
+                    if (page.get() == Page::extensions)
+                        NSSearchField("Search", wanted).padding(EdgeInsets{8, 20, 8, 20});
+                });
         })
         .navigationTitle(page.get() == Page::general   ? "General"
                          : page.get() == Page::look    ? "Appearance"
@@ -313,6 +361,7 @@ void SettingsWindow::body() {
                                                        : "Extensions")
         // As in System Settings: four pages need no button that hides them.
         .toolbar({.removing = ToolbarDefaultItemKind::SidebarToggle})
+        .frame({.minWidth = 595, .minHeight = 440})
         .preferredColorScheme(model->appearance())
         .onChange(page.get(), [this](Page, Page) { stopRecording(); })
         .onChange(appearsActive.get(), [this](bool, bool) { stopRecording(); })
@@ -320,8 +369,11 @@ void SettingsWindow::body() {
             const URL* const folder = result.success();
             if (!folder)
                 return;
-            const auto problem = setDataFolder(model->folders(), toWide(folder->path()));
-            folderProblem = problem ? *problem : "The new folder is used from the next start.";
+            const std::filesystem::path before = model->folders().data;
+            const auto problem = model->useData(toWide(folder->path()));
+            folderProblem = problem ? *problem
+                                    : "In use now. The old one is left as it was: " +
+                                          toUtf8(std::filesystem::path(before).make_preferred().wstring());
         });
 }
 
