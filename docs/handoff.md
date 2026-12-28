@@ -137,8 +137,10 @@ works. **At the end Glint runs again without `GLINT_DATA`.**
 
 ## Waiting for the owner
 
-- Not now, and do not ask: the owner says when to publish. The README, its pictures and a film are made; the film
-  and how to make all of it again: `C:\custom\media\editing\projects\glint-release` (the owner has not seen them yet). Making the repository public, then the first release: `gh workflow run release.yml`. Private until the owner says so; AUI stays private.
+- Not now, and do not ask: the owner says when to publish. The README and its pictures are made, from the
+  first film (`C:\custom\media\editing\projects\glint-release`). New films, loops and a mosaic of features, made on the owner's wish on
+  2026-12-29 without any old shot: `C:\custom\media\editing\projects\glint-showcase` (its README; the owner has to choose, and says
+  whether the covers of games may be public). None of them is in the README yet. Making the repository public, then the first release: `gh workflow run release.yml`. Private until the owner says so; AUI stays private.
   The whole workflow has passed with `-f publish=false` (30e235a). What came later is not pushed, and `aui.rev` names a commit of
   AUI that is not on GitHub: both have to be pushed first, with the owner's leave.
 
