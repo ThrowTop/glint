@@ -11,7 +11,7 @@ What is being worked on, so a new or compacted session can go on. Rewrite it wit
 - Reviewer when needed, seldom: Gemini 4 Neon (`delegate_task`, provider `antigravity`, model `gemini-4-neon`).
 - AUI: no workarounds; see AGENTS.md. One AUI session, since 2026-12-28: thread
   `mcp:launch:4bb0667aec9a40abd802494cf15a6b85332d12e5c79f7c4f025eafa5b9b7a8ce`. All it was asked for is built and
-  adopted. It messages this thread: `mcp:d66e8c29-d08c-4226-a98e-d567ab9a00b7`.
+  adopted. It messages this thread: `b56df4b1-662c-43dc-ab80-8314a8c4886a`.
 
 ## Now
 
