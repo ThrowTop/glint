@@ -561,11 +561,6 @@ struct ChoicesView {
     }
 };
 
-struct TileLine {
-    size_t index;
-    std::vector<TileView::Props> tiles;
-};
-
 } // namespace
 
 bool Panel::cursorAtEnd() const {
@@ -772,23 +767,19 @@ void Panel::tiles(const Session::Page& page, bool top, float height) {
     const size_t columns = Session::columnsOf(page);
     size_t selected = top ? model->selected.get() : model->pages()[size_t(&page - model->pages().data()) + 1].left;
     selected = std::min(selected, page.rows.size() - 1);
-    std::vector<TileLine> lines;
-    for (size_t i = 0; i < page.rows.size(); ++i) {
-        const Row& row = page.rows[i];
-        if (i % columns == 0)
-            lines.push_back({.index = lines.size()});
-        lines.back().tiles.push_back({.model = model,
+    std::vector<TileView::Props> tiles;
+    for (const Row& row : page.rows)
+        tiles.push_back({.model = model,
             .look = look,
-            .index = i,
+            .index = tiles.size(),
             .columns = columns,
             .image = model->tile(row),
             .title = row.title,
             .symbol = row.symbol,
             .color = row.color,
             .accessory = row.accessory});
-    }
     const float width = look.tileWidth(columns), tall = look.tileHeight(columns);
-    const size_t line = selected / columns;
+    const std::vector<GridItem> grid(columns, GridItem{.size = GridItem::Size::fixed(width), .spacing = Look::tileSpacing});
     ScrollViewReader([&](ScrollViewProxy proxy) {
         ScrollView([&] {
             ZStack({.alignment = Alignment::TopLeading}, [&] {
@@ -796,22 +787,17 @@ void Panel::tiles(const Session::Page& page, bool top, float height) {
                     .fill(highlight(look))
                     .frame({.width = width, .height = tall})
                     .offset(static_cast<float>(selected % columns) * (width + Look::tileSpacing),
-                        static_cast<float>(line) * (tall + Look::tileSpacing))
+                        static_cast<float>(selected / columns) * (tall + Look::tileSpacing))
                     .animation(props.model->motion(0.14f), selected);
-                LazyVStack({.alignment = HorizontalAlignment::Leading, .spacing = Look::tileSpacing}, [&] {
-                    ForEach(lines, &TileLine::index, [](const TileLine& line) {
-                        HStack({.spacing = Look::tileSpacing}, [&] {
-                            ForEach(line.tiles, &TileView::Props::index,
-                                [](const TileView::Props& tile) { View<TileView>(TileView::Props(tile)); });
-                        });
-                    });
+                LazyVGrid(grid, {.alignment = HorizontalAlignment::Leading, .spacing = Look::tileSpacing}, [&] {
+                    ForEach(tiles, &TileView::Props::index, [](const TileView::Props& tile) { View<TileView>(TileView::Props(tile)); });
                 });
             })
                 .frame({.maxWidth = infinity, .alignment = Alignment::Leading});
         })
             .safeAreaInset(VerticalEdge::Bottom, {.spacing = 0}, edgeRoom)
             .frame({.height = height})
-            .onChange(line, [proxy, model](size_t, size_t now) {
+            .onChange(selected, [proxy, model](size_t, size_t now) {
                 if (!model->pointed())
                     proxy.scrollTo(now);
             })
