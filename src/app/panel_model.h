@@ -235,6 +235,8 @@ public:
     void click(size_t row, aui::EventModifiers modifiers);
     // Does what a key is for. False when that is nothing.
     bool press(const std::string& shortcut);
+    // Whether it does an action of the selected row that keeps the panel open for the next one.
+    bool doesAgain(const std::string& shortcut) const;
     // Does a use (core/config.h). False when there was nothing to do.
     bool command(const std::string& use);
     // Lists the selected row's actions. False when there are no others than Enter's.

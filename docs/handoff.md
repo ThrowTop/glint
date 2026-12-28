@@ -14,7 +14,10 @@ What is being worked on, so a new or compacted session can go on. Rewrite it wit
 
 ## Now
 
-Nothing is half done; all is committed, and all that AUI has built for us is adopted. Go on with the queue.
+The held-Shift fix and the emoji-picker check are done and committed. Still to adopt: AUI advanced to `11d1635` (committed in `aui.rev`), and
+its `docs/aui-changes.md` has newer `glint` rows since the last adoption — `1529eb5d` (click leaves focus where it is) and `71133fcb`
+(graphics memory freed when the last window hides; check with `shots` that graphics memory falls when the panel closes, ideally on the
+laptop's Iris Xe). Adopt them oldest first and take our name out there, per AGENTS.md. Everything else is committed.
 
 The command line for other programs is built: `--query`, `--toggle`, `--run` and `--pick` (`docs/command-line.md`). The owner has not used
 `--toggle`, `--run` and `--pick` yet. `./dev.ps1 test` has it in the parts `start`, `handover` and `pick`; `{run ...}` of the trial starts a list there.
@@ -50,7 +53,14 @@ Not tried: Modify with the owner's real editor, and global shortcuts of extensio
   after 10 s at the earliest, and only while `kill` is open.
 - `choices` of a list are a control beside the field, drawn by us (`ChoicesView`), since AUI's segmented `Picker` is not made for glass
   outside a toolbar. Tab and Shift+Tab, or a click. `kill`, `wg`, `c`, `f` and `apps` (Recent and Size only, owner) have it.
-- Shift+Enter pastes and stays open (`again` in an action; owner): emoji, `sym`, `c` and snippets. Tried with real keys on a text field only.
+- Shift+Enter pastes and stays open (`again` in an action; owner): emoji, `sym`, `c` and snippets. Shift may stay held for the next one:
+  the paste no longer waits for it to be let go, and the held Shift is lifted and pressed again around the Ctrl+key within one `SendInput`
+  so no real key comes between; a held Enter does it once per press, not once per repeat (`doesAgain`). Tried with real keys (single taps)
+  on a text field in round 3; not tried with Shift truly held down.
+- The official emoji picker's no-focus text insertion (`TextInputHost.exe`, TSF4) is not usable by Glint: it is the
+  `Windows.UI.Input.Preview.Text` / internal `Windows.Internal.UI.Input.Text` API, gated behind the `foregroundTextAccess` capability
+  and a Store-issued Limited Access token. A test build created the objects but the input service kept access at "none" and inserted no
+  text (confirmed on the laptop, 2026-12-28). So our hold-the-panel-and-paste way stays. No code or notes left behind from the check.
 - `git`: Enter opens the commits on the website (owner: lists of commits here were useless).
 - The symbol of "Commits" flickered for the owner when its actions were opened: for a moment only one of its three lines was there. Not
   seen in about 40 pictures of that slide in trials, so the cause is not known. Ask whether other symbols do it too.

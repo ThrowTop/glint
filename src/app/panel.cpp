@@ -664,6 +664,9 @@ bool Panel::key(const KeyPress& press) {
     if ((shortcut == "right" && !cursorAtEnd()) || (shortcut == "left" && !cursorAtStart()) ||
         (shortcut == "backspace" && !model->query.get().empty()))
         return false;
+    // Once for each press, however long it is held.
+    if (press.phase == KeyPress::Phases::Repeat && model->doesAgain(shortcut))
+        return true;
     if (model->press(shortcut))
         return true;
     // With Shift too, except for what selects text.

@@ -1005,6 +1005,11 @@ void PanelModel::open(size_t row, size_t action) {
     putAway();
 }
 
+bool PanelModel::doesAgain(const std::string& shortcut) const {
+    const std::optional<size_t> action = session_.actionWith(selected.get(), shortcut);
+    return action && session_.rows()[selected.get()].actions[*action].again;
+}
+
 bool PanelModel::press(const std::string& shortcut) {
     // Keys are about the rows of what is typed now.
     if (session_.held()) {

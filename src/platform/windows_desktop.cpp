@@ -37,9 +37,9 @@ bool onTaskbar(HWND window) {
 // Presses Ctrl and a letter in the window the owner was in, once the launcher has gone from the front.
 bool pressInFront(WORD letter, std::stop_token stop, const StepAside& aside) {
     const auto held = [](int key) { return (GetAsyncKeyState(key) & 0x8000) != 0; };
-    // Keys of the shortcut that chose this would change what the letter means.
+    // Keys of the shortcut that chose this would change what the letter means. Shift can stay down, to do it several times.
     const auto released = [&] {
-        return !held(VK_SHIFT) && !held(VK_MENU) && !held(VK_CONTROL) && !held(VK_LWIN) && !held(VK_RWIN) && !held(VK_RETURN);
+        return !held(VK_MENU) && !held(VK_CONTROL) && !held(VK_LWIN) && !held(VK_RWIN) && !held(VK_RETURN);
     };
     const auto away = [] {
         DWORD process = 0;
@@ -47,7 +47,7 @@ bool pressInFront(WORD letter, std::stop_token stop, const StepAside& aside) {
         return process && process != GetCurrentProcessId();
     };
     bool asked = false;
-    for (int waited = 0; !released() || !away(); waited += 10) {
+    for (int waited = 0; !released() || !away(); waited += 5) {
         if (waited >= 2000 || stop.stop_requested())
             return false;
         // Not before: a key that is still held would go on there.
@@ -55,15 +55,26 @@ bool pressInFront(WORD letter, std::stop_token stop, const StepAside& aside) {
             asked = true;
             aside(true);
         }
-        Sleep(10);
+        Sleep(5);
     }
-    INPUT keys[4] = {};
-    for (int i = 0; i < 4; ++i) {
-        keys[i].type = INPUT_KEYBOARD;
-        keys[i].ki.wVk = i == 0 || i == 3 ? VK_CONTROL : letter;
-        keys[i].ki.dwFlags = i >= 2 ? KEYEVENTF_KEYUP : 0;
-    }
-    return SendInput(4, keys, sizeof(INPUT)) == 4;
+    std::vector<INPUT> keys;
+    const auto add = [&](WORD key, bool down) {
+        keys.push_back({.type = INPUT_KEYBOARD, .ki = {.wVk = key, .dwFlags = down ? 0ul : KEYEVENTF_KEYUP}});
+    };
+    // Lifted for this and down again after it. All at once, so no real key comes between.
+    std::vector<WORD> shifts;
+    for (const WORD shift : {VK_LSHIFT, VK_RSHIFT})
+        if (held(shift))
+            shifts.push_back(shift);
+    for (const WORD shift : shifts)
+        add(shift, false);
+    add(VK_CONTROL, true);
+    add(letter, true);
+    add(letter, false);
+    add(VK_CONTROL, false);
+    for (const WORD shift : shifts)
+        add(shift, true);
+    return SendInput(static_cast<UINT>(keys.size()), keys.data(), sizeof(INPUT)) == keys.size();
 }
 
 std::string appOf(HWND window, HANDLE process) {
