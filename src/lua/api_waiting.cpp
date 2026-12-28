@@ -403,6 +403,10 @@ int mediaOf(lua_State* state) {
                 lua_setfield(state, -2, "position");
                 lua_pushnumber(state, session.duration);
                 lua_setfield(state, -2, "duration");
+                if (session.told) {
+                    lua_pushnumber(state, std::chrono::duration<double>(session.told->time_since_epoch()).count());
+                    lua_setfield(state, -2, "told");
+                }
                 lua_rawseti(state, -2, ++position);
             }
             return 1;
@@ -419,6 +423,20 @@ int controlMediaOf(lua_State* state) {
         return luaL_error(state, onlyInHandlers);
     waiting(state, [app = text(state, 1), action = text(state, 2), value](std::stop_token, const auto&) -> LuaResults {
         return [done = controlMedia(app, action, value)](lua_State* state) {
+            lua_pushboolean(state, done);
+            return 1;
+        };
+    });
+    return lua_yield(state, 0);
+}
+
+int openPlayerOf(lua_State* state) {
+    luaL_checkstring(state, 1);
+    luaL_optstring(state, 2, "");
+    if (!canWait(state))
+        return luaL_error(state, onlyInHandlers);
+    waiting(state, [app = text(state, 1), title = lua_isnoneornil(state, 2) ? "" : text(state, 2)](std::stop_token, const auto&) -> LuaResults {
+        return [done = openPlayer(app, title)](lua_State* state) {
             lua_pushboolean(state, done);
             return 1;
         };
@@ -546,7 +564,7 @@ int selectedFilesOf(lua_State* state) {
 constexpr ApiFunction functions[] = {
     {"paste", paste}, {"wait", wait}, {"fetch", fetch}, {"database", database}, {"execute", execute},
     {"findFiles", findFiles}, {"folderSizes", folderSizesOf}, {"apps", appsOf}, {"clipboardHistory", clipboardHistoryOf}, {"restoreClipboard", restoreClipboard}, {"media", mediaOf},
-    {"controlMedia", controlMediaOf}, {"pickColor", pickColorOf}, {"captureRegion", captureRegionOf},
+    {"controlMedia", controlMediaOf}, {"openPlayer", openPlayerOf}, {"pickColor", pickColorOf}, {"captureRegion", captureRegionOf},
     {"clipboardPicture", clipboardPictureOf}, {"textInPicture", textInPictureOf}, {"selectedText", selectedTextOf},
     {"selectedFiles", selectedFilesOf}, {"processUse", processUseOf}, {"audio", audioOf}, {"setAudio", setAudioOf}};
 

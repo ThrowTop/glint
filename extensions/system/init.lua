@@ -16,13 +16,6 @@ ffi.cdef [[
 ]]
 local user = ffi.load("user32")
 
-local function key(code)
-    return function()
-        user.keybd_event(code, 0, 0, 0)
-        user.keybd_event(code, 0, 2, 0)
-    end
-end
-
 local risky = { ["Restart"] = true, ["Restart to Firmware"] = true, ["Shut Down"] = true, ["Sign Out"] = true,
     ["Empty Recycle Bin"] = true, ["Restart Explorer"] = true }
 
@@ -65,9 +58,6 @@ item("Restart Graphics Driver", "display", "gpu reset win ctrl shift b", functio
     for _, code in ipairs { 0x5B, 0x11, 0x10, 0x42 } do user.keybd_event(code, 0, 0, 0) end
     for _, code in ipairs { 0x42, 0x10, 0x11, 0x5B } do user.keybd_event(code, 0, 2, 0) end
 end, "The screen is black for a moment")
-item("Play or Pause", "play", "music media", key(0xB3), "Media")
-item("Next Track", "music.note", "music media skip", key(0xB0), "Media")
-item("Previous Track", "music.note", "music media back", key(0xB1), "Media")
 item("Flush DNS", "network", "ipconfig cache", run("ipconfig", "/flushdns"))
 
 ffi.cdef "uint32_t SetThreadExecutionState(uint32_t state);"

@@ -13,11 +13,9 @@
 
 #include <algorithm>
 #include <cmath>
-#include <filesystem>
 #include <format>
 #include <ranges>
 #include <thread>
-#include <tuple>
 #include <utility>
 
 using namespace aui;
@@ -67,6 +65,11 @@ PanelModel::PanelModel()
                       follow(0);
                   },
               .aside = [this](bool away) { stepAside(away); },
+              .pills =
+                  [this] {
+                      if (shown_)
+                          withAnimation(motion(0.25f), [this] { redraw(); });
+                  },
               .listensToClipboard = !GetEnvironmentVariableW(L"GLINT_DATA", nullptr, 0)}),
       size_(windowSize()),
       shortcut_([this, alive = std::weak_ptr(alive_)](Shortcut::Request what) {
@@ -468,8 +471,8 @@ void PanelModel::show() {
             screen);
     }
     shown_ = true;
-    if (opens && mediaPause_.isLong(std::chrono::system_clock::now()))
-        media_.reset();
+    if (opens)
+        session_.dropOldPills();
     if (const int seconds = session_.config().remember; opens && seconds && !picking() && !leftQuery_.empty() && query.get().empty() &&
                                                         std::chrono::steady_clock::now() - leftAt_ < std::chrono::seconds(seconds)) {
         selectsFrom = 0;
@@ -498,10 +501,6 @@ void PanelModel::show() {
             return;
         session_.refresh();
         wasRefreshing_ = true;
-        if (session_.config().nowPlaying)
-            watchMedia(true);
-        else
-            media_.reset();
     }));
 }
 
@@ -578,7 +577,6 @@ void PanelModel::putAway() {
     // Also ends the wait for one that is still being read.
     ++previews_;
     preview_ = {};
-    ++mediaWatch_;
     // The key counts until then, so the next opening is as the settings say.
     previewing_ = std::nullopt;
     pill_ = std::pair(uint64_t(0), false);
@@ -1154,83 +1152,40 @@ void PanelModel::copyOf(uint64_t activity) {
     hide();
 }
 
-const MediaSession* PanelModel::media() const {
+std::vector<std::pair<size_t, const ExtensionRow*>> PanelModel::extensionPills() const {
     (void)revision_.get();
-    return media_ && session_.config().nowPlaying && !picking() ? &*media_ : nullptr;
-}
-
-NSImage PanelModel::mediaPicture() {
-    if (!media_ || media_->picture.empty())
-        return mediaPicture_ = {};
-    // The one before stays until this one is read, so there is always the same view, which moves with the others.
-    if (const NSImage read = pictures_.find(Pictures::Source::image, media_->picture, IconStore::size))
-        mediaPicture_ = read;
-    return mediaPicture_;
-}
-
-void PanelModel::watchMedia(bool opening) {
-    std::thread([alive = std::weak_ptr(alive_), this, opening, number = ++mediaWatch_] {
-        std::error_code error;
-        const auto folder = std::filesystem::temp_directory_path(error) / L"launcher-media";
-        std::vector<MediaSession> all = mediaSessions(toUtf8(folder.wstring()));
-        DispatchQueue::main.async(guard(alive, [this, opening, number, all = std::move(all)] {
-            if (!shown_ || number != mediaWatch_)
-                return;
-            std::optional<MediaSession> now;
-            if (const auto found = std::ranges::find(all, true, &MediaSession::current); found != all.end())
-                now = *found;
-            if (now) {
-                mediaPause_.saw(*now, std::chrono::system_clock::now());
-                // One that is shown stays until the next opening.
-                if ((opening || !media_) && mediaPause_.isLong(std::chrono::system_clock::now()))
-                    now.reset();
-            }
-            // Some programs tell the picture a moment after the title. If there is none, the next look says so.
-            if (now && media_ && now->app == media_->app && now->title != media_->title && now->picture.empty())
-                now->picture = media_->picture;
-            const auto shown = [](const MediaSession& each) {
-                return std::tie(each.app, each.title, each.artist, each.picture, each.playing);
-            };
-            // Not for the position alone, which the pill does not show.
-            if (now.has_value() != media_.has_value() || (now && shown(*now) != shown(*media_))) {
-                withAnimation(motion(0.25f), [&] {
-                    media_ = std::move(now);
-                    redraw();
-                });
-            }
-            DispatchQueue::main.asyncAfter(DispatchTime::now() + 1.0, whileAlive([this, number] {
-                if (shown_ && number == mediaWatch_)
-                    watchMedia();
-            }));
-        }));
-    }).detach();
-}
-
-void PanelModel::controlMedia(const std::string& action) {
-    if (!media_)
-        return;
-    // At once; the program tells it later.
-    if (action == "toggle") {
-        withAnimation(motion(0.25f), [&] {
-            media_->playing = !media_->playing;
-            redraw();
-        });
+    std::vector<std::pair<size_t, const ExtensionRow*>> all;
+    if (!picking()) {
+        for (const auto& [number, pill] : session_.pills())
+            all.emplace_back(number, &pill);
     }
-    std::thread([app = media_->app, action] { launcher::controlMedia(app, action, 0); }).detach();
-    // What is being read now is still of before.
-    DispatchQueue::main.asyncAfter(DispatchTime::now() + 0.4, whileAlive([this, number = ++mediaWatch_] {
-        if (shown_ && number == mediaWatch_)
-            watchMedia();
-    }));
+    return all;
 }
 
-void PanelModel::openMedia() {
-    if (!media_)
+NSImage PanelModel::pillPicture(size_t number, const ExtensionRow& pill) {
+    if (pill.icon.empty() && pill.iconOf.empty()) {
+        pillPictures_.erase(number);
+        return {};
+    }
+    // The one before stays until this one is read, so there is always the same view, which moves with the others.
+    if (const NSImage read = pill.icon.empty() ? pictures_.find(Pictures::Source::icon, pill.iconOf, IconStore::size)
+                                               : pictures_.find(Pictures::Source::image, pill.icon, IconStore::size))
+        pillPictures_[number] = read;
+    return pillPictures_[number];
+}
+
+void PanelModel::pressPill(size_t number, size_t action) {
+    const auto known = session_.pills().find(number);
+    if (known == session_.pills().end() || action >= known->second.actions.size())
         return;
-    const MediaSession media = *media_;
-    hide();
-    if (!openPlayer(media.app, media.title))
-        MessageBeep(MB_ICONWARNING);
+    const ExtensionRow pill = known->second;
+    const ExtensionAction& what = pill.actions[action];
+    if (!what.query.empty())
+        return openWith(what.query);
+    const bool stays = !what.symbol.empty() || what.keepsOpen;
+    if (!stays)
+        hide();
+    session_.press(pill, action, stays);
 }
 
 bool PanelModel::showTasks() {

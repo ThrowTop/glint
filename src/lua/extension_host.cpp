@@ -24,6 +24,10 @@ Extension::Extension(std::string name, const std::filesystem::path& folder, size
 
 namespace {
 
+// The functions of pills are kept like those of queries, with numbers that no query has.
+constexpr uint64_t ofPill = uint64_t(1) << 63;
+uint64_t pillNumber(size_t pill, uint32_t round) { return ofPill | static_cast<uint64_t>(pill) << 32 | round; }
+
 double numberField(lua_State* state, const char* name, double otherwise) {
     lua_pushstring(state, name);
     lua_rawget(state, -2);
@@ -130,6 +134,7 @@ std::vector<ExtensionRow> Extension::readRows(lua_State* state, uint64_t query) 
                 .file = filePath("file"),
                 .selected = booleanField(state, "selected"),
                 .learn = booleanField(state, "learn"),
+                .expires = numberField(state, "expires", 0),
                 .columns = columns,
                 .extension = index,
                 .query = query};
@@ -213,7 +218,7 @@ std::vector<ExtensionRow> Extension::readRows(lua_State* state, uint64_t query) 
 
 void Extension::keep(const std::set<uint64_t>& wanted) {
     std::erase_if(functions, [&](const auto& entry) {
-        if (wanted.contains(entry.first))
+        if (wanted.contains(entry.first) || entry.first & ofPill)
             return false;
         for (const int function : entry.second)
             luaL_unref(lua.get(), LUA_REGISTRYINDEX, function);
@@ -300,6 +305,19 @@ void ExtensionHost::closed() {
     files_.forget();
     if (clipboard_)
         clipboard_->forget();
+    {
+        const std::lock_guard lock(mutex_);
+        turned_ = false;
+    }
+    wake_.notify_one();
+}
+
+void ExtensionHost::opened() {
+    {
+        const std::lock_guard lock(mutex_);
+        turned_ = true;
+    }
+    wake_.notify_one();
 }
 
 void ExtensionHost::happened(std::string event, std::string about) {
@@ -349,11 +367,18 @@ void ExtensionHost::work() {
         std::vector<uint64_t> stops;
         std::vector<std::pair<std::string, std::string>> happened;
         std::optional<Query> query;
+        std::optional<bool> turned;
         {
             std::unique_lock lock(mutex_);
-            wake_.wait(lock, [this] {
-                return stopping_ || next_ || !runs_.empty() || !events_.empty() || !stops_.empty() || !happened_.empty();
-            });
+            const auto something = [this] {
+                return stopping_ || next_ || turned_ || !runs_.empty() || !events_.empty() || !stops_.empty() || !happened_.empty();
+            };
+            const auto due = pills_.empty() ? never : std::ranges::min(pills_, {}, &Pill::next).next;
+            if (due == never)
+                wake_.wait(lock, something);
+            else
+                wake_.wait_until(lock, due, something);
+            turned = std::exchange(turned_, std::nullopt);
             if (stopping_)
                 break;
             events.swap(events_);
@@ -385,6 +410,12 @@ void ExtensionHost::work() {
         }
         if (query)
             answer(std::move(*query));
+        if (turned)
+            turn(*turned);
+        for (size_t i = 0; i < pills_.size(); ++i) {
+            if (pills_[i].next <= std::chrono::steady_clock::now())
+                askPill(i, false, false);
+        }
     }
     for (auto& [id, wait] : waits_)
         wait.request_stop();
@@ -428,12 +459,14 @@ void ExtensionHost::load(
         commands.push_back(command.shown);
     commands.append_range(extension->items);
     options.append_range(extension->options);
+    for (const auto& [function, every] : extension->pills)
+        pills_.push_back({.extension = extension->index, .function = function, .every = std::chrono::duration<double>(every)});
     extensions_.push_back(std::move(extension));
 }
 
 void ExtensionHost::load() {
     constexpr std::string_view ownCommands[] = {
-        ".command", ".item", ".query", ".fileActions", ".filesActions", ".home", ".on("};
+        ".command", ".item", ".query", ".fileActions", ".filesActions", ".home", ".pill", ".on("};
     std::vector<ExtensionCommand> commands;
     std::vector<ExtensionOption> options;
     for (const auto& [name, folder] : findExtensions(folders_)) {
@@ -527,13 +560,16 @@ void ExtensionHost::act(const Run& run) {
                 std::nullopt, nullptr, false, run.stays);
         return;
     }
+    const std::optional<size_t> pill = run.query & ofPill ? std::optional((run.query & ~ofPill) >> 32) : std::nullopt;
     const auto known = extension.functions.find(run.query);
     if (known != extension.functions.end() && std::ranges::contains(known->second, run.action.function))
-        start(extension, run.action.function, nullptr, 0, 0, run.action.keepsOpen, std::nullopt, nullptr, false, run.stays);
+        start(extension, run.action.function, nullptr, 0, 0, run.action.keepsOpen, std::nullopt, nullptr, false,
+            run.stays, pill);
 }
 
 void ExtensionHost::start(Extension& extension, int function, const std::string* text, uint64_t query, size_t handler,
-    bool keepsOpen, std::optional<bool> folder, const std::vector<std::string>* files, bool program, bool stays) {
+    bool keepsOpen, std::optional<bool> folder, const std::vector<std::string>* files, bool program, bool stays,
+    std::optional<size_t> pillAfter) {
     if (stop_ || (query && newest_ != query))
         return;
     auto task = std::make_unique<ExtensionTask>();
@@ -543,6 +579,7 @@ void ExtensionHost::start(Extension& extension, int function, const std::string*
     task->handler = handler;
     task->keepsOpen = keepsOpen;
     task->stays = stays;
+    task->pillAfter = pillAfter;
     task->thread = lua_newthread(extension.lua.get());
     task->reference = luaL_ref(extension.lua.get(), LUA_REGISTRYINDEX);
     lua_rawgeti(task->thread, LUA_REGISTRYINDEX, function);
@@ -564,13 +601,84 @@ void ExtensionHost::start(Extension& extension, int function, const std::string*
     go(id, (text ? 1 : 0) + (folder ? 2 : 0) + (files ? 1 : 0));
 }
 
+void ExtensionHost::turn(bool open) {
+    open_ = open;
+    if (open) {
+        for (size_t i = 0; i < pills_.size(); ++i)
+            askPill(i, true, true);
+        return;
+    }
+    std::vector<uint64_t> asked;
+    for (const auto& [id, task] : tasks_) {
+        if (task->pill)
+            asked.push_back(id);
+    }
+    for (const uint64_t id : asked)
+        finish(id);
+    for (Pill& pill : pills_)
+        pill.next = never;
+}
+
+void ExtensionHost::askPill(size_t number, bool opening, bool anew) {
+    Pill& pill = pills_[number];
+    if (pill.failed || stop_)
+        return;
+    if (const auto asked = std::ranges::find_if(tasks_, [&](const auto& task) { return task.second->pill == number; });
+        asked != tasks_.end()) {
+        if (!anew)
+            return;
+        finish(asked->first);
+    }
+    pill.next = never; // until it has answered
+    Extension& extension = *extensions_[pill.extension];
+    auto task = std::make_unique<ExtensionTask>();
+    const uint64_t id = task->id = ++nextTask_;
+    task->extension = &extension;
+    task->pill = number;
+    task->thread = lua_newthread(extension.lua.get());
+    task->reference = luaL_ref(extension.lua.get(), LUA_REGISTRYINDEX);
+    lua_rawgeti(task->thread, LUA_REGISTRYINDEX, pill.function);
+    lua_pushboolean(task->thread, opening);
+    tasks_.emplace(id, std::move(task));
+    go(id, 1);
+}
+
+void ExtensionHost::answerPill(ExtensionTask& task) {
+    Pill& pill = pills_[*task.pill];
+    Extension& extension = *task.extension;
+    lua_State* const state = task.thread;
+    lua_settop(state, 1);
+    std::optional<ExtensionRow> shown;
+    if (!lua_isnil(state, 1)) {
+        // As a list of one row.
+        lua_createtable(state, 1, 0);
+        lua_pushvalue(state, 1);
+        lua_rawseti(state, 2, 1);
+        std::vector<ExtensionRow> rows = extension.readRows(state, pillNumber(*task.pill, ++pill.round));
+        if (rows.empty()) {
+            if (!lua_istable(state, 1))
+                extension.report("a pill has to be a table like a row, or nil");
+            pill.failed = true;
+        }
+        else
+            shown = std::move(rows.front());
+        // One that is being clicked can be a little older.
+        if (const auto old = extension.functions.extract(pillNumber(*task.pill, pill.round - 3))) {
+            for (const int function : old.mapped())
+                luaL_unref(state, LUA_REGISTRYINDEX, function);
+        }
+    }
+    if (callbacks_.pill)
+        callbacks_.pill(*task.pill, std::move(shown));
+}
+
 void ExtensionHost::go(uint64_t id, int arguments) {
     ExtensionTask& task = *tasks_.at(id);
     Extension& extension = *task.extension;
     extension.running = &task;
     extension.wait = {};
     const LuaState::Call call = extension.lua.resume(
-        task.thread, arguments, task.query ? 1s : 10s, [&] { return stop_ || (task.query && newest_ != task.query); });
+        task.thread, arguments, task.query || task.pill ? 1s : 10s, [&] { return stop_ || (task.query && newest_ != task.query); });
     extension.running = nullptr;
     if (call.outcome == LuaState::Outcome::waiting) {
         if (LuaWait wait = std::exchange(extension.wait, {})) {
@@ -594,6 +702,14 @@ void ExtensionHost::go(uint64_t id, int arguments) {
         if (!lua_isnil(task.thread, 1))
             callbacks_.rows(task.query, task.handler, extension.readRows(task.thread, task.query));
     }
+    if (task.pill && call.outcome == LuaState::Outcome::done) {
+        answerPill(task);
+    } else if (task.pill && !stop_) {
+        // It would fail again each time.
+        pills_[*task.pill].failed = true;
+        if (callbacks_.pill)
+            callbacks_.pill(*task.pill, std::nullopt);
+    }
     finish(id);
 }
 
@@ -612,6 +728,10 @@ void ExtensionHost::finish(uint64_t id) {
     luaL_unref(state, LUA_REGISTRYINDEX, task->reference);
     if (task->keepsOpen)
         callbacks_.acted();
+    if (Pill* const pill = task->pill ? &pills_[*task->pill] : nullptr; pill && open_ && !pill->failed && pill->every.count() > 0)
+        pill->next = std::chrono::steady_clock::now() + std::chrono::duration_cast<std::chrono::steady_clock::duration>(pill->every);
+    if (task->pillAfter && open_)
+        askPill(*task->pillAfter, false, true);
     if (task->query && task->query == current_ &&
         std::ranges::none_of(tasks_, [&](const auto& other) { return other.second->query == task->query; }))
         callbacks_.answered(task->query);

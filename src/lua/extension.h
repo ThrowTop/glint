@@ -24,6 +24,8 @@ struct ExtensionTask {
     bool keepsOpen = false;
     bool stays = false; // the panel is open meanwhile
     int lineFunction = 0;
+    std::optional<size_t> pill;      // what it answers
+    std::optional<size_t> pillAfter; // to ask when this has ended, because it was one of its buttons
     std::optional<Activity> activity;
 };
 
@@ -64,6 +66,7 @@ public:
     std::vector<int> fileActions;
     std::vector<int> filesActions; // for several at once
     std::vector<int> homes;
+    std::vector<std::pair<int, double>> pills; // and every how many seconds each is asked
     std::map<std::string, std::vector<int>> hooks; // by event
     std::map<uint64_t, std::vector<int>> functions; // of the rows, by query
     ExtensionTask* running = nullptr;

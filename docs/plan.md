@@ -38,8 +38,8 @@ Enter does a row's first action; the right arrow, with the cursor at the end of 
 - Pointing selects a row but never scrolls; keys do. Nothing in a row may move when another one is selected.
 - What is going on (a download, a transfer) shows as pills above the panel, three at most. They are part of the panel's window,
   so they show only while it is open.
-- Before them stands what plays, with its buttons; a click on the title goes to the player (`openPlayer`). Windows is asked once a second, only while the
-  panel is open. Paused for two minutes, it is gone at the next opening, not before (owner). The setting is `nowPlaying`.
+- Before them stand those that extensions show all the time (`glint.pill`): the host's thread asks for them, only while the panel is open.
+  `media` has one of what plays; a click on it goes to the player. Paused for two minutes, it is gone at the next opening, not before (owner).
 - With glass there are two colors, the tint and the selected row's; without it also the background, the texts and the border.
 
 ## Where things are kept

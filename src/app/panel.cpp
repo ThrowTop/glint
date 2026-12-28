@@ -476,21 +476,29 @@ struct QuietButton {
     }
 };
 
-// What plays, first above the panel. A click on it goes to its program.
-struct MediaView {
+// What an extension shows above the panel, such as what plays.
+struct PillView {
     struct Props {
         PanelModel* model;
+        size_t number;
         NSImage picture;
-        std::string title, artist;
-        bool playing;
+        std::string symbol, title, subtitle, accessory;
+        double progress;
+        struct Button {
+            size_t action;
+            std::string symbol;
+            bool operator==(const Button&) const = default;
+        };
+        std::vector<Button> buttons;
+        bool click; // there is something for it
         Surface surface;
         bool operator==(const Props&) const = default;
     } props;
     State<CGPoint> pointer;
     State<bool> hovered = false;
 
-    void button(const char* symbol, const char* action) {
-        Button([this, action] { props.model->controlMedia(action); }, [&] {
+    void button(size_t action, const std::string& symbol) {
+        Button([this, action] { props.model->pressPill(props.number, action); }, [&] {
             Image({.systemName = symbol})
                 .font(Font::system(12))
                 .contentTransition(ContentTransition::symbolEffect(SymbolEffect::Replace));
@@ -520,23 +528,29 @@ struct MediaView {
             HStack({.alignment = VerticalAlignment::Center, .spacing = 8}, [&] {
                 if (props.picture)
                     Image(props.picture).resizable().scaledToFill().frame({.width = 24, .height = 24}).clipShape(RoundedRectangle{7});
-                else
-                    Image({.systemName = "music.note"}).foregroundStyle(ShapeStyle::Secondary).frame({.width = 24, .height = 24});
+                else if (!props.symbol.empty())
+                    Image({.systemName = props.symbol}).foregroundStyle(ShapeStyle::Secondary).frame({.width = 24, .height = 24});
                 Text(props.title).font(face(props.model, 12, Font::Weight::Medium)).lineLimit(1).layoutPriority(1);
-                if (!props.artist.empty())
-                    Text(props.artist).font(face(props.model, 12)).foregroundStyle(ShapeStyle::Secondary).lineLimit(1);
+                if (!props.subtitle.empty())
+                    Text(props.subtitle).font(face(props.model, 12)).foregroundStyle(ShapeStyle::Secondary).lineLimit(1);
+                if (props.progress >= 0)
+                    ProgressView(props.progress).controlSize(ControlSize::Small).frame({.width = 56});
+                if (!props.accessory.empty())
+                    Text(props.accessory).font(face(props.model, 12)).monospacedDigit().foregroundStyle(ShapeStyle::Secondary).lineLimit(1).layoutPriority(2);
             })
                 .contentShape(Rectangle{})
-                .onClick([this] { props.model->openMedia(); });
-            HStack({.alignment = VerticalAlignment::Center, .spacing = 2}, [&] {
-                button("backward.fill", "previous");
-                button(props.playing ? "pause.fill" : "play.fill", "toggle");
-                button("forward.fill", "next");
-            });
+                .onClick([this] {
+                    if (props.click)
+                        props.model->pressPill(props.number, 0);
+                });
+            if (!props.buttons.empty())
+                HStack({.alignment = VerticalAlignment::Center, .spacing = 2}, [&] {
+                    ForEach(props.buttons, &Props::Button::action, [this](const Props::Button& each) { button(each.action, each.symbol); });
+                });
         })
             // The picture's corners follow the pill's.
-            .padding(Edge::Set::Leading, 5)
-            .padding(Edge::Set::Trailing, 6)
+            .padding(Edge::Set::Leading, props.picture || !props.symbol.empty() ? 5 : 12)
+            .padding(Edge::Set::Trailing, props.buttons.empty() ? 12 : 6)
             .frame({.height = Look::taskHeight})
             .background([&] { glow(); })
             .clipShape(RoundedRectangle{Look::taskHeight / 2})
@@ -949,8 +963,12 @@ void Panel::tasks() {
     std::vector<TaskView::Props> shown;
     size_t more = 0;
     const uint64_t open = model->openPill();
-    for (const Activity* activity : model->pills()) {
-        if (shown.size() == 3) {
+    const std::vector<const Activity*> activities = model->pills();
+    // Three in all, with one at least for what goes on.
+    std::vector<std::pair<size_t, const ExtensionRow*>> given = model->extensionPills();
+    given.resize(std::min(given.size(), activities.empty() ? size_t(3) : size_t(2)));
+    for (const Activity* activity : activities) {
+        if (shown.size() + given.size() == 3) {
             ++more;
             continue;
         }
@@ -966,17 +984,28 @@ void Panel::tasks() {
             .open = activity->id == open,
             .surface = surface});
     }
-    const MediaSession* const media = model->media();
+    const size_t all = shown.size() + given.size();
+    std::vector<PillView::Props> pills;
+    for (const auto& [number, pill] : given) {
+        PillView::Props& props = pills.emplace_back(PillView::Props{.model = model,
+            .number = number,
+            .picture = model->pillPicture(number, *pill),
+            .symbol = pill->symbol,
+            .title = pill->title,
+            .subtitle = all == 1 ? pill->subtitle : "", // beside others there is no room
+            .accessory = pill->accessory,
+            .progress = pill->progress,
+            .click = !pill->actions.empty() && pill->actions.front().symbol.empty(),
+            .surface = surface});
+        for (size_t i = props.click ? 1 : 0; i < pill->actions.size() && props.buttons.size() < 4; ++i) {
+            if (!pill->actions[i].symbol.empty())
+                props.buttons.push_back({i, pill->actions[i].symbol});
+        }
+    }
     HStack({.alignment = VerticalAlignment::Top, .spacing = 8}, [&] {
-        if (media)
-            View<MediaView>({.model = model,
-                .picture = model->mediaPicture(),
-                .title = media->title.empty() ? media->app : media->title,
-                .artist = shown.empty() ? media->artist : "", // beside others there is no room
-                .playing = media->playing,
-                .surface = surface})
-                .frame({.maxWidth = shown.empty() ? 420.0f : 260.0f})
-                .transition(Transition::opacity);
+        ForEach(pills, &PillView::Props::number, [&](const PillView::Props& pill) {
+            View<PillView>(PillView::Props(pill)).frame({.maxWidth = all == 1 ? 420.0f : 260.0f}).transition(Transition::opacity);
+        });
         ForEach(shown, &TaskView::Props::id, [](const TaskView::Props& task) {
             View<TaskView>(TaskView::Props(task)).transition(Transition::opacity);
         });

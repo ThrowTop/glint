@@ -242,6 +242,21 @@ int home(lua_State* state) {
     return 0;
 }
 
+int pill(lua_State* state) {
+    luaL_checktype(state, 1, LUA_TFUNCTION);
+    lua_settop(state, 2);
+    double every = 0;
+    if (lua_istable(state, 2)) {
+        lua_getfield(state, 2, "every");
+        // Not so often that it costs something.
+        if (lua_isnumber(state, -1))
+            every = std::max(lua_tonumber(state, -1), 0.5);
+    }
+    lua_settop(state, 1);
+    extensionOf(state).pills.emplace_back(luaL_ref(state, LUA_REGISTRYINDEX), every);
+    return 0;
+}
+
 int on(lua_State* state) {
     static const char* const events[] = {"open", "close", "choose", nullptr};
     const char* const event = events[luaL_checkoption(state, 1, nullptr, events)];
@@ -273,7 +288,7 @@ int activity(lua_State* state) {
     lua_settop(state, 1);
     Extension& extension = extensionOf(state);
     ExtensionTask* const task = extension.running;
-    if (!task || task->query)
+    if (!task || task->query || task->pill)
         return 0;
     if (!task->activity)
         task->activity = Activity{.id = task->id};
@@ -422,7 +437,7 @@ constexpr ApiFunction api[] = {
     {"size", sizeText}, {"age", ageText}, {"command", command}, {"option", option}, {"item", item}, {"query", query},
     {"show", show}, {"activity", activity}, {"edit", edit}, {"decode", decode}, {"encode", encode},
     {"notify", notifyOwner}, {"openSettings", openSettings}, {"restart", restart}, {"openWith", openWith}, {"start", start},
-    {"fileActions", fileActions}, {"filesActions", filesActions}, {"home", home}, {"on", on},
+    {"fileActions", fileActions}, {"filesActions", filesActions}, {"home", home}, {"pill", pill}, {"on", on},
     {"commands", ExtensionApi::commands}, {"keys", ExtensionApi::keys}, {"showActions", showActionsOf}};
 
 // Those that are written in Lua: glint.missing runs a program and waits for it. Given the table of functions.

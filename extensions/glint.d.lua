@@ -164,6 +164,7 @@ function glint.choices(titles, usual) end
 ---@field picture? string An image file.
 ---@field playing boolean
 ---@field current boolean The one the media keys go to.
+---@field told? number When the program last told its position, as os.time; most do on a pause.
 ---@field position number Seconds.
 ---@field duration number Seconds; 0 when it is not known.
 
@@ -210,7 +211,6 @@ function glint.option(name, option) end
 ---@field highlight string|nil The selected row's.
 ---@field highlightText string|nil This one and those below count without glass.
 ---@field animations boolean|nil false: everything is in its place at once.
----@field nowPlaying boolean|nil Music and videos above the panel, with buttons.
 ---@field blur integer|nil 0 to 100, of what is behind the panel.
 ---@field background string|nil
 ---@field text string|nil
@@ -259,6 +259,26 @@ function glint.query(handler, about) end
 ---the rows come late.
 ---@param handler fun(): glint.Rows?
 function glint.home(handler) end
+
+---@class glint.Pill
+---@field title string
+---@field subtitle? string Only while no other pill is there.
+---@field icon? string An image file, or an https address.
+---@field iconOf? string A file or program whose icon it gets.
+---@field symbol? string An SF Symbol, without an icon or until that is read.
+---@field accessory? string Such as a time.
+---@field progress? number 0 to 1
+---@field action? fun() For a click on it. The panel closes, unless `keepOpen`.
+---@field keepOpen? boolean
+---@field query? string Put into the field by a click, instead of an action.
+---@field actions? { title: string, symbol: string, action: fun() }[] Buttons, 4 at most; the panel stays, and the pill is asked again after each.
+---@field expires? number As os.time. The next opening shows what was there before until the handler has answered, but not from this time on.
+
+---Shows a pill above the panel, or none for nil. Asked when the panel opens, after its own buttons, and with `every` again after so many
+---seconds (0.5 at least), only while the panel is open. One that fails is not asked again until the extensions are loaded anew.
+---@param handler fun(opening: boolean): glint.Pill?
+---@param about? { every?: number }
+function glint.pill(handler, about) end
 
 ---Adds to the actions of every row that is a file or program: gets its path, whether it is a folder and whether it is a
 ---program that the search lists, and gives a row for each action.
@@ -567,6 +587,13 @@ function glint.media() end
 ---@param seconds? number For "seek".
 ---@return boolean
 function glint.controlMedia(app, action, seconds) end
+
+---Waits. Goes to the window of a program that plays, the one with this title if there are several. Without a window it is started again,
+---which shows that of a player in the tray.
+---@param app string As `glint.media` names it.
+---@param title? string
+---@return boolean
+function glint.openPlayer(app, title) end
 
 -- Web, time and data --------------------------------------------------------------------------------------------------
 

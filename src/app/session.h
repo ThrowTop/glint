@@ -106,6 +106,8 @@ public:
         std::function<void(std::vector<std::string>)> filesChosen;
         // The window the owner came from gets the keys while the panel stays open, and gives them back.
         std::function<void(bool away)> aside = {};
+        // What extensions show above the panel looks different now.
+        std::function<void()> pills = {};
         // What is copied goes into the history, when the extension for it asks. Not for a trial or test: it is the owner's.
         bool listensToClipboard = false;
     };
@@ -200,6 +202,12 @@ public:
     // Work of extensions, also some that has ended. What is chosen for them counts once it has ended, because loading them
     // again would end it.
     const std::vector<Activity>& activities() const { return activities_; }
+    // What extensions show above the panel, by number. A click is the first action when that has no symbol; the others are
+    // buttons.
+    const std::map<size_t, ExtensionRow>& pills() const { return pills_; }
+    // For just before the panel opens: those of before are shown until they are asked, but not what is too old for that.
+    void dropOldPills();
+    void press(const ExtensionRow& pill, size_t action, bool stays) { extensions_->run(pill, action, stays); }
     bool startsLater() const { return startsLater_; }
     bool loadsExtensions() const { return loadingCommands_ || startsLater_; }
     // Commands and programs are all there. They come soon after the start.
@@ -318,6 +326,7 @@ private:
     void takeRows(uint64_t query, size_t handler, std::vector<ExtensionRow> rows);
     void takeAnswered(uint64_t query);
     void takeActivity(Activity activity);
+    void takePill(size_t number, std::optional<ExtensionRow> pill);
     void takeWindows(std::vector<OpenWindow> windows);
     Row rowFor(const Item& item) const;
     Row rowFor(ExtensionRow given) const;
@@ -347,6 +356,7 @@ private:
     std::string chosenMeanwhile_;  // the id of one of them, which runs once they are there
     std::vector<OpenWindow> windows_;
     std::vector<Activity> activities_;
+    std::map<size_t, ExtensionRow> pills_;
     Search search_{{}};
     History history_;
     Pins pins_;

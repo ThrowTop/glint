@@ -12,6 +12,8 @@
 #include <objbase.h>
 
 #include <algorithm>
+#include <ctime>
+#include <tuple>
 #include <chrono>
 #include <cmath>
 #include <format>
@@ -136,6 +138,7 @@ void Session::startExtensionsSoon() {
 void Session::startExtensions() {
     startsLater_ = false;
     extensionProblems_.clear();
+    pills_.clear();
     extensions_.reset();
     // Their pages and rows go with them, and what they were doing.
     pages_.resize(1);
@@ -210,6 +213,10 @@ void Session::startExtensions() {
                         activity.id += host_ << 32;
                         takeActivity(std::move(activity));
                     });
+                },
+            .pill =
+                [this, post](size_t number, std::optional<ExtensionRow> pill) {
+                    post([this, number, pill = std::move(pill)]() mutable { takePill(number, std::move(pill)); });
                 },
             .settings =
                 [this, post] {
@@ -287,6 +294,8 @@ void Session::startExtensions() {
         settingsOf(config_), folders_.cache / L"files", clipboard_);
     tellSettings();
     ask(top());
+    if (open_)
+        extensions_->opened();
 }
 
 void Session::setItems(std::vector<Item> items) {
@@ -502,6 +511,29 @@ void Session::takeActivity(Activity activity) {
     if (top().kind == Page::Kind::tasks)
         ask(top());
     callbacks_.changed();
+}
+
+void Session::takePill(size_t number, std::optional<ExtensionRow> pill) {
+    const auto shown = [](const ExtensionRow& row) {
+        std::vector<std::pair<std::string, std::string>> actions;
+        for (const ExtensionAction& action : row.actions)
+            actions.emplace_back(action.title, action.symbol);
+        return std::tuple(row.title, row.subtitle, row.icon, row.iconOf, row.symbol, row.accessory, row.progress, actions);
+    };
+    const auto known = pills_.find(number);
+    const bool same = known == pills_.end() ? !pill : pill && shown(known->second) == shown(*pill);
+    // Also one that looks the same has new functions.
+    if (pill)
+        pills_.insert_or_assign(number, std::move(*pill));
+    else
+        pills_.erase(number);
+    if (!same && callbacks_.pills)
+        callbacks_.pills();
+}
+
+void Session::dropOldPills() {
+    const auto now = static_cast<double>(std::time(nullptr));
+    std::erase_if(pills_, [&](const auto& pill) { return pill.second.expires > 0 && pill.second.expires <= now; });
 }
 
 bool Session::showTasks() {
@@ -897,6 +929,7 @@ std::string Session::dataStamp() const {
 void Session::refresh() {
     if (!std::exchange(open_, true)) {
         extensions_->happened("open");
+        extensions_->opened();
         if (!depth() && query().empty())
             ask(top());
     }

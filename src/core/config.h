@@ -95,7 +95,6 @@ struct Config {
     bool previewFiles = true; // for which lists it opens by itself: those of files and folders,
     bool previewText = false; // and those with a text or picture of their own
     bool animations = true;
-    bool nowPlaying = true; // what plays, above the panel
     DisplaySetting display = DisplaySetting::main;
     int width = 680;
     DensitySetting density = DensitySetting::normal;

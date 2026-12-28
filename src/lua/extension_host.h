@@ -7,6 +7,7 @@
 #include <lua.hpp>
 
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <cstdint>
 #include <deque>
@@ -80,6 +81,7 @@ struct ExtensionRow {
     std::vector<ExtensionAction> actions;
     bool selected = false; // from the start
     bool learn = false; // its file, when something is done with it
+    double expires = 0; // of a pill: from this time on it is not shown before it was asked for anew
     size_t columns = 0; // the list is shown as tiles, this many beside each other
     // Of the whole list, in its first row: ways to show it, such as by what it is sorted, and the one that counts now.
     std::vector<ExtensionAction> choices;
@@ -168,6 +170,9 @@ public:
         // An action needs the window the owner came from in front, while the panel stays; then no longer. On any thread.
         std::function<void(bool away)> aside = {};
         std::function<void(Activity)> activity;
+        // What an extension shows above the panel, by the number of its pill; nothing takes it away. Its first action is
+        // for a click when it has no symbol, all others are buttons.
+        std::function<void(size_t pill, std::optional<ExtensionRow>)> pill = {};
         // One asks for the settings window.
         std::function<void()> settings;
         std::function<void()> restart = {}; // the same for starting the launcher anew
@@ -222,6 +227,8 @@ public:
     void run(const ExtensionCommand& item, std::string typed = {});
     // Does what the button among an extension's settings is for.
     void run(const ExtensionOption& button);
+    // The panel is open: the pills are asked for now, and again as often as they say until it closes.
+    void opened();
     // The panel has closed: what was only kept to answer faster can go.
     void closed();
     // Something extensions can wait for has happened: "open", "close" or "choose" with a title.
@@ -302,11 +309,26 @@ private:
     // With a text for the function, and also whether it is the path of a folder or program.
     void start(Extension& extension, int function, const std::string* text, uint64_t query, size_t handler,
         bool keepsOpen, std::optional<bool> folder = std::nullopt, const std::vector<std::string>* files = nullptr,
-        bool program = false, bool stays = false);
+        bool program = false, bool stays = false, std::optional<size_t> pillAfter = std::nullopt);
     // Goes on with a task until it waits or ends.
     void go(uint64_t id, int arguments);
     void finish(uint64_t id);
     void post(Event event);
+
+    // What an extension shows above the panel while that is open.
+    struct Pill {
+        size_t extension = 0;
+        int function = 0;
+        std::chrono::duration<double> every{}; // 0: only on opening and after its buttons
+        std::chrono::steady_clock::time_point next = never;
+        uint32_t round = 0;
+        bool failed = false; // then it is not asked again
+    };
+    static constexpr auto never = std::chrono::steady_clock::time_point::max();
+    void turn(bool open);
+    // Anew also when it is just being asked.
+    void askPill(size_t pill, bool opening, bool anew);
+    void answerPill(ExtensionTask& task);
 
     std::vector<std::filesystem::path> folders_;
     std::filesystem::path storage_;
@@ -322,6 +344,8 @@ private:
     uint64_t current_ = 0;                   // the query being answered
     uint64_t nextTask_ = 0;
     UsedFiles used_; // of that query
+    std::vector<Pill> pills_;
+    bool open_ = false; // the panel
     std::optional<ClipLimits> recorded_; // as an extension asked while it was loaded
 
     std::mutex mutex_;
@@ -333,6 +357,7 @@ private:
     std::vector<std::pair<std::string, std::string>> happened_;
     std::deque<Event> events_;
     std::vector<uint64_t> stops_;
+    std::optional<bool> turned_; // the panel has opened or closed
     bool stopping_ = false;
     std::atomic<uint64_t> newest_ = 0;
     std::atomic<bool> stop_ = false;

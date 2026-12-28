@@ -306,13 +306,6 @@ void SettingsWindow::look() {
         Toggle("Animations", Binding<bool>([on = config.animations] { return on; },
                                  [model](bool on) { model->choose("animations", on ? "true" : "false"); }))
             .disabled(config.written.contains("animations"));
-        Toggle(Binding<bool>([on = config.nowPlaying] { return on; },
-                   [model](bool on) { model->choose("nowPlaying", on ? "true" : "false"); }),
-            [] {
-                Text("Now playing");
-                Text("Shows music and videos above the panel.");
-            })
-            .disabled(config.written.contains("nowPlaying"));
         if (config.glass == GlassSetting::none)
             numberRow(model, &blur);
         LabeledContent("Font", [&] {

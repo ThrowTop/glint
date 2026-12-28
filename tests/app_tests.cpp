@@ -14,7 +14,6 @@
 #include "platform/windows_database.h"
 #include "platform/windows_environment.h"
 #include "platform/windows_files.h"
-#include "platform/windows_media.h"
 #include "platform/windows_names.h"
 #include "platform/windows_preview.h"
 #include "platform/windows_program.h"
@@ -145,7 +144,6 @@ void testConfig() {
     odd["a-b"] = "007";
     odd["preview"] = "true";
     odd["animations"] = "false";
-    odd["nowPlaying"] = "false";
     odd["alias:v \"s"] = "C:\\x";
     odd["key:f1"] = "";
     odd["key:ctrl+k"] = "page down";
@@ -154,7 +152,7 @@ void testConfig() {
     odd["hotkey:alt+x"] = "run Lock";
     odd["hotkey:alt+y"] = "";
     expect(saveChoices(chosen, odd) && loadChoices(chosen) == odd, "Choices are kept");
-    expect(loadConfig(chosen).results == 5 && loadConfig(chosen).preview == PreviewSetting::always && !loadConfig(chosen).animations && !loadConfig(chosen).nowPlaying && loadConfig(chosen).extensions["emoji"] == "false",
+    expect(loadConfig(chosen).results == 5 && loadConfig(chosen).preview == PreviewSetting::always && !loadConfig(chosen).animations && loadConfig(chosen).extensions["emoji"] == "false",
         "Their file can be config.lua too");
     expect(saveChoices(chosen, {}) && loadChoices(chosen) == Choices(), "There can be none");
     expect(loadConfig(root / "config" / "none.lua", settingsOf({})).problems.empty() &&
@@ -341,6 +339,12 @@ public:
                           activities_.push_back(std::move(activity));
                           wake_.notify_all();
                       },
+                  .pill =
+                      [this](size_t, std::optional<ExtensionRow> pill) {
+                          const std::lock_guard lock(mutex_);
+                          pills_.push_back(std::move(pill));
+                          wake_.notify_all();
+                      },
                   .report =
                       [this](std::string text) {
                           const std::lock_guard lock(mutex_);
@@ -371,6 +375,16 @@ public:
     void choose(const ExtensionRow& row, size_t choice) { host_.choose(row, choice); }
     void stop(uint64_t activity) { host_.stop(activity); }
     void closes() { host_.happened("close"); }
+    void panel(bool open) { open ? host_.opened() : host_.closed(); }
+    // The next pill, or nothing in this time.
+    std::optional<std::optional<ExtensionRow>> pill(std::chrono::milliseconds time = 10s) {
+        std::unique_lock lock(mutex_);
+        if (!wake_.wait_for(lock, time, [&] { return !pills_.empty(); }))
+            return std::nullopt;
+        const auto first = std::move(pills_.front());
+        pills_.pop_front();
+        return first;
+    }
     // The next activity in this state.
     Activity wait(Activity::State state) {
         std::unique_lock lock(mutex_);
@@ -401,6 +415,7 @@ private:
     std::condition_variable wake_;
     std::map<uint64_t, std::map<size_t, std::vector<ExtensionRow>>> rows_;
     std::vector<Activity> activities_;
+    std::deque<std::optional<ExtensionRow>> pills_;
     std::vector<ExtensionCommand> commands_;
     int shows_ = 0;
     std::vector<std::string> reports_;
@@ -469,6 +484,78 @@ void testExtensions() {
     }
     Host host({folder, root / "replacing"});
     expect(host.ask("fixed ").size() == 1, "A later folder replaces an extension");
+}
+
+// What extensions show above the panel.
+void testPills() {
+    const std::filesystem::path folder = root / "extensions";
+    replaceFile(folder / "count" / "init.lua", R"(
+        local asked, pressed = 0, 0
+        glint.pill(function(opening)
+            glint.wait(0.01)
+            asked = asked + 1
+            if pressed == 2 then return end
+            return { title = asked .. (opening and " opening" or ""), subtitle = tostring(pressed), expires = 5, action = function() end,
+                actions = { { title = "More", symbol = "plus", action = function() pressed = pressed + 1 end } } }
+        end, { every = 0.5 }))");
+    const auto title = [](const std::optional<std::optional<ExtensionRow>>& pill) { return pill && *pill ? (*pill)->title + " " + (*pill)->subtitle : "none"; };
+    {
+        Host host({folder});
+        host.ask("x");
+        expect(!host.pill(700ms), "Closed, no pill is asked for");
+        host.panel(true);
+        const auto first = host.pill();
+        expect(title(first) == "1 opening 0" && (*first)->expires == 5 && (*first)->actions.size() == 2 &&
+                   (*first)->actions[0].symbol.empty() && (*first)->actions[1].symbol == "plus",
+            "It is asked on opening");
+        auto start = std::chrono::steady_clock::now();
+        const auto second = host.pill();
+        expect(title(second) == "2 0" && seconds(start) > 0.4, "and again after its time");
+        start = std::chrono::steady_clock::now();
+        host.run(**second, 1);
+        const auto third = host.pill();
+        expect(title(third) == "3 1" && seconds(start) < 0.4, "and at once after its button");
+        host.ask("y");
+        host.run(**third, 1);
+        const auto gone = host.pill();
+        expect(gone && !*gone, "Nothing takes it away");
+        host.panel(false);
+        while (host.pill(100ms)) {
+        }
+        expect(!host.pill(700ms), "Closed again, it rests");
+        expect(host.reports().empty(), "No problems");
+    }
+    replaceFile(folder / "count" / "init.lua", "glint.pill(function() error('no') end, { every = 0.5 })");
+    {
+        Host host({folder});
+        host.panel(true);
+        expect(title(host.pill()) == "none" && !host.pill(700ms) && host.reports().size() == 1, "One that fails is not asked again");
+    }
+    // When a pause began, for the pill of what plays.
+    std::filesystem::copy(std::filesystem::path(LAUNCHER_EXTENSIONS) / "media" / "pause.lua", folder / "count" / "pause.lua");
+    replaceFile(folder / "count" / "init.lua", R"(
+        local since = require("pause")()
+        glint.command("pause", function()
+            local rows = {}
+            local function see(now, playing, position, told, title)
+                rows[#rows + 1] = { title = tostring(since({ app = "a", title = title or "Song", playing = playing, position = position, told = told }, now)) }
+            end
+            see(100, true, 1)
+            see(160, false, 10, 150)
+            see(300, false, 10, 290)
+            see(300, false, 20, 290)
+            see(400, false, 20, nil, "Other")
+            see(500, true, 21)
+            see(501, false, 22, 3)
+            return rows
+        end))");
+    Host host({folder});
+    std::string all;
+    for (const ExtensionRow& row : host.ask("pause "))
+        all += row.title + " ";
+    expect(all == "nil 150 150 290 400 nil 500 ", "Pauses begin when they were told, or seen: " + all);
+    for (const std::string& report : host.reports())
+        expect(false, report);
 }
 
 // What takes time: programs, waiting, activities. And pages, previews and saved data.
@@ -1229,39 +1316,7 @@ void testProcesses() {
 }
 
 // With a sound session of its own, so that nobody's volume changes. A PC without a sound device has nothing to test.
-void testMediaPause() {
-    using namespace std::chrono_literals;
-    const MediaPause::Time start = std::chrono::system_clock::now();
-    MediaSession song{.app = "player", .title = "Song", .playing = true};
-    MediaPause pause;
-    expect(!pause.isLong(start), "Nothing was seen");
-    pause.saw(song, start);
-    expect(!pause.isLong(start + 1h), "What plays is not paused");
-    song.playing = false;
-    song.position = 10;
-    song.told = start + 30min;
-    pause.saw(song, start + 31min);
-    expect(!pause.isLong(start + 31min) && pause.isLong(start + 32min), "The pause began when the program told it");
-    song.told = start + 40min;
-    pause.saw(song, start + 40min);
-    expect(pause.isLong(start + 40min), "Telling the same again does not begin it anew");
-    song.position = 20;
-    pause.saw(song, start + 40min);
-    expect(!pause.isLong(start + 41min), "It played between");
-    song.title = "Other";
-    song.told.reset();
-    pause.saw(song, start + 50min);
-    expect(!pause.isLong(start + 51min) && pause.isLong(start + 52min), "Untold, it counts from the first look");
-    song.playing = true;
-    pause.saw(song, start + 60min);
-    song.playing = false;
-    song.told = start;
-    pause.saw(song, start + 61min);
-    expect(!pause.isLong(start + 61min), "An old time does not count when it was seen playing since");
-}
-
 void testAudio() {
-    testMediaPause();
     using Microsoft::WRL::ComPtr;
     CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     expect(!setAudio({"none"}, 0.5, std::nullopt), "What is not there cannot be set");
@@ -2128,7 +2183,7 @@ void testClipboard() {
 
 int main(int count, char** arguments) {
     constexpr std::pair<std::string_view, void (*)()> parts[] = {{"config", testConfig}, {"environment", testEnvironment}, {"limit", testTimeLimit},
-        {"extensions", testExtensions}, {"waiting", testWaiting}, {"session", testSession}, {"ranking", testRanking}, {"nofiles", testWithoutFiles}, {"pages", testPages}, {"keys", testKeys},
+        {"extensions", testExtensions}, {"pills", testPills}, {"waiting", testWaiting}, {"session", testSession}, {"ranking", testRanking}, {"nofiles", testWithoutFiles}, {"pages", testPages}, {"keys", testKeys},
         {"options", testOptions}, {"bundled", testBundled}, {"define", testDefine},
         {"files", testFiles}, {"names", testSavedNames}, {"command", testCommandLine}, {"database", testDatabase}, {"processes", testProcesses}, {"audio", testAudio}, {"apps", testApps},
         {"kill", testKill}, {"folder", testDataFolder}, {"windows", testWindows}, {"clipboard", testClipboard}, {"start", testStart}, {"handover", testHandover}, {"pick", testPick}};

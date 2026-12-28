@@ -74,6 +74,9 @@ end)
 - `ext` lists them all, makes a new one, installs from GitHub, updates and removes; `lua` tries out a line; `?` lists every command.
 - After a change to a file they are loaded again on the next opening, and after a change in the settings at once. If one of them
   is still doing something, such as a download, that waits until it is done.
+- `glint.pill(handler, { every = 1 })` shows a pill above the panel all the time: picture, title, buttons. It is asked on opening, after its
+  buttons and every so many seconds, never while the panel is closed. The one of the opening before is shown until it has answered, so it is
+  there at once; `expires` says until when that is right. `media` is the example. Three pills at most, those of activities included.
 - What `glint.activity` tells shows as a pill above the panel, with its progress and a button that stops it. Opened, it shows `details`; `open = true` opens it at once, best with `keepOpen` in the item. Its `copy` is a text
   such as a link, which Enter copies. `beam` is an example: a program that writes a line of JSON for each step. A click opens it;
   Ctrl+T lists them all.
