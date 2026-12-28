@@ -57,7 +57,7 @@ end)
   panel closes. `files` is the example.
 - `again = true` in an action, for what is often done several times: Shift with its key does it too and the panel stays open. The rows stay
   as they are, and what was typed is selected, so typing goes on to the next. It is among the row's actions as "Paste and Stay
-  Open". `glint.paste` works then too: the window the owner came from gets the keys for a moment. `emoji` is the example.
+  Open". `glint.paste` works then too: the window the owner came from gets the keys for a moment. `symbols` is the example.
 - `content = { text = "..." }` or `content = { image = "...", width = 533, height = 113 }` shows the thing itself in the row: up to 3
   lines of a text, or a picture, whole and at most 72 points high. `files = { ... }` gives the icon of files and says when
   they are gone. Such rows are as high as they need. Pictures are read only for rows

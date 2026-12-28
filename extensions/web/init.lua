@@ -25,6 +25,13 @@ local function encode(text)
     return (text:gsub("[^%w%-._~]", function(c) return ("%%%02X"):format(c:byte()) end))
 end
 
+-- As the owner has it now; nil when no key does it any more.
+local function keyOf(title)
+    for _, key in ipairs(glint.keys()) do
+        if key.title == title then return (key.shortcut:gsub("%f[%w]%l", string.upper)) end
+    end
+end
+
 local function rowFor(engine, words)
     return {
         title = words == "" and "Search " .. engine.title or words,
@@ -62,7 +69,11 @@ glint.query(function(query)
     end
     if #query < 3 or query:match("^%a:[\\/]") or query:match("^[>#%d(~]") then return end
     for _, engine in ipairs(engines) do
-        if engine.keyword == fallback then return { rowFor(engine, query) } end
+        if engine.keyword == fallback then
+            local row = rowFor(engine, query)
+            row.accessory = keyOf("Search the Web")
+            return { row }
+        end
     end
 end)
 
@@ -70,7 +81,7 @@ end)
 glint.item { title = "Search the Web", subtitle = "For what is typed, or else the selected text", symbol = "magnifyingglass", words = "google selected text",
     key = "ctrl+g", action = function(typed)
         local words = typed or glint.selectedText()
-        if not words then return glint.notify("Nothing is typed or selected") end
+        if not words then return end
         for _, engine in ipairs(engines) do
             if engine.keyword == fallback then return rowFor(engine, words).action() end
         end

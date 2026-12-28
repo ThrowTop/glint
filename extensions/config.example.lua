@@ -72,4 +72,4 @@ glint.command("hi", function(query) return { { title = "Hello " .. query } } end
 -- the words that call it other ones.
 glint.extension("youtube", { folder = "D:/Videos" })
 glint.extension("currency", { keywords = { cc = "money" } })
-glint.extension("emoji", false)
+glint.extension("cheat", false)

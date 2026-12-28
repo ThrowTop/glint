@@ -82,7 +82,7 @@ Every extension that comes with it is a short Lua file. Press **Modify** and mak
 | `c` | what you copied before: texts, pictures and files |
 | `weather tokyo`, `time tokyo`, `cal` | the forecast, the time there, a calendar |
 | `#5a62ff` | the color in every notation, or pick one from the screen |
-| `e heart`, `sym arrow` | emoji and special characters |
+| `sym arrow` | arrows, mathematics, Greek and other special characters |
 | `git`, `doc vector`, `port 3000` | your repositories, the documentation, who uses that port |
 | `kill`, `apps`, `startup` | end programs, uninstall them, or stop them from starting |
 | `vol spotify 40`, `wgu` | the volume of one program, and updates for all of them |

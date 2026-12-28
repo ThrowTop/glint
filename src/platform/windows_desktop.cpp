@@ -34,6 +34,18 @@ bool onTaskbar(HWND window) {
     return cloaked == 0;
 }
 
+// Where Ctrl+C with nothing selected ends the program that runs in it. A terminal inside another program, such as an editor's,
+// is not told apart from the rest of its window.
+bool isTerminal(HWND window) {
+    wchar_t name[64] = L"";
+    GetClassNameW(window, name, 64);
+    for (const std::wstring_view each : {L"ConsoleWindowClass", L"CASCADIA_HOSTING_WINDOW_CLASS", L"mintty", L"PuTTY",
+             L"org.wezfurlong.wezterm"})
+        if (name == each)
+            return true;
+    return false;
+}
+
 // Presses Ctrl and a letter in the window the owner was in, once the launcher has gone from the front.
 bool pressInFront(WORD letter, std::stop_token stop, const StepAside& aside) {
     const auto held = [](int key) { return (GetAsyncKeyState(key) & 0x8000) != 0; };
@@ -57,9 +69,14 @@ bool pressInFront(WORD letter, std::stop_token stop, const StepAside& aside) {
         }
         Sleep(5);
     }
+    // Copies too, and nothing else.
+    if (letter == 'C' && isTerminal(GetForegroundWindow()))
+        letter = VK_INSERT;
     std::vector<INPUT> keys;
     const auto add = [&](WORD key, bool down) {
-        keys.push_back({.type = INPUT_KEYBOARD, .ki = {.wVk = key, .dwFlags = down ? 0ul : KEYEVENTF_KEYUP}});
+        // Without the flag it would be the 0 of the number pad.
+        const DWORD extended = key == VK_INSERT ? KEYEVENTF_EXTENDEDKEY : 0;
+        keys.push_back({.type = INPUT_KEYBOARD, .ki = {.wVk = key, .dwFlags = extended | (down ? 0 : KEYEVENTF_KEYUP)}});
     };
     // Lifted for this and down again after it. All at once, so no real key comes between.
     std::vector<WORD> shifts;
@@ -176,7 +193,7 @@ bool pasteIntoFront(std::stop_token stop, const std::string* text, const StepAsi
     // No text means the clipboard is already what should be pasted (an entry from the history): just press Ctrl+V.
     if (!text)
         return pressInFront('V', stop, aside);
-    // An emoji, a symbol or a snippet is put on the clipboard only long enough to paste it, out of every history, and then
+    // A symbol or a snippet is put on the clipboard only long enough to paste it, out of every history, and then
     // what the owner had copied is put back. So the picker does not take over the clipboard.
     const ClipboardAside keep;
     const std::string hadText = clipboardText();

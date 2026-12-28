@@ -14,16 +14,17 @@ What is being worked on, so a new or compacted session can go on. Rewrite it wit
 
 ## Now
 
-The held-Shift fix, the emoji-picker check, and the first of the owner's TSF4-analysis wins (clipboard hygiene for pasted
-emoji/`sym`/snippets) are done and committed. The owner's own reverse-engineering (2026-12-28) confirmed the TSF4 findings and laid
-out more documented, zero-cost wins; still open from that list, in the owner's order: (2) read the selection in another window with
-UI Automation `TextPattern` for `selectedText`, Ctrl+C as the fallback; (3) type short text with `KEYEVENTF_UNICODE` instead of the
-clipboard (removes the ~90 ms restore wait from repeated pastes, and works in terminals) — ask the owner first, since some apps paste
-complex ZWJ emoji more reliably than they take typed Unicode; (4) a `glint` row in AUI's `aui-notes.md` asking for a TSF client
-(`CoreTextEditContext`) on AUI's own text field. Still to adopt: AUI advanced to `11d1635` (committed in `aui.rev`), and
-its `docs/aui-changes.md` has newer `glint` rows since the last adoption — `1529eb5d` (click leaves focus where it is) and `71133fcb`
-(graphics memory freed when the last window hides; check with `shots` that graphics memory falls when the panel closes, ideally on the
-laptop's Iris Xe). Adopt them oldest first and take our name out there, per AGENTS.md. Everything else is committed.
+The emoji picker (`e`) is taken out (owner, 2026-12-28): Windows' own (Win+.) opens at the caret and inserts without taking the focus,
+which Glint is not allowed to do. `sym` stays, and so does `emojiFont` for emoji in rows. Its list is in git
+(`6d8a6fa:extensions/emoji/emoji.txt`), for a picker in keetv2. Not built, on our advice, which the owner did not object to: reading the selection by UI
+Automation, typing text with `KEYEVENTF_UNICODE`, and a TSF client for AUI's text field.
+
+In terminals `glint.selectedText` and `selectedFiles` press Ctrl+Insert, since Ctrl+C with nothing selected ends the program there
+(`isTerminal` in `windows_desktop.cpp`). Not tried with real keys. A terminal inside an editor or another program still gets Ctrl+C.
+Ctrl+G with nothing typed or selected just closes, and the row "Search Google" shows the key as the owner has it.
+
+Still to adopt from AUI's `docs/aui-changes.md`: `71133fcb` (graphics memory freed when the last window hides; it is in the build). Check
+with `shots` that graphics memory falls when the panel closes, ideally on the laptop's Iris Xe, then take our name out there.
 
 The command line for other programs is built: `--query`, `--toggle`, `--run` and `--pick` (`docs/command-line.md`). The owner has not used
 `--toggle`, `--run` and `--pick` yet. `./dev.ps1 test` has it in the parts `start`, `handover` and `pick`; `{run ...}` of the trial starts a list there.
@@ -59,18 +60,18 @@ Not tried: Modify with the owner's real editor, and global shortcuts of extensio
   after 10 s at the earliest, and only while `kill` is open.
 - `choices` of a list are a control beside the field, drawn by us (`ChoicesView`), since AUI's segmented `Picker` is not made for glass
   outside a toolbar. Tab and Shift+Tab, or a click. `kill`, `wg`, `c`, `f` and `apps` (Recent and Size only, owner) have it.
-- Shift+Enter pastes and stays open (`again` in an action; owner): emoji, `sym`, `c` and snippets. Shift may stay held for the next one:
+- Shift+Enter pastes and stays open (`again` in an action; owner): `sym`, `c` and snippets. Shift may stay held for the next one:
   the paste no longer waits for it to be let go, and the held Shift is lifted and pressed again around the Ctrl+key within one `SendInput`
   so no real key comes between; a held Enter does it once per press, not once per repeat (`doesAgain`). The grid arrows move the selection
   while Shift is held too: `Panel::key` strips a `shift+` prefix before the tiles' left/right, so Shift+Left/Right no longer fall through to
   the field and select its text (owner). Tried with real keys (single taps) on a text field in round 3, and Shift+Right in an offscreen
   trial; not tried with Shift truly held down.
-- A pasted emoji, `sym` or snippet (`glint.paste(text)`) no longer takes over the clipboard or lands in any history: the text is put
+- A pasted `sym` or snippet (`glint.paste(text)`) no longer takes over the clipboard or lands in any history: the text is put
   on the clipboard marked out of sight (`copyTextApart` writes `ExcludeClipboardContentFromMonitorProcessing` and
   `CanIncludeInClipboardHistory`=0, within a `ClipboardAside`), pasted, and after ~90 ms what the owner had copied (text or files) is
   put back (`pasteIntoFront`). The `c`-history paste (`glint.paste()` with no text) still just presses Ctrl+V on the clipboard it was
-  told to set. Not verifiable in a trial (`GLINT_DATA` makes clipboard writes no-ops): the owner should copy something, paste an emoji
-  into a field, and confirm the clipboard is unchanged and neither Win+V nor `c` recorded the emoji. A picture on the clipboard is not
+  told to set. Not verifiable in a trial (`GLINT_DATA` makes clipboard writes no-ops): the owner should copy something, paste a `sym`
+  into a field, and confirm the clipboard is unchanged and neither Win+V nor `c` recorded it. A picture on the clipboard is not
   restored (matches `copySelection`); its place would be taken by the pasted text.
 - The official emoji picker's no-focus text insertion (`TextInputHost.exe`, TSF4) is not usable by Glint: it is the
   `Windows.UI.Input.Preview.Text` / internal `Windows.Internal.UI.Input.Text` API, gated behind the `foregroundTextAccess` capability
@@ -90,8 +91,6 @@ Not tried: Modify with the owner's real editor, and global shortcuts of extensio
   picture or files themselves (`content`). Not tried: pasting copied files into
   Explorer, and pointing and clicking in rows of different heights with the real mouse.
 - `define` is a search of words, wished by a friend of the owner. Its preview opens by itself (owner). Seen in trials only; neither has used it yet.
-- Emoji are drawn in color again. The extension leaves out those that neither the chosen font (`emojiFont`) nor Windows' has
-  (`glint.emojiCharacters`).
 - The owner deletes `C:\custom\code\launcher` and the T3 project "launcher" after the next restart.
 
 Seen while filming: as the panel grows or shrinks, the list sticks out a few points at the round lower corners, because it is cut to a
@@ -144,6 +143,4 @@ works. **At the end Glint runs again without `GLINT_DATA`.**
 
 ## Waiting for AUI
 
-- Not blocking: pictures let go of when the panel closes stay in the graphics memory until the next opening, about 60 MB after `shots`.
-- Not blocking: a `Section` that expands. `searchable` is built now (AUI 3a474cc2); the settings' Extensions page still has a search
-  field of its own in the toolbar, which could become one.
+- Not blocking: a `Section` that expands, a segmented `Picker` for glass, `LazyVGrid`, links from Markdown.

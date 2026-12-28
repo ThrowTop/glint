@@ -351,11 +351,6 @@ function glint.run(program, arguments, hidden) end
 ---@return string?, string?
 function glint.readFile(path) end
 
----Which characters can be drawn as emoji, as the first and last of each range: those of the font that the owner has chosen
----for emoji, and of Windows' own, which draws the rest.
----@return integer[][]
-function glint.emojiCharacters() end
-
 ---Replaces a file in one step, so a crash leaves the old one. False when that is not possible.
 ---@param path string
 ---@param content string

@@ -818,7 +818,11 @@ void SettingsWindow::body() {
                 if (page.get() == Page::look)
                     View<PanelSample>({.model = model});
                 ScrollViewReader([&](ScrollViewProxy scroll) {
-                    Form([&] {
+                    const auto shown = [this](ViewRef&& form) {
+                        if (page.get() == Page::extensions)
+                            std::move(form).searchable(wanted);
+                    };
+                    shown(Form([&] {
                         switch (page.get()) {
                         case Page::general: general(); break;
                         case Page::look: look(); break;
@@ -839,7 +843,7 @@ void SettingsWindow::body() {
                             led = name;
                             // Once the page is there.
                             DispatchQueue::main.async([scroll, name] { scroll.scrollTo(name, UnitPoint::Center); });
-                        });
+                        }));
                 });
             });
         })
@@ -850,22 +854,6 @@ void SettingsWindow::body() {
                                                          : "Extensions")
         // As in System Settings: so few pages need no button that hides them.
         .toolbar({.removing = ToolbarDefaultItemKind::SidebarToggle})
-        .toolbar([this] {
-            if (page.get() == Page::extensions)
-                ToolbarItem(ToolbarItemPlacement::PrimaryAction, [this] {
-                    HStack({.spacing = 6}, [this] {
-                        Image({.systemName = "magnifyingglass"}).foregroundStyle(ShapeStyle::Secondary);
-                        TextField("Search", wanted).textFieldStyle(TextFieldStyle::Plain);
-                        if (!wanted.get().empty())
-                            Button([this] { wanted = ""; }, [] {
-                                Image({.systemName = "xmark.circle.fill"}).foregroundStyle(ShapeStyle::Secondary);
-                            }).buttonStyle(PrimitiveButtonStyle::Plain);
-                    })
-                        .padding(Edge::Set::Horizontal, 12)
-                        .frame({.width = 220, .height = 36})
-                        .glassEffect(Glass::Regular, Capsule{});
-                });
-        })
         .frame({.minWidth = 595, .minHeight = 440})
         .preferredColorScheme(model->appearance())
         .environment(&EnvironmentValues::accessibilityReduceMotion, !model->config().animations)

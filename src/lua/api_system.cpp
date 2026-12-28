@@ -1,6 +1,5 @@
 #include "lua/api.h"
 
-#include "core/emoji_font.h"
 #include "core/store.h"
 #include "platform/windows_actions.h"
 #include "platform/windows_apps.h"
@@ -280,28 +279,7 @@ int recordClipboardOf(lua_State* state) {
     return 0;
 }
 
-int emojiCharacters(lua_State* state) {
-    lua_newtable(state);
-    const std::string chosen = extensionOf(state).host.launcherSettings()["emojiFont"];
-    int count = 0;
-    for (const std::filesystem::path& file : {pathOf(chosen), windowsEmojiFont()}) {
-        if (file.empty())
-            continue;
-        const EmojiFont font = readEmojiFont(file);
-        for (const auto& [first, last] : font.characters) {
-            lua_createtable(state, 2, 0);
-            lua_pushnumber(state, first);
-            lua_rawseti(state, -2, 1);
-            lua_pushnumber(state, last);
-            lua_rawseti(state, -2, 2);
-            lua_rawseti(state, -2, ++count);
-        }
-    }
-    return 1;
-}
-
 constexpr ApiFunction functions[] = {
-    {"emojiCharacters", emojiCharacters},
     {"open", open}, {"run", run}, {"readFile", readWhole}, {"writeFile", writeWhole}, {"showFile", showFile},
     {"copy", copy}, {"clipboard", clipboard}, {"processes", processes}, {"hasProgram", hasProgramOf}, {"endProcess", endProcess}, {"apps", apps},
     {"uninstall", uninstall}, {"windows", windows}, {"showWindow", showWindow}, {"closeWindow", closeWindow},

@@ -1,7 +1,6 @@
 #include "app/panel_model.h"
 
 #include "app/keys.h"
-#include "core/emoji_font.h"
 #include "lua/config_file.h"
 #include "platform/windows_actions.h"
 #include "platform/windows_desktop.h"
@@ -85,12 +84,7 @@ void PanelModel::useEmojiFont() {
 }
 
 std::string PanelModel::emojiProblem() const {
-    if (emojiFont_.empty())
-        return "";
-    std::string problem = readEmojiFont(toWide(emojiFont_)).problem;
-    if (problem.empty() && !NSFontManager::shared().emojiFontIsUsable())
-        problem = "The emoji of this font cannot be drawn.";
-    return problem;
+    return NSFontManager::shared().emojiFontIsUsable() ? "" : "This file is not there, or not a font with emoji in color.";
 }
 
 void PanelModel::start(bool quietly) {
