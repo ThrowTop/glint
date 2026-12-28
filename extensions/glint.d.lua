@@ -54,7 +54,14 @@
 
 ---@class glint.Rows Also just a list of rows.
 ---@field columns? integer 1 to 12: shows them as tiles, this many beside each other, with their icon, symbol or color large.
+---@field choices? glint.Choices
 ---@field [integer] glint.Row
+
+---@class glint.Choices Ways to show the list, such as by what it is sorted, 2 to 5. They are a control beside the field; Tab takes
+---the next one, Shift+Tab the one before. The list needs a row to have them.
+---@field chosen? integer The one that counts now, from 1.
+---@field [integer] { title: string, action: fun() } Short titles. The action keeps the choice; the list is asked again after it.
+
 
 ---@class glint.Item Found by the search like a program.
 ---@field title string
@@ -419,6 +426,16 @@ function glint.hasProgram(name) end
 ---@param id string Its id for winget, "yt-dlp.yt-dlp".
 ---@return glint.Row[]?
 function glint.missing(program, title, id) end
+
+---Waits. What programs play, on each device, as in Windows' volume mixer.
+---@return { id: string, process: integer, path: string, name: string, device: string, volume: number, muted: boolean, active: boolean, system: boolean }[]
+function glint.audio() end
+
+---Waits. Changes the volume, 0 to 1 of the device's, of those with these ids, or mutes them.
+---@param ids string[]
+---@param to { volume?: number, muted?: boolean }
+---@return boolean
+function glint.setAudio(ids, to) end
 
 ---Ends a process if it still has this name.
 ---@param id integer

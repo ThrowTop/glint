@@ -33,6 +33,7 @@ struct SettingsWindow {
     aui::State<std::string> emojiProblem; // of the chosen file
     aui::FocusState<bool> findingFont;
     aui::State<std::string> expanded; // the extension whose settings are shown
+    aui::State<std::string> led; // the one that the panel led to, until another is looked at
     struct Problem {
         std::string extension, text;
         bool operator==(const Problem&) const = default;

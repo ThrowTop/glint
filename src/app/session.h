@@ -231,6 +231,14 @@ public:
         // Only when nothing else is among them.
         return page.own.empty() && !page.rows.empty() ? page.rows.front().extension.columns : 0;
     }
+    // The ways the top page's list can be shown, given with its first row, or null.
+    const ExtensionRow* offers() const {
+        const Page& page = top();
+        return page.own.empty() && !page.rows.empty() && page.rows.front().extension.choices.size() > 1 ? &page.rows.front().extension
+                                                                                                        : nullptr;
+    }
+    // Shows it so. The rows follow when the extension has answered.
+    void offer(size_t choice);
     size_t depth() const { return pages_.size() - 1; }
     // What the top page is about; empty for the search.
     const std::string& title() const { return top().title; }

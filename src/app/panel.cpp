@@ -503,6 +503,46 @@ struct TileView {
     }
 };
 
+// The ways a list can be shown, on the panel's glass: a pill that glides to the one that counts.
+struct ChoicesView {
+    struct Props {
+        PanelModel* model;
+        Look look;
+        std::vector<std::string> titles;
+        size_t chosen;
+        bool operator==(const Props&) const = default;
+    } props;
+
+    void body() {
+        const Look& look = props.look;
+        constexpr float height = 24;
+        // All as wide as the longest, so that the pill keeps its shape.
+        const auto longest = std::ranges::max(props.titles, {}, &std::string::size).size();
+        const float width = 20 + 7.2f * static_cast<float>(longest);
+        const float all = width * static_cast<float>(props.titles.size());
+        ZStack({.alignment = Alignment::Leading}, [&] {
+            Capsule{}
+                .fill(highlight(look))
+                .frame({.width = width, .height = height})
+                .offset(width * static_cast<float>(props.chosen), 0)
+                .animation(props.model->motion(0.2f), props.chosen);
+            HStack({.spacing = 0}, [&] {
+                for (size_t i = 0; i < props.titles.size(); ++i)
+                    Text(props.titles[i])
+                        .font(face(props.model, 12, Font::Weight::Medium))
+                        .foregroundStyle(i == props.chosen ? text(look) : secondary(look))
+                        .lineLimit(1)
+                        .frame({.width = width, .height = height})
+                        .contentShape(Rectangle{})
+                        .onClick([model = props.model, i] { model->offer(i); });
+            });
+        })
+            .frame({.width = all, .height = height})
+            .padding(2)
+            .background(ShapeStyle::Quaternary, Capsule{});
+    }
+};
+
 struct TileLine {
     size_t index;
     std::vector<TileView::Props> tiles;
@@ -568,6 +608,15 @@ void Panel::field() {
                     .font(face(props.model, 13))
                     .foregroundStyle(secondary(look))
                     .lineLimit(1);
+            if (const ExtensionRow* const offered = model->offers()) {
+                Text("Tab")
+                    .font(face(props.model, 11, Font::Weight::Medium))
+                    .foregroundStyle(secondary(look));
+                std::vector<std::string> titles;
+                for (const ExtensionAction& choice : offered->choices)
+                    titles.push_back(choice.title);
+                View<ChoicesView>({.model = model, .look = look, .titles = std::move(titles), .chosen = offered->chosen});
+            }
         })
         .padding(Edge::Set::Horizontal, 12)
         .frame({.height = Look::fieldHeight});

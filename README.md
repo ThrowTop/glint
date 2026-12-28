@@ -85,6 +85,7 @@ Every extension that comes with it is a short Lua file. Press **Modify** and mak
 | `e heart`, `sym arrow` | emoji and special characters |
 | `git`, `doc vector`, `port 3000` | your repositories, the documentation, who uses that port |
 | `kill`, `apps`, `startup` | end programs, uninstall them, or stop them from starting |
+| `vol spotify 40`, `wgu` | the volume of one program, and updates for all of them |
 | `dl` and an address | the video, downloaded |
 | `Left Half`, `play` | the window in front moved to the left half, your games |
 | `?`, `? video` | all the rest, or what there is about video |

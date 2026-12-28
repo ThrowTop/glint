@@ -674,15 +674,20 @@ void SettingsWindow::extension(size_t index, ScrollViewProxy scroll) {
                 .frame({.width = 12})
                 .opacity(settings ? 1 : 0);
             VStack({.alignment = HorizontalAlignment::Leading, .spacing = 2}, [&] {
-                Text(info.name);
+                Text(info.name)
+                    .foregroundStyle(led.get() == info.name ? ShapeStyle(Color::Blue) : ShapeStyle::Primary)
+                    .fontWeight(led.get() == info.name ? Font::Weight::Semibold : Font::Weight::Regular);
                 if (!info.about.empty())
                     Text(withLinks(info.about)).font(Font::Subheadline).foregroundStyle(ShapeStyle::Secondary).lineLimit(3);
             }).frame({.maxWidth = infinity, .alignment = Alignment::Leading});
         })
             .contentShape(Rectangle{})
             .onClick([this, name = info.name, open, settings] {
-                if (settings)
-                    withAnimation(props.model->motion(0.25f), [&] { expanded = open ? std::string() : name; });
+                withAnimation(props.model->motion(0.25f), [&] {
+                    led = "";
+                    if (settings)
+                        expanded = open ? std::string() : name;
+                });
             });
         // With several they are below.
         if (info.keywords.size() == 1)
@@ -831,6 +836,7 @@ void SettingsWindow::body() {
                             page = Page::extensions;
                             wanted = "";
                             expanded = name;
+                            led = name;
                             // Once the page is there.
                             DispatchQueue::main.async([scroll, name] { scroll.scrollTo(name, UnitPoint::Center); });
                         });
@@ -863,7 +869,11 @@ void SettingsWindow::body() {
         .frame({.minWidth = 595, .minHeight = 440})
         .preferredColorScheme(model->appearance())
         .environment(&EnvironmentValues::accessibilityReduceMotion, !model->config().animations)
-        .onChange(page.get(), [this](Page, Page) { stopRecording(); })
+        .onChange(page.get(), [this](Page, Page now) {
+            stopRecording();
+            if (now != Page::extensions)
+                led = "";
+        })
         .onChange(appearsActive.get(), [this](bool, bool) { stopRecording(); })
         .fileImporter(choosingPlace, {UTType::Folder}, choosePlace)
         .fileImporter(choosingFile, {UTType::Item}, choosePlace)

@@ -1,6 +1,7 @@
 #include "lua/api.h"
 
 #include "platform/windows_actions.h"
+#include "platform/windows_audio.h"
 #include "platform/windows_clipboard.h"
 #include "platform/windows_database.h"
 #include "platform/windows_desktop.h"
@@ -364,6 +365,58 @@ int controlMediaOf(lua_State* state) {
     return lua_yield(state, 0);
 }
 
+int audioOf(lua_State* state) {
+    if (!canWait(state))
+        return luaL_error(state, onlyInHandlers);
+    waiting(state, [](std::stop_token, const auto&) -> LuaResults {
+        return [sessions = audioSessions()](lua_State* state) {
+            lua_createtable(state, static_cast<int>(sessions.size()), 0);
+            int position = 0;
+            for (const AudioSession& session : sessions) {
+                lua_createtable(state, 0, 9);
+                setField(state, "id", session.id);
+                setField(state, "path", session.path);
+                setField(state, "name", session.name);
+                setField(state, "device", session.device);
+                lua_pushnumber(state, session.process);
+                lua_setfield(state, -2, "process");
+                lua_pushnumber(state, session.volume);
+                lua_setfield(state, -2, "volume");
+                for (const auto& [name, value] :
+                    {std::pair("muted", session.muted), std::pair("active", session.active), std::pair("system", session.system)}) {
+                    lua_pushboolean(state, value);
+                    lua_setfield(state, -2, name);
+                }
+                lua_rawseti(state, -2, ++position);
+            }
+            return 1;
+        };
+    });
+    return lua_yield(state, 0);
+}
+
+int setAudioOf(lua_State* state) {
+    luaL_checktype(state, 1, LUA_TTABLE);
+    luaL_checktype(state, 2, LUA_TTABLE);
+    if (!canWait(state))
+        return luaL_error(state, onlyInHandlers);
+    std::optional<double> volume;
+    std::optional<bool> muted;
+    lua_getfield(state, 2, "volume");
+    if (lua_isnumber(state, -1))
+        volume = lua_tonumber(state, -1);
+    lua_getfield(state, 2, "muted");
+    if (lua_isboolean(state, -1))
+        muted = lua_toboolean(state, -1);
+    waiting(state, [ids = texts(state, 1), volume, muted](std::stop_token, const auto&) -> LuaResults {
+        return [done = setAudio(ids, volume, muted)](lua_State* state) {
+            lua_pushboolean(state, done);
+            return 1;
+        };
+    });
+    return lua_yield(state, 0);
+}
+
 // Waits for work that gives a text or nothing.
 int waitForText(lua_State* state, std::function<std::optional<std::string>(std::stop_token)> work) {
     waiting(state, [work = std::move(work)](std::stop_token stop, const auto&) -> LuaResults {
@@ -434,7 +487,7 @@ constexpr ApiFunction functions[] = {
     {"findFiles", findFiles}, {"clipboardHistory", clipboardHistoryOf}, {"restoreClipboard", restoreClipboard}, {"media", mediaOf},
     {"controlMedia", controlMediaOf}, {"pickColor", pickColorOf}, {"captureRegion", captureRegionOf},
     {"clipboardPicture", clipboardPictureOf}, {"textInPicture", textInPictureOf}, {"selectedText", selectedTextOf},
-    {"selectedFiles", selectedFilesOf}, {"processUse", processUseOf}};
+    {"selectedFiles", selectedFilesOf}, {"processUse", processUseOf}, {"audio", audioOf}, {"setAudio", setAudioOf}};
 
 } // namespace
 

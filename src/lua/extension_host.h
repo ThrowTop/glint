@@ -80,6 +80,9 @@ struct ExtensionRow {
     bool selected = false; // from the start
     bool learn = false; // its file, when something is done with it
     size_t columns = 0; // the list is shown as tiles, this many beside each other
+    // Of the whole list, in its first row: ways to show it, such as by what it is sorted, and the one that counts now.
+    std::vector<ExtensionAction> choices;
+    size_t chosen = 0;
     size_t extension = 0;
     uint64_t query = 0;
 };
@@ -223,6 +226,8 @@ public:
 
     // Does an action of a row that is still in use.
     void run(const ExtensionRow& row, size_t action);
+    // Shows its list in another of the ways it offers.
+    void choose(const ExtensionRow& row, size_t choice);
 
     // For an extension that asks for the settings window.
     void openSettings() const {

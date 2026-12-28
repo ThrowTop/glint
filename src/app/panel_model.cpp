@@ -980,6 +980,8 @@ bool PanelModel::press(const std::string& shortcut) {
         activate(selected.get(), *action);
         return true;
     }
+    if (shortcut == "shift+tab" && offerNext(-1))
+        return true;
     const std::string usual = session_.usualUse(shortcut);
     return !usual.empty() && command(usual);
 }
@@ -1116,7 +1118,23 @@ bool PanelModel::showTasks() {
     return shown;
 }
 
+void PanelModel::offer(size_t choice) {
+    session_.offer(choice);
+    follow(0);
+}
+
+bool PanelModel::offerNext(int by) {
+    const ExtensionRow* const now = offers();
+    if (!now)
+        return false;
+    const size_t count = now->choices.size();
+    offer((now->chosen + count + static_cast<size_t>(by + static_cast<int>(count))) % count);
+    return true;
+}
+
 void PanelModel::complete() {
+    if (offerNext(1))
+        return;
     const size_t row = selected.get();
     if (row < session_.rows().size() && !session_.rows()[row].actions.empty() &&
         session_.rows()[row].actions.front().kind == ActionKind::command)

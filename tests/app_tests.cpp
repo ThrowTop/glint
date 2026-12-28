@@ -9,6 +9,7 @@
 #include "lua/state.h"
 #include "platform/windows_actions.h"
 #include "platform/windows_apps.h"
+#include "platform/windows_audio.h"
 #include "platform/windows_clipboard.h"
 #include "platform/windows_database.h"
 #include "platform/windows_environment.h"
@@ -20,7 +21,10 @@
 
 #include <windows.h>
 
+#include <audioclient.h>
+#include <mmdeviceapi.h>
 #include <objbase.h>
+#include <wrl/client.h>
 #include <shlobj_core.h>
 
 #include <algorithm>
@@ -362,6 +366,7 @@ public:
         host_.query(std::move(query));
     }
     void run(const ExtensionRow& row, size_t action = 0) { host_.run(row, action); }
+    void choose(const ExtensionRow& row, size_t choice) { host_.choose(row, choice); }
     void stop(uint64_t activity) { host_.stop(activity); }
     void closes() { host_.happened("close"); }
     // The next activity in this state.
@@ -927,6 +932,12 @@ void testPages() {
             local sub = { title = "deeper", page = function(q) return { { title = "deep " .. q, query = "list back" } } end }
             return { sub, { title = "thing " .. query, action = function() end, keepOpen = true, actions = { sub } } }
         end)
+        local way = 1
+        glint.command("ways", { title = "Ways" }, function()
+            local function to(n) return function() way = n end end
+            return { { title = "way " .. way }, { title = "more" },
+                choices = { chosen = way, { title = "A", action = to(1) }, { title = "B", action = to(2) } } }
+        end)
         glint.command("file", { title = "Two" }, function() return { { title = "two", file = "C:\\two.txt" } } end)
         glint.filesActions(function(paths) return { { title = #paths .. " " .. paths[1], action = function() end } } end)
         local happened = ""
@@ -951,8 +962,16 @@ void testPages() {
             all += (all.empty() ? "" : ", ") + row.title;
         return all;
     };
+    session.setQuery("ways ");
+    settle();
+    expect(session.offers() && session.offers()->choices.size() == 2 && session.offers()->chosen == 0, "A list can offer ways to show it");
+    session.offer(1);
+    expect(session.offers()->chosen == 1 && titles() == "way 1, more", "The chosen one is seen at once");
+    loop.runWhile([&] { return session.rows()[0].title != "way 2"; });
+    expect(session.offers()->chosen == 1, "and the rows follow");
     session.setQuery("nothing yet");
     settle();
+    expect(!session.offers(), "Others have none");
     session.setQuery("list");
     expect(session.rows().size() == 1 && session.rows()[0].title == "List Things", "A command is found");
     const auto itsSettings = session.actionNamed(0, "Extension Settings");
@@ -1181,6 +1200,38 @@ void testProcesses() {
     expect(hasProgram("cmd") && !hasProgram("no-such-program"), "A program is found by its name");
 }
 
+// With a sound session of its own, so that nobody's volume changes. A PC without a sound device has nothing to test.
+void testAudio() {
+    using Microsoft::WRL::ComPtr;
+    CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    expect(!setAudio({"none"}, 0.5, std::nullopt), "What is not there cannot be set");
+    ComPtr<IMMDeviceEnumerator> devices;
+    ComPtr<IMMDevice> device;
+    ComPtr<IAudioClient> client;
+    WAVEFORMATEX* format = nullptr;
+    if (FAILED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&devices))) ||
+        FAILED(devices->GetDefaultAudioEndpoint(eRender, eConsole, &device)) ||
+        FAILED(device->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, &client)) || FAILED(client->GetMixFormat(&format))) {
+        std::println("No sound device");
+        return;
+    }
+    expect(SUCCEEDED(client->Initialize(AUDCLNT_SHAREMODE_SHARED, 0, 1'000'000, 0, format, nullptr)), "A session begins");
+    CoTaskMemFree(format);
+    const auto mine = [] {
+        const std::vector<AudioSession> all = audioSessions();
+        const auto found = std::ranges::find(all, GetCurrentProcessId(), &AudioSession::process);
+        return found == all.end() ? AudioSession() : *found;
+    };
+    const AudioSession session = mine();
+    expect(session.path.ends_with("launcher-app-tests.exe") && !session.device.empty() && !session.active && !session.system,
+        "It is listed with its program and device");
+    expect(setAudio({session.id}, 0.3, true), "It can be changed");
+    expect(std::abs(mine().volume - 0.3) < 0.001 && mine().muted, "and is");
+    expect(setAudio({session.id}, 1, std::nullopt) && mine().volume == 1 && mine().muted, "one without the other");
+    setAudio({session.id}, std::nullopt, false);
+    expect(!mine().muted, "and heard again");
+}
+
 void testApps() {
     const auto split = [](std::wstring_view command) {
         const SplitCommand parts = splitCommand(command);
@@ -1226,15 +1277,16 @@ void testKill() {
     }
     Host host({LAUNCHER_EXTENSIONS});
     const auto rows = host.ask("kill launcher-test-VICTIM");
-    expect(rows.size() == 1 && rows[0].title == "launcher-test-victim.exe" && rows[0].actions.size() == 2 &&
+    expect(rows.size() == 1 && rows[0].title == "launcher-test-victim.exe" && rows[0].actions.size() == 1 &&
                rows[0].subtitle.contains("CPU 0.0 %") && rows[0].accessory.starts_with("RAM "),
         "The program is listed with what it uses");
-    if (rows.size() == 1 && rows[0].actions.size() == 2) {
-        expect(rows[0].actions[1].shortcut == "tab" && rows[0].actions[1].keepsOpen, "Tab sorts by something else");
-        host.run(rows[0], 1);
+    if (rows.size() == 1 && rows[0].choices.size() == 3) {
+        expect(rows[0].chosen == 0 && rows[0].choices[1].title == "CPU", "It can be sorted by something else");
+        host.choose(rows[0], 1);
         const auto sorted = host.ask("kill launcher-test-VICTIM");
-        expect(sorted.size() == 1 && sorted[0].accessory.starts_with("CPU "), "which the rows then show");
-    }
+        expect(sorted.size() == 1 && sorted[0].chosen == 1 && sorted[0].accessory.starts_with("CPU "), "which the rows then show");
+    } else
+        expect(false, "There are three ways to sort");
     expect(rows.size() == 1 && rows[0].opensPreview == false, "without a preview beside it");
     if (rows.size() == 1)
         host.run(rows[0]);
@@ -1242,7 +1294,7 @@ void testKill() {
     // Windows can list it for a moment longer.
     bool listed = true;
     for (int i = 0; i < 40 && listed; ++i) {
-        listed = !host.ask("kill launcher-test-victim").empty();
+        listed = !host.ask("kill launcher-test-victim").at(0).title.starts_with("Nothing runs");
         if (listed)
             std::this_thread::sleep_for(50ms);
     }
@@ -2013,7 +2065,7 @@ int main(int count, char** arguments) {
     constexpr std::pair<std::string_view, void (*)()> parts[] = {{"config", testConfig}, {"environment", testEnvironment}, {"limit", testTimeLimit},
         {"extensions", testExtensions}, {"waiting", testWaiting}, {"session", testSession}, {"ranking", testRanking}, {"nofiles", testWithoutFiles}, {"pages", testPages}, {"keys", testKeys},
         {"options", testOptions}, {"bundled", testBundled}, {"define", testDefine},
-        {"files", testFiles}, {"names", testSavedNames}, {"command", testCommandLine}, {"database", testDatabase}, {"processes", testProcesses}, {"apps", testApps},
+        {"files", testFiles}, {"names", testSavedNames}, {"command", testCommandLine}, {"database", testDatabase}, {"processes", testProcesses}, {"audio", testAudio}, {"apps", testApps},
         {"kill", testKill}, {"folder", testDataFolder}, {"windows", testWindows}, {"clipboard", testClipboard}, {"start", testStart}, {"handover", testHandover}, {"pick", testPick}};
     const std::string_view name = count == 2 ? arguments[1] : "";
     // What the kill part starts and ends.

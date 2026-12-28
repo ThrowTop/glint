@@ -191,6 +191,22 @@ std::vector<ExtensionRow> Extension::readRows(lua_State* state, uint64_t query) 
         }
         lua_pop(state, 1);
     }
+    lua_pushstring(state, "choices");
+    lua_rawget(state, -2);
+    if (lua_istable(state, -1) && !rows.empty()) {
+        std::vector<ExtensionAction>& choices = rows.front().choices;
+        for (int i = 1; i <= static_cast<int>(std::min<size_t>(lua_objlen(state, -1), 5)); ++i) {
+            lua_rawgeti(state, -1, i);
+            if (lua_istable(state, -1))
+                readAction(stringField(state, "title"), choices);
+            lua_pop(state, 1);
+        }
+        for (ExtensionAction& choice : choices)
+            choice.keepsOpen = true;
+        const double chosen = numberField(state, "chosen", 1);
+        rows.front().chosen = chosen >= 1 && chosen <= static_cast<double>(choices.size()) ? static_cast<size_t>(chosen) - 1 : 0;
+    }
+    lua_pop(state, 1);
     return rows;
 }
 
@@ -253,6 +269,16 @@ void ExtensionHost::run(const ExtensionRow& row, size_t action) {
     {
         const std::lock_guard lock(mutex_);
         runs_.push_back({row.extension, row.query, row.actions[action]});
+    }
+    wake_.notify_one();
+}
+
+void ExtensionHost::choose(const ExtensionRow& row, size_t choice) {
+    if (choice >= row.choices.size())
+        return;
+    {
+        const std::lock_guard lock(mutex_);
+        runs_.push_back({row.extension, row.query, row.choices[choice]});
     }
     wake_.notify_one();
 }

@@ -694,6 +694,19 @@ bool Session::act(size_t rowIndex, size_t actionIndex) {
     return done;
 }
 
+void Session::offer(size_t choice) {
+    const ExtensionRow* const now = offers();
+    if (!now || choice >= now->choices.size() || choice == now->chosen)
+        return;
+    extensions_->choose(*now, choice);
+    // Seen at once, before the rows change.
+    top().rows.front().extension.chosen = choice;
+    for (auto& [handler, rows] : top().given) {
+        if (!rows.empty() && !rows.front().extension.choices.empty())
+            rows.front().extension.chosen = choice;
+    }
+}
+
 bool Session::runCommand(const std::string& id, std::string typed) {
     if (loadingCommands_) {
         chosenMeanwhile_ = id;

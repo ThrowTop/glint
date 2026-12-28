@@ -146,6 +146,10 @@ public:
     void togglePreview();
 
     size_t columns() const { return session_.columns(); }
+    // The ways the list can be shown, and the next or the one before it.
+    const ExtensionRow* offers() const { return session_.offers(); }
+    void offer(size_t choice);
+    bool offerNext(int by);
     size_t visibleRows() const { return static_cast<size_t>(session_.config().results); }
     // Of the window, with the most rows and the shadow around the panel.
     aui::CGSize windowSize() const {

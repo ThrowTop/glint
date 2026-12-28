@@ -1,24 +1,34 @@
--- Find and install programs with winget.
+-- Find, install, update and remove programs with winget.
 --
--- "wg name" finds programs with winget. Enter installs one, which goes on while the launcher is closed.
+-- "wg name" finds programs. Tab goes on to what has an update and to what is installed. Enter installs or updates one, which goes on
+-- while the launcher is closed. "wgu" begins with the updates.
 
-local function install(id, title, verb)
+-- What is installed, by id, and when that was asked. Asking takes about a second.
+local installed, asked
+
+-- Runs winget for one program. True, or false and what it said last.
+local function winget(verb, id)
+    local arguments = { verb, "--id", id, "--exact", "--silent", "--disable-interactivity", "--accept-source-agreements" }
+    if verb ~= "uninstall" then arguments[#arguments + 1] = "--accept-package-agreements" end
+    if verb == "upgrade" then arguments[#arguments + 1] = "--include-unknown" end
+    local result, problem = glint.execute { program = "winget", arguments = arguments }
+    installed = nil
+    if result and result.code == 0 then return true end
+    local last = problem or ""
+    for line in (result and result.output or ""):gmatch("[^\r\n]+") do
+        if line:match("%a%a") then last = line end
+    end
+    return false, last
+end
+
+local words = { install = { "Installing", "Installed" }, upgrade = { "Updating", "Updated" }, uninstall = { "Uninstalling", "Uninstalled" } }
+
+local function change(id, title, verb)
     return function()
-        glint.activity { title = title, text = verb .. "ing" }
-        local result, problem = glint.execute { program = "winget", arguments = { verb:lower(), "--id", id, "--exact",
-            "--silent", "--disable-interactivity", "--accept-source-agreements",
-            verb == "Install" and "--accept-package-agreements" or nil } }
-        if result and result.code == 0 then
-            glint.activity { text = verb .. "ed" }
-            glint.notify(title, verb .. "ed")
-        else
-            local last = problem or ""
-            for line in (result and result.output or ""):gmatch("[^\r\n]+") do
-                if line:match("%a%a") then last = line end
-            end
-            glint.activity { text = last, failed = true }
-            glint.notify(title, last)
-        end
+        glint.activity { title = title, text = words[verb][1] }
+        local done, problem = winget(verb, id)
+        glint.activity { text = done and words[verb][2] or problem, failed = not done }
+        glint.notify(title, done and words[verb][2] or problem)
     end
 end
 
@@ -58,25 +68,121 @@ local function parse(output)
     return found or {}
 end
 
-glint.command("wg", { title = "Install a Program", subtitle = "With winget", symbol = "square.and.arrow.down",
-    words = "winget package download" }, function(query)
-    if #query < 2 then return end
+local function known()
+    if installed and os.time() - asked < 300 then return installed end
+    local result, problem = glint.execute { program = "winget", arguments = { "list", "--source", "winget", "--disable-interactivity",
+        "--accept-source-agreements" } }
+    if not result then return nil, problem end
+    local all = {}
+    for _, cells in ipairs(parse(result.output)) do
+        local one = { title = cells[1], id = cells[2], version = cells[3] or "", newer = cells[4] and cells[4]:match("^%d%S*$") }
+        all[#all + 1], all[one.id] = one, one
+    end
+    table.sort(all, function(a, b) return a.title:lower() < b.title:lower() end)
+    installed, asked = all, os.time()
+    return all
+end
+
+local function updateAll(list)
+    return function()
+        glint.activity { title = "Update programs", text = "Starting" }
+        local failed = {}
+        for i, one in ipairs(list) do
+            glint.activity { text = ("%d of %d: %s"):format(i, #list, one.title), progress = (i - 1) / #list }
+            local done, problem = winget("upgrade", one.id)
+            if not done then failed[#failed + 1] = one.title .. "\t" .. problem end
+        end
+        local text = #failed == 0 and #list .. " updated" or ("%d updated, %d not"):format(#list - #failed, #failed)
+        glint.activity { text = text, failed = #failed > 0, details = #failed > 0 and table.concat(failed, "\n") or nil }
+        glint.notify("Update programs", text)
+    end
+end
+
+-- The row of a program: what is installed of it, if anything, decides what Enter does.
+local function rowOf(title, id, version, have)
+    local newer = have and have.newer
+    local actions = {}
+    if newer then
+        actions[1] = { title = "Update", symbol = "arrow.clockwise", action = change(id, title, "upgrade") }
+    elseif not have then
+        actions[1] = { title = "Install", symbol = "square.and.arrow.down", action = change(id, title, "install") }
+    end
+    actions[#actions + 1] = { title = "Show on winget.run", symbol = "globe", shortcut = "ctrl+o",
+        action = function() glint.open("https://winget.run/pkg/" .. id:gsub("%.", "/", 1)) end }
+    if have then
+        actions[#actions + 1] = { title = "Uninstall", symbol = "trash", confirm = "Removes " .. title, action = change(id, title, "uninstall") }
+    end
+    actions[#actions + 1] = { title = "Copy Name for winget", symbol = "doc.on.doc", shortcut = "ctrl+shift+c",
+        action = function() glint.copy(id) end }
+    return { title = title, subtitle = id, symbol = have and not newer and "checkmark.circle" or "cube", actions = actions,
+        accessory = newer and have.version .. " → " .. newer or have and "Installed  " .. have.version or version }
+end
+
+local function broken(problem) return { { title = "winget does not start", subtitle = problem, symbol = "exclamationmark.triangle" } } end
+
+local function search(query, show)
+    if #query < 2 then return { { title = "Type the name of a program", subtitle = "Tab shows what has an update", symbol = "magnifyingglass" } } end
     glint.wait(0.35)
     local result, problem = glint.execute { program = "winget", arguments = { "search", "--query", query, "--count", "40",
         "--source", "winget", "--disable-interactivity", "--accept-source-agreements" } }
-    if not result then return { { title = "winget does not start", subtitle = problem, symbol = "exclamationmark.triangle" } } end
-    local rows = {}
-    for i, cells in ipairs(parse(result.output)) do
-        local title, id, version = cells[1], cells[2], cells[3]
-        rows[i] = { title = title, subtitle = id, accessory = version, symbol = "cube", actions = {
-            { title = "Install", symbol = "square.and.arrow.down", action = install(id, title, "Install") },
-            { title = "Show on winget.run", symbol = "globe", shortcut = "ctrl+o",
-                action = function() glint.open("https://winget.run/pkg/" .. id:gsub("%.", "/", 1)) end },
-            { title = "Uninstall", symbol = "trash", action = install(id, title, "Uninstall") },
-            { title = "Copy Name for winget", symbol = "doc.on.doc", shortcut = "ctrl+shift+c",
-                action = function() glint.copy(id) end },
-        } }
+    if not result then return broken(problem) end
+    local found = parse(result.output)
+    local function rows()
+        local rows = {}
+        for i, cells in ipairs(found) do rows[i] = rowOf(cells[1], cells[2], cells[3], installed and installed[cells[2]]) end
+        if #rows == 0 then rows[1] = { title = "Nothing found", subtitle = query, symbol = "cube" } end
+        return rows
     end
-    if #rows == 0 then rows[1] = { title = "Nothing found", subtitle = query, symbol = "cube" } end
+    if #found > 0 and not installed then
+        show(rows())
+        known()
+    end
+    return rows()
+end
+
+-- What is installed, or only what has an update.
+local function list(query, show, updates)
+    if not installed then show { { title = updates and "Looking for updates" or "Asking winget", symbol = "arrow.clockwise" } } end
+    local all, problem = known()
+    if not all then return broken(problem) end
+    local rows, those = {}, {}
+    for _, one in ipairs(all) do
+        if (one.newer or not updates) and (one.title .. " " .. one.id):lower():find(query:lower(), 1, true) then
+            rows[#rows + 1] = rowOf(one.title, one.id, one.version, one)
+            -- winget cannot tell whether these are old, and would install them again each time.
+            if one.newer and one.version ~= "Unknown" then those[#those + 1] = one end
+        end
+    end
+    if updates and #those > 1 then
+        table.insert(rows, 1, { title = ("Update All %d"):format(#those), subtitle = "One after the other, also while Glint is closed", symbol = "arrow.clockwise",
+            actionTitle = "Update All", confirm = "Programs that are open can be closed by their update", action = updateAll(those) })
+    end
+    if #rows == 0 then
+        rows[1] = { title = query ~= "" and "Nothing found" or updates and "All is up to date" or "Nothing is installed", symbol = "checkmark" }
+    end
     return rows
-end)
+end
+
+-- A list with Search, Updates and Installed beside the field, which begins with one of them each time the panel opens.
+local function command(usual)
+    local chosen = usual
+    glint.on("close", function() chosen = usual end)
+    local choices = {}
+    for i, title in ipairs { "Search", "Updates", "Installed" } do
+        choices[i] = { title = title, action = function() chosen = i end }
+    end
+    return function(query)
+        local now = chosen
+        local function with(rows)
+            rows.choices, choices.chosen = choices, now
+            return rows
+        end
+        local function show(rows) glint.show(with(rows)) end
+        return with(now == 1 and search(query, show) or list(query, show, now == 2))
+    end
+end
+
+glint.command("wg", { title = "Install a Program", subtitle = "With winget", symbol = "square.and.arrow.down",
+    words = "winget package download" }, command(1))
+glint.command("wgu", { title = "Update Programs", subtitle = "With winget", symbol = "arrow.clockwise",
+    words = "winget upgrade updates newer version" }, command(2))
