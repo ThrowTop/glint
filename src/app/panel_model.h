@@ -5,6 +5,7 @@
 #include "app/pictures.h"
 #include "app/row_files.h"
 #include "app/session.h"
+#include "platform/windows_media.h"
 #include "platform/windows_preview.h"
 #include "platform/windows_shortcut.h"
 
@@ -253,6 +254,12 @@ public:
     void dropPill(uint64_t activity);
     void openFileOf(uint64_t activity, bool inFolder);
     void copyOf(uint64_t activity);
+    // What plays in the program that the media keys go to, or was paused less than two minutes before the panel opened.
+    // Null without one.
+    const MediaSession* media() const;
+    aui::NSImage mediaPicture();
+    // "toggle", "next" or "previous".
+    void controlMedia(const std::string& action);
     // Puts a command's word into the field, or lists the actions.
     void complete();
     // Puts an earlier query into the field. False when there is none.
@@ -294,6 +301,8 @@ private:
     void stepAside(bool away);
     void open(size_t row, size_t action);
     void watchBusy();
+    // Asks Windows what plays, and again each second until the panel closes.
+    void watchMedia(bool opening = false);
     void watchHeld();
     void setDraft(const std::string& name, OptionValue value);
     void takeDrafts();
@@ -326,6 +335,9 @@ private:
     Shown preview_;
     // What was clicked last; without a click those open that ask for it.
     aui::ObservationTracked<std::pair<uint64_t, bool>> pill_;
+    std::optional<MediaSession> media_; // stays while the panel is closed, so the next opening has it at once
+    MediaPause mediaPause_;
+    int mediaWatch_ = 0; // another one ends those before
     int previews_ = 0;
     bool started_ = false;
     bool shown_ = false;

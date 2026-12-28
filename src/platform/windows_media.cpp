@@ -62,6 +62,9 @@ std::vector<MediaSession> mediaSessions(const std::string& pictureFolder) {
                                   GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing;
                 session.position = secondsOf(line.Position() - line.StartTime());
                 session.duration = secondsOf(line.EndTime() - line.StartTime());
+                if (line.LastUpdatedTime().time_since_epoch().count() > 0)
+                    session.told = std::chrono::time_point_cast<std::chrono::system_clock::duration>(
+                        winrt::clock::to_sys(line.LastUpdatedTime()));
                 // Programs tell the position now and then, not all the time.
                 if (session.playing && line.LastUpdatedTime().time_since_epoch().count() > 0)
                     session.position += secondsOf(winrt::clock::now() - line.LastUpdatedTime());

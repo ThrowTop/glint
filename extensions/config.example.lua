@@ -14,6 +14,7 @@ glint.settings = {
     previewFiles = true,      -- with "auto", in lists of files
     previewText = false,      -- and in lists with a text or picture, such as the clipboard
     animations = true,        -- false: everything is in its place at once
+    nowPlaying = true,        -- music and videos above the panel, with buttons
     width = 680,              -- of the panel, 480 to 1000
     density = "normal",       -- or "compact", "large"
     radius = 14,              -- of the corners, 0 to 24

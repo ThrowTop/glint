@@ -19,7 +19,7 @@ Saves 8 pictures one after the other, about 30 ms apart, right after the key: pa
 .EXAMPLE
 ./tools/trial-panel.ps1 -Out C:/temp/settings -Window settings -Size 480,360
 Pictures of the settings window instead, at this size. {click 90,120} clicks in it, {point 90,120} only moves
-there. In the panel that counts only when the real pointer has moved too, because it asks Windows where that is. {wheel -5} scrolls down.
+there, and {press 90,120} presses without letting go, so a button does nothing. In the panel that counts only when the real pointer has moved too, because it asks Windows where that is. {wheel -5} scrolls down.
 In the panel's own trial {settings} goes on with that window, once a key has opened it.
 {environment} tells it, and nobody else, that the environment variables have changed.
 
@@ -196,12 +196,13 @@ public static class Trial {
                         RECT all; GetWindowRect(window, out all);
                         PostMessageW(window, 0x020A, new IntPtr(int.Parse(name.Substring(6)) * 120 << 16),
                             (IntPtr)((all.T + all.B) / 2 << 16 | (all.L + all.R) / 2 & 0xffff));
-                    } else if (name.StartsWith("click ") || name.StartsWith("point ")) {
+                    } else if (name.StartsWith("click ") || name.StartsWith("point ") || name.StartsWith("press ")) {
                         string[] at = name.Substring(6).Split(',');
                         IntPtr place = (IntPtr)(int.Parse(at[1]) << 16 | int.Parse(at[0]));
                         PostMessageW(window, 0x0200, IntPtr.Zero, place);
-                        if (name[0] == 'p') continue;
+                        if (name.StartsWith("point ")) continue;
                         PostMessageW(window, 0x0201, (IntPtr)1, place);
+                        if (name.StartsWith("press ")) continue;
                         Thread.Sleep(50);
                         PostMessageW(window, 0x0202, IntPtr.Zero, place);
                     } else if (name.IndexOf('+') > 0) {

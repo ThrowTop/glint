@@ -461,6 +461,56 @@ struct TaskView {
     }
 };
 
+// What plays, first above the panel. A click on it lists all that plays.
+struct MediaView {
+    struct Props {
+        PanelModel* model;
+        NSImage picture;
+        std::string title, artist;
+        bool playing;
+        Surface surface;
+        bool operator==(const Props&) const = default;
+    } props;
+
+    // Glass of its own, which grows and glows where it is pressed.
+    void button(const char* symbol, const char* action) {
+        Button([this, action] { props.model->controlMedia(action); }, [&] {
+            Image({.systemName = symbol})
+                .font(Font::system(11))
+                .contentTransition(ContentTransition::symbolEffect(SymbolEffect::Replace))
+                .frame({.width = 18, .height = 18});
+        })
+            .buttonStyle(PrimitiveButtonStyle::Glass)
+            .buttonBorderShape(ButtonBorderShape::Circle)
+            .controlSize(ControlSize::Small);
+    }
+
+    void body() {
+        props.surface.behind(HStack({.alignment = VerticalAlignment::Center, .spacing = 8}, [&] {
+            HStack({.alignment = VerticalAlignment::Center, .spacing = 8}, [&] {
+                if (props.picture)
+                    Image(props.picture).resizable().scaledToFill().frame({.width = 24, .height = 24}).clipShape(RoundedRectangle{7});
+                else
+                    Image({.systemName = "music.note"}).foregroundStyle(ShapeStyle::Secondary).frame({.width = 24, .height = 24});
+                Text(props.title).font(face(props.model, 12, Font::Weight::Medium)).lineLimit(1).layoutPriority(1);
+                if (!props.artist.empty())
+                    Text(props.artist).font(face(props.model, 12)).foregroundStyle(ShapeStyle::Secondary).lineLimit(1);
+            })
+                .contentShape(Rectangle{})
+                .onClick([this] { props.model->command("query m "); });
+            HStack({.alignment = VerticalAlignment::Center, .spacing = 4}, [&] {
+                button("backward.fill", "previous");
+                button(props.playing ? "pause.fill" : "play.fill", "toggle");
+                button("forward.fill", "next");
+            });
+        })
+            // The picture's corners follow the pill's.
+            .padding(Edge::Set::Leading, 5)
+            .padding(Edge::Set::Trailing, 8)
+            .frame({.height = Look::taskHeight}), RoundedRectangle{Look::taskHeight / 2});
+    }
+};
+
 struct TileView {
     struct Props {
         PanelModel* model;
@@ -879,7 +929,17 @@ void Panel::tasks() {
             .open = activity->id == open,
             .surface = surface});
     }
+    const MediaSession* const media = model->media();
     HStack({.alignment = VerticalAlignment::Top, .spacing = 8}, [&] {
+        if (media)
+            View<MediaView>({.model = model,
+                .picture = model->mediaPicture(),
+                .title = media->title.empty() ? media->app : media->title,
+                .artist = shown.empty() ? media->artist : "", // beside others there is no room
+                .playing = media->playing,
+                .surface = surface})
+                .frame({.maxWidth = shown.empty() ? 420.0f : 260.0f})
+                .transition(Transition::opacity);
         ForEach(shown, &TaskView::Props::id, [](const TaskView::Props& task) {
             View<TaskView>(TaskView::Props(task)).transition(Transition::opacity);
         });

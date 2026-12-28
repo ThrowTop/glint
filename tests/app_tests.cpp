@@ -14,6 +14,7 @@
 #include "platform/windows_database.h"
 #include "platform/windows_environment.h"
 #include "platform/windows_files.h"
+#include "platform/windows_media.h"
 #include "platform/windows_names.h"
 #include "platform/windows_preview.h"
 #include "platform/windows_program.h"
@@ -144,6 +145,7 @@ void testConfig() {
     odd["a-b"] = "007";
     odd["preview"] = "true";
     odd["animations"] = "false";
+    odd["nowPlaying"] = "false";
     odd["alias:v \"s"] = "C:\\x";
     odd["key:f1"] = "";
     odd["key:ctrl+k"] = "page down";
@@ -152,7 +154,7 @@ void testConfig() {
     odd["hotkey:alt+x"] = "run Lock";
     odd["hotkey:alt+y"] = "";
     expect(saveChoices(chosen, odd) && loadChoices(chosen) == odd, "Choices are kept");
-    expect(loadConfig(chosen).results == 5 && loadConfig(chosen).preview == PreviewSetting::always && !loadConfig(chosen).animations && loadConfig(chosen).extensions["emoji"] == "false",
+    expect(loadConfig(chosen).results == 5 && loadConfig(chosen).preview == PreviewSetting::always && !loadConfig(chosen).animations && !loadConfig(chosen).nowPlaying && loadConfig(chosen).extensions["emoji"] == "false",
         "Their file can be config.lua too");
     expect(saveChoices(chosen, {}) && loadChoices(chosen) == Choices(), "There can be none");
     expect(loadConfig(root / "config" / "none.lua", settingsOf({})).problems.empty() &&
@@ -1227,7 +1229,39 @@ void testProcesses() {
 }
 
 // With a sound session of its own, so that nobody's volume changes. A PC without a sound device has nothing to test.
+void testMediaPause() {
+    using namespace std::chrono_literals;
+    const MediaPause::Time start = std::chrono::system_clock::now();
+    MediaSession song{.app = "player", .title = "Song", .playing = true};
+    MediaPause pause;
+    expect(!pause.isLong(start), "Nothing was seen");
+    pause.saw(song, start);
+    expect(!pause.isLong(start + 1h), "What plays is not paused");
+    song.playing = false;
+    song.position = 10;
+    song.told = start + 30min;
+    pause.saw(song, start + 31min);
+    expect(!pause.isLong(start + 31min) && pause.isLong(start + 32min), "The pause began when the program told it");
+    song.told = start + 40min;
+    pause.saw(song, start + 40min);
+    expect(pause.isLong(start + 40min), "Telling the same again does not begin it anew");
+    song.position = 20;
+    pause.saw(song, start + 40min);
+    expect(!pause.isLong(start + 41min), "It played between");
+    song.title = "Other";
+    song.told.reset();
+    pause.saw(song, start + 50min);
+    expect(!pause.isLong(start + 51min) && pause.isLong(start + 52min), "Untold, it counts from the first look");
+    song.playing = true;
+    pause.saw(song, start + 60min);
+    song.playing = false;
+    song.told = start;
+    pause.saw(song, start + 61min);
+    expect(!pause.isLong(start + 61min), "An old time does not count when it was seen playing since");
+}
+
 void testAudio() {
+    testMediaPause();
     using Microsoft::WRL::ComPtr;
     CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     expect(!setAudio({"none"}, 0.5, std::nullopt), "What is not there cannot be set");

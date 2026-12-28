@@ -210,6 +210,7 @@ function glint.option(name, option) end
 ---@field highlight string|nil The selected row's.
 ---@field highlightText string|nil This one and those below count without glass.
 ---@field animations boolean|nil false: everything is in its place at once.
+---@field nowPlaying boolean|nil Music and videos above the panel, with buttons.
 ---@field blur integer|nil 0 to 100, of what is behind the panel.
 ---@field background string|nil
 ---@field text string|nil

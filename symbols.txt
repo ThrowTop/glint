@@ -142,3 +142,7 @@ rectangle.split.2x1
 gauge.with.dots.needle.50percent
 chart.bar
 memorychip
+backward.fill
+forward.fill
+play.fill
+pause.fill
