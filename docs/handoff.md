@@ -16,11 +16,9 @@ What is being worked on, so a new or compacted session can go on. Rewrite it wit
 ## Now
 
 Pills with buttons come from Lua (`glint.pill`; `PillView`, `ExtensionHost::askPill`), and the one of what plays is a part of `media`. Its
-buttons have no glass of their own (owner): a circle, and light on the pill that follows the pointer. Not tried by us: pressing them for
-real, going to a window that is open (in a trial the player was started instead), and a real pause of two minutes. Once a trial's panel
-did not show, at the first start of a new build; never again since. Asked of AUI (rows in its `docs/aui-notes.md`): tracing whether macOS's
-toolbar search field grows and glows, for the Extensions page, `Glass.interactive()`, for the pills themselves, and a replaced symbol
-that stays behind while its view moves.
+buttons have no glass of their own (owner): a circle, and light on the pill that follows the pointer; the pill itself grows where it is
+pressed (`Surface::pressable`). Tried with a made-up player only: its buttons. Not tried: going to a window that is open. Once a trial's
+panel did not show, at the first start of a new build; never again since.
 
 The emoji picker (`e`) is taken out (owner, 2026-12-28): Windows' own (Win+.) opens at the caret and inserts without taking the focus,
 which Glint is not allowed to do. `sym` stays, and so does `emojiFont` for emoji in rows. Its list is in git
@@ -33,6 +31,8 @@ Ctrl+G with nothing typed or selected just closes, and the row "Search Google" s
 
 Still to adopt from AUI's `docs/aui-changes.md`: `71133fcb` (graphics memory freed when the last window hides; it is in the build). Check
 with `shots` that graphics memory falls when the panel closes, ideally on the laptop's Iris Xe, then take our name out there.
+And `c8a53308`: the symbols are in AUI now, so `.github/workflows/release.yml` needs `keetv2-build-inputs`, its key and
+`AUI_SF_SYMBOLS_EXPORT` no longer (and `docs/plan.md`, Releases).
 
 The command line for other programs is built: `--query`, `--toggle`, `--run` and `--pick` (`docs/command-line.md`). The owner has not used
 `--toggle`, `--run` and `--pick` yet. `./dev.ps1 test` has it in the parts `start`, `handover` and `pick`; `{run ...}` of the trial starts a list there.

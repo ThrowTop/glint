@@ -356,7 +356,14 @@ struct Surface {
         }
     }
 
-    // Of the field and rows, and of each task's pill.
+    // Of the pills: it grows and glows where it is pressed. The panel itself does not.
+    Surface pressable() const {
+        Surface other = *this;
+        other.glass = glass.interactive();
+        return other;
+    }
+
+    // Of the field and rows, and of each pill.
     template <class Shape> ViewRef&& behind(ViewRef&& view, Shape shape) const {
         return material ? std::move(view).background(background, shape).background(*material, shape).glassEffect(glass, shape)
                         : std::move(view).background(background, shape).glassEffect(glass, shape);
@@ -959,7 +966,7 @@ void Panel::preview(const Shown& shown, float height) {
 
 void Panel::tasks() {
     PanelModel* model = props.model;
-    const Surface surface(model->config());
+    const Surface surface = Surface(model->config()).pressable();
     std::vector<TaskView::Props> shown;
     size_t more = 0;
     const uint64_t open = model->openPill();
