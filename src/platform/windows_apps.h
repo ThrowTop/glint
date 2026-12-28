@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <stop_token>
 #include <string>
 #include <vector>
 
@@ -20,7 +21,8 @@ struct InstalledApp {
     bool package = false;
 };
 
-std::vector<InstalledApp> installedApps();
+// Not all of them when it is stopped.
+std::vector<InstalledApp> installedApps(std::stop_token stop = {});
 
 // Starts the program's own uninstaller, which goes on by itself. Not for a Windows app.
 bool uninstallApp(const std::string& id);

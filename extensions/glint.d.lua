@@ -453,7 +453,7 @@ function glint.setAudio(ids, to) end
 ---@return boolean
 function glint.endProcess(id, name) end
 
----The installed programs and Windows apps, the latest first.
+---Waits. The installed programs and Windows apps, the latest first.
 ---@return glint.App[]
 function glint.apps() end
 

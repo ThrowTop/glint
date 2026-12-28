@@ -156,14 +156,14 @@ std::optional<InstalledApp> readProgram(HKEY key, const wchar_t* name) {
     return app;
 }
 
-void readPrograms(std::vector<InstalledApp>& apps) {
+void readPrograms(std::vector<InstalledApp>& apps, const std::stop_token& stop) {
     for (const Place& place : places) {
         HKEY all = nullptr;
         if (RegOpenKeyExW(place.root, uninstallKey, 0, KEY_READ | place.view, &all))
             continue;
         wchar_t name[256];
         DWORD length = 256;
-        for (DWORD i = 0; !RegEnumKeyExW(all, i, name, &length, nullptr, nullptr, nullptr, nullptr); ++i, length = 256) {
+        for (DWORD i = 0; !stop.stop_requested() && !RegEnumKeyExW(all, i, name, &length, nullptr, nullptr, nullptr, nullptr); ++i, length = 256) {
             HKEY key = nullptr;
             if (RegOpenKeyExW(all, name, 0, KEY_READ | place.view, &key))
                 continue;
@@ -181,10 +181,12 @@ void readPrograms(std::vector<InstalledApp>& apps) {
     }
 }
 
-void readPackages(std::vector<InstalledApp>& apps) {
+void readPackages(std::vector<InstalledApp>& apps, const std::stop_token& stop) {
     using namespace winrt::Windows::ApplicationModel;
     onOwnThread([&] {
         for (const Package& package : winrt::Windows::Management::Deployment::PackageManager().FindPackagesForUser(L"")) {
+            if (stop.stop_requested())
+                break;
             try {
                 if (package.IsFramework() || package.IsResourcePackage() || package.SignatureKind() == PackageSignatureKind::System)
                     continue;
@@ -241,10 +243,11 @@ SplitCommand splitCommand(std::wstring_view command) {
     return {std::wstring(command.substr(0, end)), end >= command.size() ? L"" : rest(command.substr(end))};
 }
 
-std::vector<InstalledApp> installedApps() {
+std::vector<InstalledApp> installedApps(std::stop_token stop) {
     std::vector<InstalledApp> apps;
-    readPrograms(apps);
-    readPackages(apps);
+    readPrograms(apps, stop);
+    if (!stop.stop_requested())
+        readPackages(apps, stop);
     std::ranges::stable_sort(apps, std::greater(), &InstalledApp::time);
     return apps;
 }

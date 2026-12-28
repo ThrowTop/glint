@@ -1,6 +1,7 @@
 #include "lua/api.h"
 
 #include "platform/windows_actions.h"
+#include "platform/windows_apps.h"
 #include "platform/windows_audio.h"
 #include "platform/windows_clipboard.h"
 #include "platform/windows_database.h"
@@ -275,6 +276,36 @@ int folderSizesOf(lua_State* state) {
     return lua_yield(state, 0);
 }
 
+int appsOf(lua_State* state) {
+    if (!canWait(state))
+        return luaL_error(state, onlyInHandlers);
+    waiting(state, [](std::stop_token stop, const auto&) -> LuaResults {
+        return [all = installedApps(stop)](lua_State* state) {
+            lua_createtable(state, static_cast<int>(all.size()), 0);
+            int position = 0;
+            for (const InstalledApp& app : all) {
+                lua_createtable(state, 0, 9);
+                setField(state, "id", app.id);
+                setField(state, "title", app.title);
+                setField(state, "version", app.version);
+                setField(state, "publisher", app.publisher);
+                setField(state, "folder", app.folder);
+                setField(state, "icon", app.icon);
+                setField(state, "command", app.command);
+                lua_pushnumber(state, static_cast<double>(app.size));
+                lua_setfield(state, -2, "size");
+                lua_pushnumber(state, static_cast<double>(app.time));
+                lua_setfield(state, -2, "time");
+                lua_pushboolean(state, app.package);
+                lua_setfield(state, -2, "package");
+                lua_rawseti(state, -2, ++position);
+            }
+            return 1;
+        };
+    });
+    return lua_yield(state, 0);
+}
+
 // Gives nothing when it cannot be read.
 int clipboardHistoryOf(lua_State* state) {
     luaL_optstring(state, 1, "");
@@ -514,7 +545,7 @@ int selectedFilesOf(lua_State* state) {
 
 constexpr ApiFunction functions[] = {
     {"paste", paste}, {"wait", wait}, {"fetch", fetch}, {"database", database}, {"execute", execute},
-    {"findFiles", findFiles}, {"folderSizes", folderSizesOf}, {"clipboardHistory", clipboardHistoryOf}, {"restoreClipboard", restoreClipboard}, {"media", mediaOf},
+    {"findFiles", findFiles}, {"folderSizes", folderSizesOf}, {"apps", appsOf}, {"clipboardHistory", clipboardHistoryOf}, {"restoreClipboard", restoreClipboard}, {"media", mediaOf},
     {"controlMedia", controlMediaOf}, {"pickColor", pickColorOf}, {"captureRegion", captureRegionOf},
     {"clipboardPicture", clipboardPictureOf}, {"textInPicture", textInPictureOf}, {"selectedText", selectedTextOf},
     {"selectedFiles", selectedFilesOf}, {"processUse", processUseOf}, {"audio", audioOf}, {"setAudio", setAudioOf}};

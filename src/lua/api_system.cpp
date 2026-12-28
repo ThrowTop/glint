@@ -102,30 +102,6 @@ int endProcess(lua_State* state) {
     return 1;
 }
 
-int apps(lua_State* state) {
-    const std::vector<InstalledApp> all = installedApps();
-    lua_createtable(state, static_cast<int>(all.size()), 0);
-    int position = 0;
-    for (const InstalledApp& app : all) {
-        lua_createtable(state, 0, 9);
-        setField(state, "id", app.id);
-        setField(state, "title", app.title);
-        setField(state, "version", app.version);
-        setField(state, "publisher", app.publisher);
-        setField(state, "folder", app.folder);
-        setField(state, "icon", app.icon);
-        setField(state, "command", app.command);
-        lua_pushnumber(state, static_cast<double>(app.size));
-        lua_setfield(state, -2, "size");
-        lua_pushnumber(state, static_cast<double>(app.time));
-        lua_setfield(state, -2, "time");
-        lua_pushboolean(state, app.package);
-        lua_setfield(state, -2, "package");
-        lua_rawseti(state, -2, ++position);
-    }
-    return 1;
-}
-
 int uninstall(lua_State* state) {
     lua_pushboolean(state, uninstallApp(luaL_checkstring(state, 1)));
     return 1;
@@ -281,7 +257,7 @@ int recordClipboardOf(lua_State* state) {
 
 constexpr ApiFunction functions[] = {
     {"open", open}, {"run", run}, {"readFile", readWhole}, {"writeFile", writeWhole}, {"showFile", showFile},
-    {"copy", copy}, {"clipboard", clipboard}, {"processes", processes}, {"hasProgram", hasProgramOf}, {"endProcess", endProcess}, {"apps", apps},
+    {"copy", copy}, {"clipboard", clipboard}, {"processes", processes}, {"hasProgram", hasProgramOf}, {"endProcess", endProcess},
     {"uninstall", uninstall}, {"windows", windows}, {"showWindow", showWindow}, {"closeWindow", closeWindow},
     {"userFolder", userFolder}, {"list", list},
     {"deleteClipboard", deleteClipboard}, {"pinClipboard", pinClipboard}, {"clearClipboard", clearClipboard},
