@@ -9,8 +9,9 @@ What is being worked on, so a new or compacted session can go on. Rewrite it wit
 - Commit, **do not push**. No attribution lines.
 - Core first and well made; many niche features, rougher, so little is lost if one is dropped. "Neovim of launchers".
 - Reviewer when needed, seldom: Gemini 4 Neon (`delegate_task`, provider `antigravity`, model `gemini-4-neon`).
-- AUI: no workarounds; see AGENTS.md. One AUI session: thread
-  `mcp:launch:63d92715f13bab4f50f66097faa0875e714fad3df1283a0b1b89644c316970e9`.
+- AUI: no workarounds; see AGENTS.md. One AUI session, since 2026-12-28: thread
+  `mcp:launch:4bb0667aec9a40abd802494cf15a6b85332d12e5c79f7c4f025eafa5b9b7a8ce`. It builds what is under "Waiting for AUI" and messages
+  this thread (`mcp:d66e8c29-d08c-4226-a98e-d567ab9a00b7`) when `LazyVGrid` is there and when all is done; then adopt from `aui-changes.md`.
 
 ## Now
 
