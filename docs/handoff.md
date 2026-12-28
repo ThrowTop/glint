@@ -15,10 +15,13 @@ What is being worked on, so a new or compacted session can go on. Rewrite it wit
 
 ## Now
 
-The pill of what plays is built (`MediaView`, `PanelModel::watchMedia`, `MediaPause`) and the owner likes it. Its buttons are AUI's glass
-ones. Not tried by us: pressing them, and a real pause of two minutes. Once a trial's panel did not show, at the first start of a new
+The pill of what plays is built (`MediaView`, `PanelModel::watchMedia`, `MediaPause`) and the owner likes it. Its buttons have no
+glass of their own (owner): a circle, and light on the pill that follows the pointer. A click on it goes to the player. Not tried by us:
+pressing them for real, going to a window that is open (in the trial the player was started instead), and a real pause of two minutes.
+Offered, not decided: pills with buttons from Lua, so that this one becomes a part of the extension `media`. Once a trial's panel did not show, at the first start of a new
 build; never again since. Asked of AUI (rows in its `docs/aui-notes.md`): tracing whether macOS's toolbar search field grows and glows,
-for the Extensions page, and `Glass.interactive()`, for the pills themselves.
+for the Extensions page, `Glass.interactive()`, for the pills themselves, and a replaced symbol
+that stays behind while its view moves.
 
 The emoji picker (`e`) is taken out (owner, 2026-12-28): Windows' own (Win+.) opens at the caret and inserts without taking the focus,
 which Glint is not allowed to do. `sym` stays, and so does `emojiFont` for emoji in rows. Its list is in git

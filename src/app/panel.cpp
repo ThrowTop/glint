@@ -461,7 +461,22 @@ struct TaskView {
     }
 };
 
-// What plays, first above the panel. A click on it lists all that plays.
+// A symbol on the glass that it lies on: a faint circle below the pointer, and it grows a little while it is pressed.
+struct QuietButton {
+    PanelModel* model;
+
+    void makeBody(const ButtonStyleConfiguration& configuration) const {
+        const bool pressed = configuration.isPressed, hovered = configuration.isHovered();
+        configuration.label()
+            .frame({.width = 26, .height = 26})
+            .contentShape(Rectangle{})
+            .background(Color::Primary.withOpacity(pressed ? 0.2 : hovered ? 0.1 : 0), RoundedRectangle{13})
+            .scaleEffect(pressed ? 1.12f : 1.0f)
+            .animation(model->motion(0.2f), std::pair(pressed, hovered));
+    }
+};
+
+// What plays, first above the panel. A click on it goes to its program.
 struct MediaView {
     struct Props {
         PanelModel* model;
@@ -471,18 +486,33 @@ struct MediaView {
         Surface surface;
         bool operator==(const Props&) const = default;
     } props;
+    State<CGPoint> pointer;
+    State<bool> hovered = false;
 
-    // Glass of its own, which grows and glows where it is pressed.
     void button(const char* symbol, const char* action) {
         Button([this, action] { props.model->controlMedia(action); }, [&] {
             Image({.systemName = symbol})
-                .font(Font::system(11))
-                .contentTransition(ContentTransition::symbolEffect(SymbolEffect::Replace))
-                .frame({.width = 18, .height = 18});
+                .font(Font::system(12))
+                .contentTransition(ContentTransition::symbolEffect(SymbolEffect::Replace));
+        }).buttonStyle(QuietButton{props.model});
+    }
+
+    // Light on the glass that follows the pointer.
+    void glow() {
+        constexpr float radius = 70;
+        ZStack({.alignment = Alignment::TopLeading}, [&] {
+            Circle{}
+                .fill(RadialGradient({{Color::White.withOpacity(0.26), 0}, {Color::White.withOpacity(0.09), 0.45f}, {Color::White.withOpacity(0), 1}},
+                    UnitPoint::Center, 0, radius))
+                .frame({.width = 2 * radius, .height = 2 * radius})
+                .offset(pointer.get().x - radius, pointer.get().y - radius)
+                .opacity(hovered.get() ? 1 : 0)
+                .animation(props.model->motion(0.3f), hovered.get());
         })
-            .buttonStyle(PrimitiveButtonStyle::Glass)
-            .buttonBorderShape(ButtonBorderShape::Circle)
-            .controlSize(ControlSize::Small);
+            .frame({.maxWidth = infinity, .alignment = Alignment::Leading})
+            // Otherwise it would be as high as the light, and that beside the pointer.
+            .frame({.height = Look::taskHeight, .alignment = Alignment::Top})
+            .allowsHitTesting(false);
     }
 
     void body() {
@@ -497,8 +527,8 @@ struct MediaView {
                     Text(props.artist).font(face(props.model, 12)).foregroundStyle(ShapeStyle::Secondary).lineLimit(1);
             })
                 .contentShape(Rectangle{})
-                .onClick([this] { props.model->command("query m "); });
-            HStack({.alignment = VerticalAlignment::Center, .spacing = 4}, [&] {
+                .onClick([this] { props.model->openMedia(); });
+            HStack({.alignment = VerticalAlignment::Center, .spacing = 2}, [&] {
                 button("backward.fill", "previous");
                 button(props.playing ? "pause.fill" : "play.fill", "toggle");
                 button("forward.fill", "next");
@@ -506,8 +536,15 @@ struct MediaView {
         })
             // The picture's corners follow the pill's.
             .padding(Edge::Set::Leading, 5)
-            .padding(Edge::Set::Trailing, 8)
-            .frame({.height = Look::taskHeight}), RoundedRectangle{Look::taskHeight / 2});
+            .padding(Edge::Set::Trailing, 6)
+            .frame({.height = Look::taskHeight})
+            .background([&] { glow(); })
+            .clipShape(RoundedRectangle{Look::taskHeight / 2})
+            .onContinuousHover([this](const HoverPhase& phase) {
+                hovered = phase.kind == HoverPhase::Kind::Active;
+                if (hovered.get())
+                    pointer = phase.location;
+            }), RoundedRectangle{Look::taskHeight / 2});
     }
 };
 

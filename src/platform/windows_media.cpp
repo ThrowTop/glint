@@ -1,8 +1,12 @@
 #include "platform/windows_media.h"
 
 #include "core/store.h"
+#include "platform/windows_actions.h"
+#include "platform/windows_desktop.h"
 #include "platform/windows_text.h"
 #include "platform/windows_winrt_thread.h"
+
+#include <tlhelp32.h>
 
 #include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.Media.Control.h>
@@ -80,6 +84,42 @@ std::vector<MediaSession> mediaSessions(const std::string& pictureFolder) {
         }
     });
     return sessions;
+}
+
+bool openPlayer(const std::string& app, const std::string& title) {
+    const std::wstring wanted = toWide(app);
+    const auto is = [&](const std::string& name) { return _wcsicmp(toWide(name).c_str(), wanted.c_str()) == 0; };
+    const OpenWindow* best = nullptr;
+    const std::vector<OpenWindow> windows = openWindows();
+    for (const OpenWindow& window : windows) {
+        if (!is(window.app) && !is(window.program.substr(window.program.find_last_of('\\') + 1)))
+            continue;
+        const bool names = !title.empty() && window.title.contains(title);
+        if (!best || names)
+            best = &window;
+        if (names)
+            break;
+    }
+    if (best)
+        return showWindow(best->id);
+    if (!app.ends_with(".exe"))
+        return openItem("shell:AppsFolder\\" + app, OpenMode::normal);
+    std::string path;
+    const HANDLE all = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    PROCESSENTRY32W entry{.dwSize = sizeof(entry)};
+    for (BOOL more = Process32FirstW(all, &entry); more && path.empty(); more = Process32NextW(all, &entry)) {
+        if (_wcsicmp(entry.szExeFile, wanted.c_str()) != 0)
+            continue;
+        if (const HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, entry.th32ProcessID)) {
+            wchar_t text[1024];
+            DWORD length = 1024;
+            if (QueryFullProcessImageNameW(process, 0, text, &length))
+                path = toUtf8({text, length});
+            CloseHandle(process);
+        }
+    }
+    CloseHandle(all);
+    return !path.empty() && openItem(path, OpenMode::normal);
 }
 
 bool controlMedia(const std::string& app, std::string_view action, double value) {

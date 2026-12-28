@@ -260,6 +260,8 @@ public:
     aui::NSImage mediaPicture();
     // "toggle", "next" or "previous".
     void controlMedia(const std::string& action);
+    // Goes to the program that plays it.
+    void openMedia();
     // Puts a command's word into the field, or lists the actions.
     void complete();
     // Puts an earlier query into the field. False when there is none.
@@ -336,6 +338,7 @@ private:
     // What was clicked last; without a click those open that ask for it.
     aui::ObservationTracked<std::pair<uint64_t, bool>> pill_;
     std::optional<MediaSession> media_; // stays while the panel is closed, so the next opening has it at once
+    aui::NSImage mediaPicture_; // the last one, until the next is read
     MediaPause mediaPause_;
     int mediaWatch_ = 0; // another one ends those before
     int previews_ = 0;

@@ -1160,7 +1160,12 @@ const MediaSession* PanelModel::media() const {
 }
 
 NSImage PanelModel::mediaPicture() {
-    return media_ && !media_->picture.empty() ? pictures_.find(Pictures::Source::image, media_->picture, IconStore::size) : NSImage();
+    if (!media_ || media_->picture.empty())
+        return mediaPicture_ = {};
+    // The one before stays until this one is read, so there is always the same view, which moves with the others.
+    if (const NSImage read = pictures_.find(Pictures::Source::image, media_->picture, IconStore::size))
+        mediaPicture_ = read;
+    return mediaPicture_;
 }
 
 void PanelModel::watchMedia(bool opening) {
@@ -1180,6 +1185,9 @@ void PanelModel::watchMedia(bool opening) {
                 if ((opening || !media_) && mediaPause_.isLong(std::chrono::system_clock::now()))
                     now.reset();
             }
+            // Some programs tell the picture a moment after the title. If there is none, the next look says so.
+            if (now && media_ && now->app == media_->app && now->title != media_->title && now->picture.empty())
+                now->picture = media_->picture;
             const auto shown = [](const MediaSession& each) {
                 return std::tie(each.app, each.title, each.artist, each.picture, each.playing);
             };
@@ -1214,6 +1222,15 @@ void PanelModel::controlMedia(const std::string& action) {
         if (shown_ && number == mediaWatch_)
             watchMedia();
     }));
+}
+
+void PanelModel::openMedia() {
+    if (!media_)
+        return;
+    const MediaSession media = *media_;
+    hide();
+    if (!openPlayer(media.app, media.title))
+        MessageBeep(MB_ICONWARNING);
 }
 
 bool PanelModel::showTasks() {

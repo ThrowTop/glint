@@ -54,4 +54,8 @@ std::vector<MediaSession> mediaSessions(const std::string& pictureFolder);
 // "toggle", "next", "previous", "stop", or "seek" with seconds.
 bool controlMedia(const std::string& app, std::string_view action, double value);
 
+// Goes to the window of the program, the one that names the title if there are several, or starts it again without one:
+// players that only have an icon in the tray show their window then.
+bool openPlayer(const std::string& app, const std::string& title);
+
 } // namespace launcher
