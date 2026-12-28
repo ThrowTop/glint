@@ -5,6 +5,8 @@
 
 -- What is installed, by id, and when that was asked. Asking takes about a second.
 local installed, asked
+-- Programs whose new version has another kind of installer, by id: winget does not update these, only uninstall and install them.
+local replaced = {}
 
 -- Runs winget for one program. True, or false and what it said last.
 local function winget(verb, id)
@@ -13,7 +15,14 @@ local function winget(verb, id)
     if verb == "upgrade" then arguments[#arguments + 1] = "--include-unknown" end
     local result, problem = glint.execute { program = "winget", arguments = arguments }
     installed = nil
-    if result and result.code == 0 then return true end
+    if result and result.code == 0 then
+        replaced[id] = nil
+        return true
+    end
+    if result and result.code % 2 ^ 32 == 0x8A15008E then
+        replaced[id] = true
+        return false, "Its installer has changed. Choose it again to reinstall it."
+    end
     local last = problem or ""
     for line in (result and result.output or ""):gmatch("[^\r\n]+") do
         if line:match("%a%a") then last = line end
@@ -29,6 +38,20 @@ local function change(id, title, verb)
         local done, problem = winget(verb, id)
         glint.activity { text = done and words[verb][2] or problem, failed = not done }
         glint.notify(title, done and words[verb][2] or problem)
+    end
+end
+
+local function reinstall(id, title)
+    return function()
+        glint.activity { title = title, text = "Uninstalling" }
+        local done, problem = winget("uninstall", id)
+        if done then
+            glint.activity { text = "Installing" }
+            done, problem = winget("install", id)
+            if not done then problem = "Uninstalled, but the new version was not installed: " .. problem end
+        end
+        glint.activity { text = done and "Updated" or problem, failed = not done }
+        glint.notify(title, done and "Updated" or problem)
     end
 end
 
@@ -102,7 +125,10 @@ end
 local function rowOf(title, id, version, have)
     local newer = have and have.newer
     local actions = {}
-    if newer then
+    if newer and replaced[id] then
+        actions[1] = { title = "Reinstall", symbol = "arrow.clockwise", action = reinstall(id, title),
+            confirm = "Uninstalls " .. have.version .. ", then installs " .. newer }
+    elseif newer then
         actions[1] = { title = "Update", symbol = "arrow.clockwise", action = change(id, title, "upgrade") }
     elseif not have then
         actions[1] = { title = "Install", symbol = "square.and.arrow.down", action = change(id, title, "install") }
@@ -150,7 +176,7 @@ local function list(query, show, updates)
         if (one.newer or not updates) and (one.title .. " " .. one.id):lower():find(query:lower(), 1, true) then
             rows[#rows + 1] = rowOf(one.title, one.id, one.version, one)
             -- winget cannot tell whether these are old, and would install them again each time.
-            if one.newer and one.version ~= "Unknown" then those[#those + 1] = one end
+            if one.newer and one.version ~= "Unknown" and not replaced[one.id] then those[#those + 1] = one end
         end
     end
     if updates and #those > 1 then

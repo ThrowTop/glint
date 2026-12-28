@@ -17,8 +17,8 @@ What is being worked on, so a new or compacted session can go on. Rewrite it wit
 
 Pills with buttons come from Lua (`glint.pill`; `PillView`, `ExtensionHost::askPill`), and the one of what plays is a part of `media`. Its
 buttons have no glass of their own (owner): a circle, and light on the pill that follows the pointer; the pill itself grows where it is
-pressed (`Surface::pressable`). Tried with a made-up player only: its buttons. Not tried: going to a window that is open. Once a trial's
-panel did not show, at the first start of a new build; never again since.
+pressed (`Surface::pressable`). Tried with a made-up player only: its buttons. Not tried: going to a window that is open. In a trial the
+panel is sometimes hidden from the start: it closes for want of the focus, which nothing has on that desktop. Run it again.
 
 The emoji picker (`e`) is taken out (owner, 2026-12-28): Windows' own (Win+.) opens at the caret and inserts without taking the focus,
 which Glint is not allowed to do. `sym` stays, and so does `emojiFont` for emoji in rows. Its list is in git
@@ -91,7 +91,8 @@ Not tried: Modify with the owner's real editor, and global shortcuts of extensio
 - `large` and `apps` count folders themselves (`glint.folderSizes`), without PowerShell. A program's size is without those that
   lie in its folder, such as the games in Steam's.
 - `mixer` (`vol spotify 40`) changes the volume per program (owner; HyprWin has only the PC's own). The owner uses it.
-- `wg` has Search, Updates and Installed; `wgu` begins with the updates. It works for the owner.
+- `wg` has Search, Updates and Installed; `wgu` begins with the updates. It works for the owner. winget does not update a program
+  whose installer has changed (LLVM, code 0x8A15008E); after that has failed its row offers Reinstall. Tried with a made-up winget only.
 - The settings window, when led to an extension, shows its name in blue until something else is clicked (owner).
 - Extensions that need a program offer to install it with winget (`glint.missing`; owner): zoxide, yt-dlp, gh, FFmpeg and git. gh that is not signed in offers that. The row was seen in a trial; a real installation and the sign-in were not tried.
 - "Extension Settings" is among the actions of every command and item (owner), and opens the settings window at that extension.
