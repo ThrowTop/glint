@@ -90,6 +90,12 @@ int processes(lua_State* state) {
     return 1;
 }
 
+int hasProgramOf(lua_State* state) {
+    luaL_checkstring(state, 1);
+    lua_pushboolean(state, hasProgram(text(state, 1)));
+    return 1;
+}
+
 int endProcess(lua_State* state) {
     const auto id = static_cast<uint32_t>(luaL_checknumber(state, 1));
     const char* const name = luaL_checkstring(state, 2);
@@ -297,7 +303,7 @@ int emojiCharacters(lua_State* state) {
 constexpr ApiFunction functions[] = {
     {"emojiCharacters", emojiCharacters},
     {"open", open}, {"run", run}, {"readFile", readWhole}, {"writeFile", writeWhole}, {"showFile", showFile},
-    {"copy", copy}, {"clipboard", clipboard}, {"processes", processes}, {"endProcess", endProcess}, {"apps", apps},
+    {"copy", copy}, {"clipboard", clipboard}, {"processes", processes}, {"hasProgram", hasProgramOf}, {"endProcess", endProcess}, {"apps", apps},
     {"uninstall", uninstall}, {"windows", windows}, {"showWindow", showWindow}, {"closeWindow", closeWindow},
     {"userFolder", userFolder}, {"list", list},
     {"deleteClipboard", deleteClipboard}, {"pinClipboard", pinClipboard}, {"clearClipboard", clearClipboard},

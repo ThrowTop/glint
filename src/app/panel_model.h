@@ -168,7 +168,10 @@ public:
     std::optional<aui::ColorScheme> appearance() const;
 
     // For the settings window.
-    void openSettings();
+    // At an extension, if one is named.
+    void openSettings(std::string extension = {});
+    // The extension that the settings window is to show next; empty once it does.
+    aui::ObservationTracked<std::string> askedExtension;
     // Ends what extensions are doing.
     void restart();
     // The desktop's, for the sample of the panel. Empty until it is read.

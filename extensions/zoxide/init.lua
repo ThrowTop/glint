@@ -63,6 +63,8 @@ end
 
 glint.command("z", { title = "Often Used Folders", subtitle = "From zoxide; code/glint goes further", symbol = "folder", words = "cd jump" },
     function(query)
+        local missing = glint.missing("zoxide", "zoxide", "ajeetdsouza.zoxide")
+        if missing then return missing end
         query = query:gsub("/", "\\")
         local paths, seen = {}, {}
         local function add(more)
@@ -74,7 +76,7 @@ glint.command("z", { title = "Often Used Folders", subtitle = "From zoxide; code
             end
         end
         local often = known(query)
-        if not often then return { { title = "zoxide is not installed", symbol = "exclamationmark.triangle" } } end
+        if not often then return { { title = "zoxide does not start", symbol = "exclamationmark.triangle" } } end
         add(often)
         if query:find("\\", 1, true) then
             add(walk(query))

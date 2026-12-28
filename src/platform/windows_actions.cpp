@@ -1,6 +1,7 @@
 #include "platform/windows_actions.h"
 
 #include "core/store.h"
+#include "platform/windows_environment.h"
 #include "platform/windows_program.h"
 #include "platform/windows_text.h"
 
@@ -9,6 +10,8 @@
 #include <winternl.h>
 
 #include <objbase.h>
+#include <pdh.h>
+#include <pdhmsg.h>
 #include <psapi.h>
 #include <shellapi.h>
 #include <shlobj.h>
@@ -19,6 +22,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <condition_variable>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -27,6 +31,7 @@
 #include <future>
 #include <initializer_list>
 #include <map>
+#include <mutex>
 #include <string_view>
 #include <thread>
 
@@ -282,14 +287,20 @@ bool moveFile(const std::string& from, const std::string& to) {
     return MoveFileExW(toWide(from).c_str(), toWide(to).c_str(), MOVEFILE_COPY_ALLOWED);
 }
 
-// The private working set of all processes. Windows tells it at once for all; the documented functions have it only since
-// Windows 11 or read every page. Empty when it does not.
-static std::map<uint32_t, uint64_t> privateWorkingSets() {
+// What Windows tells at once of all processes, and the documented functions only for those that may be asked.
+struct ProcessCounts {
+    uint64_t memory = 0;    // the private working set
+    uint64_t created = 0;   // when it started, as another process can get the same number later
+    uint64_t processor = 0; // the time it has used, in 100 ns, on all processors together
+};
+
+// Empty when Windows does not tell.
+static std::map<uint32_t, ProcessCounts> processCounts() {
     static const auto ask = reinterpret_cast<decltype(&NtQuerySystemInformation)>(
         reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtQuerySystemInformation")));
-    std::map<uint32_t, uint64_t> sets;
+    std::map<uint32_t, ProcessCounts> counts;
     if (!ask)
-        return sets;
+        return counts;
     std::vector<std::byte> buffer(1 << 20);
     ULONG size = 0;
     NTSTATUS status = 0;
@@ -301,18 +312,134 @@ static std::map<uint32_t, uint64_t> privateWorkingSets() {
         buffer.resize(std::max<size_t>(size, buffer.size()) + (256 << 10));
     }
     if (status < 0)
-        return sets;
+        return counts;
     for (size_t at = 0;;) {
         SYSTEM_PROCESS_INFORMATION process;
         std::memcpy(&process, buffer.data() + at, sizeof(process));
-        // WorkingSetPrivateSize, the first of what winternl.h calls reserved; since Windows Vista.
-        uint64_t bytes = 0;
-        std::memcpy(&bytes, process.Reserved1, sizeof(bytes));
-        sets[static_cast<uint32_t>(reinterpret_cast<uintptr_t>(process.UniqueProcessId))] = bytes;
+        // What winternl.h calls reserved, since Windows Vista: WorkingSetPrivateSize, two counts of 4 bytes, CycleTime,
+        // CreateTime, UserTime and KernelTime.
+        uint64_t fields[6];
+        static_assert(sizeof(fields) == sizeof(process.Reserved1));
+        std::memcpy(fields, process.Reserved1, sizeof(fields));
+        counts[static_cast<uint32_t>(reinterpret_cast<uintptr_t>(process.UniqueProcessId))] = {
+            fields[0], fields[3], fields[4] + fields[5]};
         if (!process.NextEntryOffset)
-            return sets;
+            return counts;
         at += process.NextEntryOffset;
     }
+}
+
+namespace {
+
+// Windows' performance counters of the graphics card. Loaded only while they are asked, so nothing of it stays in memory.
+class GraphicsCounters {
+public:
+    GraphicsCounters() : library_(LoadLibraryExW(L"pdh.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32)) {
+        const auto open = function<decltype(&PdhOpenQueryW)>("PdhOpenQueryW");
+        const auto add = function<decltype(&PdhAddEnglishCounterW)>("PdhAddEnglishCounterW");
+        collect_ = function<decltype(&PdhCollectQueryData)>("PdhCollectQueryData");
+        read_ = function<decltype(&PdhGetFormattedCounterArrayW)>("PdhGetFormattedCounterArrayW");
+        close_ = function<decltype(&PdhCloseQuery)>("PdhCloseQuery");
+        if (!open || !add || !collect_ || !read_ || !close_ || open(nullptr, 0, &query_) != ERROR_SUCCESS) {
+            query_ = nullptr;
+            return;
+        }
+        if (add(query_, L"\\GPU Engine(*)\\Utilization Percentage", 0, &counter_) != ERROR_SUCCESS)
+            counter_ = nullptr;
+    }
+    ~GraphicsCounters() {
+        if (query_)
+            close_(query_);
+        if (library_)
+            FreeLibrary(library_);
+    }
+    GraphicsCounters(const GraphicsCounters&) = delete;
+    GraphicsCounters& operator=(const GraphicsCounters&) = delete;
+
+    void collect() const {
+        if (counter_)
+            collect_(query_);
+    }
+
+    // Between the last two times it was collected.
+    void read(std::map<uint32_t, ProcessUse>& uses) const {
+        DWORD size = 0, count = 0;
+        if (!counter_ || read_(counter_, PDH_FMT_DOUBLE, &size, &count, nullptr) != static_cast<PDH_STATUS>(PDH_MORE_DATA))
+            return;
+        // The names are behind the values, in the same memory.
+        std::vector<PDH_FMT_COUNTERVALUE_ITEM_W> items(size / sizeof(PDH_FMT_COUNTERVALUE_ITEM_W) + 1);
+        size = static_cast<DWORD>(items.size() * sizeof(items[0]));
+        if (read_(counter_, PDH_FMT_DOUBLE, &size, &count, items.data()) != ERROR_SUCCESS)
+            return;
+        for (DWORD i = 0; i < count; ++i) {
+            // "pid_1234_luid_..._engtype_3D", one for each part of each card.
+            constexpr std::wstring_view start = L"pid_";
+            const std::wstring_view name = items[i].szName;
+            const PDH_FMT_COUNTERVALUE& value = items[i].FmtValue;
+            if (!name.starts_with(start) || (value.CStatus != PDH_CSTATUS_VALID_DATA && value.CStatus != PDH_CSTATUS_NEW_DATA) ||
+                value.doubleValue <= 0)
+                continue;
+            double& graphics = uses[static_cast<uint32_t>(wcstoul(name.data() + start.size(), nullptr, 10))].graphics;
+            graphics = std::max(graphics, std::min(value.doubleValue / 100, 1.0));
+        }
+    }
+
+private:
+    template <class Function>
+    Function function(const char* name) const {
+        return library_ ? reinterpret_cast<Function>(reinterpret_cast<void*>(GetProcAddress(library_, name))) : nullptr;
+    }
+
+    HMODULE library_;
+    decltype(&PdhCollectQueryData) collect_ = nullptr;
+    decltype(&PdhGetFormattedCounterArrayW) read_ = nullptr;
+    decltype(&PdhCloseQuery) close_ = nullptr;
+    PDH_HQUERY query_ = nullptr;
+    PDH_HCOUNTER counter_ = nullptr;
+};
+
+} // namespace
+
+std::map<uint32_t, ProcessUse> processUse(double seconds, std::stop_token stop) {
+    std::map<uint32_t, ProcessUse> uses;
+    const GraphicsCounters graphics;
+    graphics.collect();
+    const std::map<uint32_t, ProcessCounts> before = processCounts();
+    const auto start = std::chrono::steady_clock::now();
+    std::mutex mutex;
+    std::condition_variable_any wake;
+    std::unique_lock lock(mutex);
+    wake.wait_for(lock, stop, std::chrono::duration<double>(seconds), [] { return false; });
+    if (stop.stop_requested())
+        return uses;
+    const std::map<uint32_t, ProcessCounts> after = processCounts();
+    const std::chrono::duration<double, std::ratio<1, 10'000'000>> passed = std::chrono::steady_clock::now() - start;
+    graphics.collect();
+    graphics.read(uses);
+    const double all = passed.count() * GetActiveProcessorCount(ALL_PROCESSOR_GROUPS);
+    for (const auto& [id, now] : after) {
+        const auto then = before.find(id);
+        // 0 is what nobody uses.
+        if (!id || then == before.end() || then->second.created != now.created || now.processor <= then->second.processor)
+            continue;
+        uses[id].processor = std::min(static_cast<double>(now.processor - then->second.processor) / all, 1.0);
+    }
+    return uses;
+}
+
+bool hasProgram(const std::string& name) {
+    const std::wstring wide = toWide(name);
+    const auto in = [&](const wchar_t* folders) { return SearchPathW(folders, wide.c_str(), L".exe", 0, nullptr, nullptr) != 0; };
+    if (in(nullptr))
+        return true;
+    // An installer can have changed PATH without announcing it, and then this process does not have it yet.
+    const Environment now = windowsEnvironment();
+    const auto path = now.find(L"Path");
+    if (path == now.end() || !in(path->second.c_str()))
+        return false;
+    const auto mine = environmentVariable("Path");
+    SetEnvironmentVariableW(L"Path", (mine ? toWide(*mine) + L";" : std::wstring()).append(path->second).c_str());
+    return true;
 }
 
 std::vector<Process> runningProcesses() {
@@ -320,7 +447,7 @@ std::vector<Process> runningProcesses() {
     const HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
     if (snapshot == INVALID_HANDLE_VALUE)
         return processes;
-    const std::map<uint32_t, uint64_t> sets = privateWorkingSets();
+    const std::map<uint32_t, ProcessCounts> counts = processCounts();
     PROCESSENTRY32W entry = {.dwSize = sizeof(entry)};
     for (BOOL more = Process32FirstW(snapshot, &entry); more; more = Process32NextW(snapshot, &entry)) {
         Process process = {entry.th32ProcessID, toUtf8(entry.szExeFile), "", 0};
@@ -328,8 +455,8 @@ std::vector<Process> runningProcesses() {
             PROCESS_MEMORY_COUNTERS_EX memory = {.cb = sizeof(memory)};
             if (GetProcessMemoryInfo(handle, reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&memory), sizeof(memory))) {
                 process.known = true;
-                const auto set = sets.find(process.id);
-                process.memory = set != sets.end() ? set->second : memory.PrivateUsage;
+                const auto count = counts.find(process.id);
+                process.memory = count != counts.end() ? count->second.memory : memory.PrivateUsage;
             }
             wchar_t path[1024];
             DWORD length = 1024;

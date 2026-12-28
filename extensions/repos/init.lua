@@ -59,6 +59,8 @@ end
 
 glint.command("git", { title = "Repositories", subtitle = "What is changed and not pushed", symbol = "folder",
     words = "status projects commit push" }, function(query)
+    local missing = glint.missing("git", "Git", "Git.Git")
+    if missing then return missing end
     local found = {}
     for _, folder in ipairs(folders) do
         for _, each in ipairs(glint.list(folder) or {}) do

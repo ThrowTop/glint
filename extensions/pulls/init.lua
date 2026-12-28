@@ -12,12 +12,18 @@ local kept
 
 glint.command("pr", { title = "Pull Requests and Issues", subtitle = "Yours and those that wait for you", symbol = "arrow.left.arrow.right", words = "github review" },
     function(query)
+        local missing = glint.missing("gh", "GitHub CLI", "GitHub.cli")
+        if missing then return missing end
         if not kept or os.time() - kept.time > 60 then
             local new = { time = os.time() }
             for _, kind in ipairs(kinds) do
                 local arguments = { "search", kind[2][1], "--limit", "30", "--json", "title,url,repository,number,updatedAt" }
                 for i = 2, #kind[2] do arguments[#arguments + 1] = kind[2][i] end
                 local result, problem = glint.execute { program = "gh", arguments = arguments }
+                if result and result.code == 4 then
+                    return { { title = "Sign In to GitHub", subtitle = "Once, in a terminal", symbol = "person", actionTitle = "Sign In",
+                        action = function() glint.run("cmd", { "/k", "gh", "auth", "login" }) end } }
+                end
                 if not result or result.code ~= 0 then
                     return { { title = "GitHub did not answer", subtitle = problem or result.errors:match("[^\r\n]+"), symbol = "exclamationmark.triangle" } }
                 end

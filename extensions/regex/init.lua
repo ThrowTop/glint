@@ -16,6 +16,8 @@ try {
 
 glint.command("re", { title = "Regular Expression", subtitle = "Tried on the text in the clipboard", symbol = "text.magnifyingglass",
     words = "regex pattern replace" }, function(query)
+    local missing = glint.missing("pwsh", "PowerShell 7", "Microsoft.PowerShell")
+    if missing then return missing end
     local text = glint.clipboard()
     if not text or text == "" then return { { title = "There is no text in the clipboard", symbol = "exclamationmark.triangle" } } end
     if query == "" then return { { title = "Type an expression", subtitle = "a(.) => b$1 replaces", symbol = "text.magnifyingglass", preview = { text = text, code = true } } } end

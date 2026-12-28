@@ -7,6 +7,7 @@ local kept = glint.load() or {}
 local function read()
     local result, problem = glint.execute { program = "gh", arguments = { "repo", "list", "--limit", "300", "--json",
         "nameWithOwner,description,url,isPrivate,pushedAt" } }
+    if result and result.code == 4 then return nil, true end -- not signed in
     if not result or result.code ~= 0 then return result and result.errors or problem end
     kept = { time = os.time(), repositories = glint.decode(result.output) or {} }
     table.sort(kept.repositories, function(a, b) return (a.pushedAt or "") > (b.pushedAt or "") end)
@@ -30,8 +31,14 @@ end
 
 glint.command("repo", { title = "GitHub Repositories", subtitle = "Your own", symbol = "cube", words = "gh git" },
     function(query)
-        local problem
-        if not kept.time or os.time() - kept.time > 86400 then problem = read() end
+        local missing = glint.missing("gh", "GitHub CLI", "GitHub.cli")
+        if missing then return missing end
+        local problem, unknown
+        if not kept.time or os.time() - kept.time > 86400 then problem, unknown = read() end
+        if unknown then
+            return { { title = "Sign In to GitHub", subtitle = "Once, in a terminal", symbol = "person", actionTitle = "Sign In",
+                action = function() glint.run("cmd", { "/k", "gh", "auth", "login" }) end } }
+        end
         local rows = {}
         for _, one in ipairs(kept.repositories or {}) do
             if (one.nameWithOwner .. " " .. (one.description or "")):lower():find(query:lower(), 1, true) then

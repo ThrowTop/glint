@@ -477,6 +477,9 @@ void testWaiting() {
             glint.wait(0.02)
             return { { title = "late " .. query } }
         end)
+        glint.command("needs", function(query)
+            return glint.missing(query, "A Tool", "Some.Tool") or { { title = "there" } }
+        end)
         glint.command("long", function() glint.wait(60) return { { title = "never" } } end)
         glint.command("page", function()
             return { { title = "a page", page = function(query) return { { title = "in " .. query } } end } }
@@ -558,12 +561,16 @@ void testWaiting() {
     Host host({root / "extensions"});
     auto rows = host.ask("wait x");
     expect(rows.size() == 1 && rows[0].title == "late x" && host.shows() == 2, "Rows can come first and be replaced");
-    expect(host.commands().size() == 13 && std::ranges::contains(host.commands(), ExtensionCommand{.keyword = "wait",
+    expect(host.commands().size() == 14 && std::ranges::contains(host.commands(), ExtensionCommand{.keyword = "wait",
                                                                                       .extension = "work",
                                                                                       .title = "Works",
                                                                                       .subtitle = "for a test",
                                                                                       .symbol = "gear"}),
         "Commands tell what they are");
+    expect(host.ask("needs cmd").at(0).title == "there", "A program that is there is not missed");
+    const auto needed = host.ask("needs no-such-program");
+    expect(needed.size() == 1 && needed[0].title == "Install A Tool" && needed[0].actions.size() == 2 && needed[0].actions[0].keepsOpen,
+        "One that is not can be installed");
 
     auto start = std::chrono::steady_clock::now();
     host.start("long ");
@@ -933,8 +940,10 @@ void testPages() {
             return { { title = "Look at " .. path, action = function() end }, { title = "Copy Path", action = function() end } }
         end))");
     Loop loop;
+    std::string settingsOf;
     Session session(folders,
-        {.post = [&loop](std::function<void()> function) { loop.post(std::move(function)); }, .changed = [] {}});
+        {.post = [&loop](std::function<void()> function) { loop.post(std::move(function)); }, .changed = [] {},
+            .settings = [&](std::string extension) { settingsOf = std::move(extension); }});
     const auto settle = [&] { loop.runWhile([&] { return session.waitingForExtensions(); }); };
     const auto titles = [&] {
         std::string all;
@@ -946,6 +955,10 @@ void testPages() {
     settle();
     session.setQuery("list");
     expect(session.rows().size() == 1 && session.rows()[0].title == "List Things", "A command is found");
+    const auto itsSettings = session.actionNamed(0, "Extension Settings");
+    expect(itsSettings && !session.staysOpen(0, *itsSettings) && session.act(0, *itsSettings), "It leads to its settings");
+    loop.runWhile([&] { return settingsOf.empty(); });
+    expect(settingsOf == "list", "those of its extension");
     expect(session.staysOpen(0, 0) && session.act(0, 0) && session.query() == "list ", "and puts its word there");
     settle();
     expect(titles() == "deeper, thing ", "Then it answers");
@@ -1153,6 +1166,19 @@ void testProcesses() {
     expect(mine() > untouched + size / 2, "but what is used does");
     VirtualFree(memory, 0, MEM_RELEASE);
     expect(!endProcess(self, "another.exe"), "A process with another name is not ended");
+    // One thread that only works is one processor's share.
+    std::atomic<bool> done = false;
+    std::thread working([&] { while (!done) {} });
+    const std::map<uint32_t, ProcessUse> uses = processUse(0.4, {});
+    done = true;
+    working.join();
+    const double share = 1.0 / std::thread::hardware_concurrency();
+    expect(uses.contains(self) && uses.at(self).processor > share * 0.3 && uses.at(self).processor < share * 1.7,
+        "What a process uses of the processor is measured");
+    expect(std::ranges::all_of(uses, [](const auto& each) {
+        return each.second.processor >= 0 && each.second.processor <= 1 && each.second.graphics >= 0 && each.second.graphics <= 1;
+    }), "as a share of the whole PC");
+    expect(hasProgram("cmd") && !hasProgram("no-such-program"), "A program is found by its name");
 }
 
 void testApps() {
@@ -1200,8 +1226,15 @@ void testKill() {
     }
     Host host({LAUNCHER_EXTENSIONS});
     const auto rows = host.ask("kill launcher-test-VICTIM");
-    expect(rows.size() == 1 && rows[0].title == "launcher-test-victim.exe" && rows[0].actions.size() == 1,
-        "The program is listed");
+    expect(rows.size() == 1 && rows[0].title == "launcher-test-victim.exe" && rows[0].actions.size() == 2 &&
+               rows[0].subtitle.contains("CPU 0.0 %") && rows[0].accessory.starts_with("RAM "),
+        "The program is listed with what it uses");
+    if (rows.size() == 1 && rows[0].actions.size() == 2) {
+        expect(rows[0].actions[1].shortcut == "tab" && rows[0].actions[1].keepsOpen, "Tab sorts by something else");
+        host.run(rows[0], 1);
+        const auto sorted = host.ask("kill launcher-test-VICTIM");
+        expect(sorted.size() == 1 && sorted[0].accessory.starts_with("CPU "), "which the rows then show");
+    }
     expect(rows.size() == 1 && rows[0].opensPreview == false, "without a preview beside it");
     if (rows.size() == 1)
         host.run(rows[0]);
@@ -1429,12 +1462,12 @@ void testDefine() {
     expect(ask("run").starts_with("|run v|run n|running n|running adj|"), "The word itself, once for each type, then what begins so");
     expect(rows.size() == 150 && !rows[0].subtitle.empty() && rows[0].preview.text.contains("Also: ") && rows[0].preview.text.contains("\n2.  "),
         "It has its meanings, examples and synonyms");
-    expect(rows[0].actions.size() == 4 && rows[0].actions[0].title == "Copy Meaning" && rows[0].actions[2].shortcut == "tab" &&
+    expect(rows[0].actions.size() == 5 && rows[0].actions[0].title == "Copy Meaning" && rows[0].actions[2].shortcut == "tab" &&
                rows[0].actions[2].query == "define run",
         "Tab completes the word");
     expect(std::ranges::all_of(rows, [](const ExtensionRow& row) { return row.preview.open && !row.opensPreview; }), "The preview opens by itself, if the owner lets it");
     ExtensionRow page = rows[0];
-    page.actions.erase(page.actions.begin(), page.actions.begin() + 3);
+    page.actions.erase(page.actions.begin(), page.actions.begin() + 3); // so the page comes first
     const auto meanings = host.ask("", &page);
     expect(meanings.size() > 20 && meanings[0].tag == "v" && meanings[0].preview.open && meanings[0].actions.size() == 1, "All meanings are a page");
 

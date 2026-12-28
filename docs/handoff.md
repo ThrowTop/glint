@@ -45,7 +45,12 @@ Not tried: Modify with the owner's real editor, and global shortcuts of extensio
 - Files are found with `f` only (owner). The setting "Files in the normal search" of `files` (`below`, off) brings them back there.
 - Memory: `docs/measurements.md`. A friend saw 490 MB, 327 MB in Task Manager, with an old version. Icons of files were kept without end
   and names of files took twice as much; both are fixed. Which of the two it was there is not known: ask what a new version takes.
-- `kill` shows the private working set, as Task Manager does, but per process: Task Manager adds up those of an app.
+- `kill` shows the private working set, as Task Manager does, but per process: Task Manager adds up those of an app. Tab sorts by memory,
+  processor or graphics card (owner). Those two are measured for half a second (`glint.processUse`), again after 10 s at the earliest,
+  and only while `kill` is open. Seen in a trial.
+- Extensions that need a program offer to install it with winget (`glint.missing`; owner): zoxide, yt-dlp, gh, FFmpeg, git and
+  PowerShell 7. gh that is not signed in offers that. The row was seen in a trial; a real installation and the sign-in were not tried.
+- "Extension Settings" is among the actions of every command and item (owner), and opens the settings window at that extension.
 - `c` is Glint's own clipboard history; recording and opening it with Super+V through HyprWin work for the owner. Its rows show the text,
   picture or files themselves (`content`). Not tried: pasting copied files into
   Explorer, and pointing and clicking in rows of different heights with the real mouse.

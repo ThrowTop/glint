@@ -822,7 +822,18 @@ void SettingsWindow::body() {
                         case Page::extensions: extensions(scroll); break;
                         }
                     })
-                        .formStyle(FormStyle::Grouped);
+                        .formStyle(FormStyle::Grouped)
+                        .onChange(model->askedExtension.get(), {.initial = true}, [this, model, scroll] {
+                            const std::string name = model->askedExtension.get();
+                            if (name.empty())
+                                return;
+                            model->askedExtension = std::string();
+                            page = Page::extensions;
+                            wanted = "";
+                            expanded = name;
+                            // Once the page is there.
+                            DispatchQueue::main.async([scroll, name] { scroll.scrollTo(name, UnitPoint::Center); });
+                        });
                 });
             });
         })

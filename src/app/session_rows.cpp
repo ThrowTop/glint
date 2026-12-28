@@ -49,6 +49,9 @@ Row Session::rowFor(const Item& item) const {
             row.actions.push_back({ActionKind::item, row.asks ? item.title : "Do It", "arrow.right"});
         } else
             row.actions.push_back({ActionKind::command, "Use", "arrow.right"});
+        // What config.lua adds has none.
+        if (command != commands_.end() && command->extension != "config")
+            row.actions.push_back({ActionKind::extensionSettings, "Extension Settings", "gearshape"});
     } else if (const OpenWindow* const window = windowOf(item)) {
         row.running = true;
         row.window = window->id;

@@ -19,6 +19,8 @@ end)
   how. `[beam](https://github.com/ThrowTop/beam)` is a link there. After a line with only `--` come details for who reads the file.
 - `glint.command` registers a keyword, which then answers alone once a space follows it; `glint.query` sees everything
   else that is typed; `glint.item` is found like a program.
+- What needs a program that may not be there begins with `local missing = glint.missing("yt-dlp", "yt-dlp", "yt-dlp.yt-dlp")` and
+  `if missing then return missing end`: a row then installs it with winget. `zoxide` is the example.
 - `glint.fileActions` adds actions to every row that is a file, whoever made it. A row names its file in `file` and gets
   its icon, preview and the usual actions with it.
 - `learn = true` in a row with a `file` remembers it when something is done with it, as programs are; `glint.findFiles` then gives it first.

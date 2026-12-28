@@ -281,6 +281,12 @@ local function meaningOf(number, line)
     return { text = fields[1], same = table.concat(same, ", "), examples = { unpack(fields, 3) } }
 end
 
+-- Nothing of what is typed leaves the PC before this is chosen.
+local function onTheWeb(word)
+    local address = word:gsub(" ", "_"):gsub("[^%w_.~-]", function(c) return ("%%%02X"):format(c:byte()) end)
+    return function() glint.open("https://en.wiktionary.org/wiki/" .. address) end
+end
+
 -- Up to the last whole word that fits in one line of the panel.
 local function short(text)
     if #text <= 95 then return text end
@@ -319,6 +325,7 @@ local function rowOf(line, letter, numbers, form)
                 end
                 return rows
             end },
+            { title = "Look Up in Wiktionary", symbol = "globe", shortcut = "ctrl+o", action = onTheWeb(word) },
         },
     }
 end
@@ -340,7 +347,8 @@ glint.command("define", { title = "Dictionary", subtitle = "Search words and wha
             end
         end
         if #rows == 0 then
-            return { { title = "No such word", subtitle = query, symbol = "questionmark.circle" } }
+            return { { title = "No such word", subtitle = query, symbol = "questionmark.circle", actionTitle = "Look Up in Wiktionary",
+                action = onTheWeb(query) } }
         end
         return rows
     end)

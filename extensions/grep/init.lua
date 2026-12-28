@@ -7,6 +7,8 @@ local folders = glint.option("folders", { title = "Folders", default = { "C:/cus
 
 glint.command("grep", { title = "Search in Projects", subtitle = "The text in their files", symbol = "magnifyingglass",
     words = "find code text content" }, function(query)
+    local missing = glint.missing("git", "Git", "Git.Git")
+    if missing then return missing end
     if #query < 3 then return { { title = "Type three letters or more", subtitle = "\"in:name words\" looks in one project only", symbol = "magnifyingglass" } } end
     glint.wait(0.25)
     local only, words = query:match("^in:(%S+)%s+(.+)$")

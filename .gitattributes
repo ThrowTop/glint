@@ -1,4 +1,5 @@
 * text=auto
 *.ico binary
 *.png binary
-extensions/define/*.txt -text
+# Made by tools/define: no lines to count or compare.
+extensions/define/*.txt -text -diff linguist-generated

@@ -34,6 +34,8 @@ end
 local page
 function page(folder)
     return function(query)
+        local missing = glint.missing("pwsh", "PowerShell 7", "Microsoft.PowerShell")
+        if missing then return missing end
         if not known[folder] then glint.show { { title = "Adding up", subtitle = folder, symbol = "sum" } } end
         local all = measure(folder)
         local total, rows = 0, {}

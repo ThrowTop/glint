@@ -50,7 +50,7 @@ PanelModel::PanelModel()
     : session_(launcherFolders(),
           {.post = [](std::function<void()> function) { DispatchQueue::main.async(std::move(function)); },
               .changed = [this] { changed(); },
-              .settings = [this] { openSettings(); },
+              .settings = [this](std::string extension) { openSettings(std::move(extension)); },
               .restart = [this] { restart(); },
               .openWith =
                   [this](std::string text) {
@@ -145,9 +145,10 @@ void PanelModel::restart() {
         MessageBeep(MB_ICONWARNING);
 }
 
-void PanelModel::openSettings() {
+void PanelModel::openSettings(std::string extension) {
     hide();
     extensions_ = session_.extensions();
+    askedExtension = std::move(extension);
     if (std::string file = wallpaperFile(); file != wallpaperFile_) {
         wallpaperFile_ = std::move(file);
         wallpaper_ = {};

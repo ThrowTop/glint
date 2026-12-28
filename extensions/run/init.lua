@@ -29,6 +29,8 @@ end
 
 glint.command("run", { title = "Run a Script", subtitle = "Scripts of the projects", symbol = "play", words = "npm just make cargo script build" },
     function(query)
+        local missing = glint.missing("pwsh", "PowerShell 7", "Microsoft.PowerShell")
+        if missing then return missing end
         local words = {}
         for word in query:lower():gmatch("%S+") do words[#words + 1] = word end
         local projects = {}

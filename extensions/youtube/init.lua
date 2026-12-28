@@ -68,7 +68,11 @@ end
 
 local video = { "-f", "bv*+ba/b", "--merge-output-format", "mp4" }
 
+local function missing() return glint.missing("yt-dlp", "yt-dlp", "yt-dlp.yt-dlp") end
+
 glint.command("dl", about, function(query)
+    local install = missing()
+    if install then return install end
     local address = query:match("https?://%S+")
     local from = "Into " .. folder
     if not address then
@@ -124,6 +128,8 @@ end
 
 glint.command("tube", { title = "YouTube", subtitle = "Find a video", symbol = "play.rectangle", words = "video watch" },
     function(query)
+        local install = missing()
+        if install then return install end
         if query == "" then return end
         glint.wait(0.4)
         local result, problem = glint.execute { program = "yt-dlp", arguments = { "--encoding", "utf-8", "--flat-playlist",

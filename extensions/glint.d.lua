@@ -401,6 +401,25 @@ function glint.userFolder(name) end
 ---@return glint.Process[]
 function glint.processes() end
 
+---Waits. How busy each process was during these seconds, by its id: `processor` and `graphics` from 0 to 1 of the whole PC, as in
+---Task Manager. Those that did nothing are left out.
+---@param seconds? number 0.5 when left out.
+---@return table<integer, { processor: number, graphics: number }>
+function glint.processUse(seconds) end
+
+---Whether a program can be started by this name, as "git".
+---@param name string
+---@return boolean
+function glint.hasProgram(name) end
+
+---nil when the program is there. Otherwise the rows to return in place of the usual ones: one that installs it with winget.
+---The list is asked again when that is done. Only in a query, a page or an action.
+---@param program string As it is started, "yt-dlp".
+---@param title string As the owner reads it.
+---@param id string Its id for winget, "yt-dlp.yt-dlp".
+---@return glint.Row[]?
+function glint.missing(program, title, id) end
+
 ---Ends a process if it still has this name.
 ---@param id integer
 ---@param name string

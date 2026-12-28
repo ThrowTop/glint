@@ -49,6 +49,28 @@ int wait(lua_State* state) {
     return lua_yield(state, 0);
 }
 
+// By the number of the process: how busy each was in the seconds.
+int processUseOf(lua_State* state) {
+    const double seconds = std::clamp(luaL_optnumber(state, 1, 0.5), 0.1, 5.0);
+    if (!canWait(state))
+        return luaL_error(state, onlyInHandlers);
+    waiting(state, [seconds](std::stop_token stop, const auto&) -> LuaResults {
+        return [uses = processUse(seconds, stop)](lua_State* state) {
+            lua_newtable(state);
+            for (const auto& [id, use] : uses) {
+                lua_createtable(state, 0, 2);
+                lua_pushnumber(state, use.processor);
+                lua_setfield(state, -2, "processor");
+                lua_pushnumber(state, use.graphics);
+                lua_setfield(state, -2, "graphics");
+                lua_rawseti(state, -2, static_cast<int>(id));
+            }
+            return 1;
+        };
+    });
+    return lua_yield(state, 0);
+}
+
 int paste(lua_State* state) {
     luaL_optstring(state, 1, "");
     if (!canWait(state))
@@ -412,7 +434,7 @@ constexpr ApiFunction functions[] = {
     {"findFiles", findFiles}, {"clipboardHistory", clipboardHistoryOf}, {"restoreClipboard", restoreClipboard}, {"media", mediaOf},
     {"controlMedia", controlMediaOf}, {"pickColor", pickColorOf}, {"captureRegion", captureRegionOf},
     {"clipboardPicture", clipboardPictureOf}, {"textInPicture", textInPictureOf}, {"selectedText", selectedTextOf},
-    {"selectedFiles", selectedFilesOf}};
+    {"selectedFiles", selectedFilesOf}, {"processUse", processUseOf}};
 
 } // namespace
 

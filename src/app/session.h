@@ -43,6 +43,7 @@ enum class ActionKind {
     pin,
     unpin,
     command,      // puts its word into the field
+    extensionSettings, // shows them in the settings window
     item,         // does what an extension's item does
     extension,    // the function of an extension
     stopActivity, // or removes one that has ended
@@ -95,8 +96,8 @@ public:
         std::function<void(std::function<void()>)> post;
         // The rows, the icons, the settings or the problems are different.
         std::function<void()> changed;
-        // An extension asks for the settings window.
-        std::function<void()> settings;
+        // The settings window is asked for, with the extension to show there, or none.
+        std::function<void(std::string extension)> settings;
         std::function<void()> restart = {}; // the same for starting the launcher anew
         // One opens the launcher with this in the field.
         std::function<void(std::string)> openWith;

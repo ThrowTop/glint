@@ -1,6 +1,8 @@
 #pragma once
 
 #include <cstdint>
+#include <map>
+#include <stop_token>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -43,6 +45,17 @@ struct Process {
 };
 
 std::vector<Process> runningProcesses();
+
+// How busy a process was, each from 0 to 1 of the whole PC, as Task Manager shows it.
+struct ProcessUse {
+    double processor = 0;
+    double graphics = 0; // of the part of the graphics card that it used most
+};
+// Of all processes that did something, measured for this long. What cannot be measured is 0.
+std::map<uint32_t, ProcessUse> processUse(double seconds, std::stop_token stop);
+
+// Whether a program can be started by this name. One that was installed a moment ago counts too.
+bool hasProgram(const std::string& name);
 
 // Into the recycle bin; false when it has no place there, instead of deleting for good.
 bool recycle(const std::string& path);

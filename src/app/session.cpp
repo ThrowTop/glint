@@ -208,7 +208,7 @@ void Session::startExtensions() {
                 [this, post] {
                     post([this] {
                         if (callbacks_.settings)
-                            callbacks_.settings();
+                            callbacks_.settings({});
                     });
                 },
             .restart =
@@ -798,6 +798,17 @@ bool Session::perform(const Row& row, const RowAction& action, size_t index) {
         return true;
     }
     case ActionKind::pick: endPick(row.place); return true;
+    case ActionKind::extensionSettings: {
+        const auto command = std::ranges::find(commands_, row.item.id, idOf);
+        if (command == commands_.end())
+            return false;
+        // Later: the panel closes first.
+        callbacks_.post([this, name = command->extension] {
+            if (callbacks_.settings)
+                callbacks_.settings(name);
+        });
+        return true;
+    }
     case ActionKind::uninstall: {
         const auto apps = std::ranges::find(commands_, "apps", &ExtensionCommand::extension);
         if (apps == commands_.end())

@@ -106,9 +106,13 @@ local function kindOf(path)
     return ending and kinds[ending:lower()]
 end
 
+local function missing() return glint.missing("ffmpeg", "FFmpeg", "Gyan.FFmpeg") end
+
 -- What a kind can become; make gives the action for a choice.
 local function targets(kind, make)
     return function(query)
+        local install = missing()
+        if install then return install end
         local rows = {}
         local function add(list, title, symbol)
             for _, choice in ipairs(list) do
@@ -132,6 +136,8 @@ end
 
 local function cut(path, kind)
     return function(query)
+        local install = missing()
+        if install then return install end
         local length = lengthOf(path)
         local from, to = query:match("^%s*([%d:.]+)%s*[%s-]%s*([%d:.]+)%s*$")
         from, to = from and seconds(from) or query:match("^%s*[%d:.]+%s*$") and seconds(query), to and seconds(to) or length

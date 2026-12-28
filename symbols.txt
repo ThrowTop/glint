@@ -5,6 +5,7 @@ arrow.down.circle
 arrow.left.arrow.right
 arrow.right
 arrow.triangle.2.circlepath
+arrow.up.arrow.down
 arrow.up.forward.app
 bell
 bolt

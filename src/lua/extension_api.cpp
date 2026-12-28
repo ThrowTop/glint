@@ -425,6 +425,40 @@ constexpr ApiFunction api[] = {
     {"fileActions", fileActions}, {"filesActions", filesActions}, {"home", home}, {"on", on},
     {"commands", ExtensionApi::commands}, {"keys", ExtensionApi::keys}, {"showActions", showActionsOf}};
 
+// glint.missing, in Lua because it runs a program and waits for it. Given the table of functions.
+constexpr char missing[] = R"(
+    local glint = ...
+    function glint.missing(program, title, id)
+        if glint.hasProgram(program) then return end
+        return { {
+            title = "Install " .. title,
+            subtitle = "Needed for this, and not on this PC yet. Comes with winget.",
+            symbol = "square.and.arrow.down",
+            actionTitle = "Install",
+            keepOpen = true,
+            action = function()
+                glint.activity { title = title, text = "Installing" }
+                local result, problem = glint.execute { program = "winget", arguments = { "install", "--id", id, "--exact",
+                    "--source", "winget", "--silent", "--disable-interactivity", "--accept-source-agreements",
+                    "--accept-package-agreements" } }
+                if glint.hasProgram(program) then
+                    glint.activity { text = "Installed" }
+                    glint.notify(title, "Installed")
+                    return
+                end
+                problem = problem or result.code == 0 and "Installed, but not found. Start Glint again."
+                for line in (result and result.output or ""):gmatch("[^\r\n]+") do
+                    if result.code ~= 0 and line:match("%a%a") then problem = line end
+                end
+                problem = problem or "winget could not install it"
+                glint.activity { text = problem, failed = true }
+                glint.notify(title .. " was not installed", problem)
+            end,
+            actions = { { title = "Look at It First", symbol = "globe", shortcut = "ctrl+o",
+                action = function() glint.open("https://winget.run/pkg/" .. id:gsub("%.", "/", 1)) end } },
+        } }
+    end)";
+
 } // namespace
 
 // The keys of the panel as they are now, for the same.
@@ -474,6 +508,11 @@ void ExtensionApi::install(Extension& extension) {
     for (const std::span<const ApiFunction> functions : {std::span<const ApiFunction>(api), systemFunctions(), waitingFunctions()})
         for (const auto& [name, function] : functions)
             add(name, function);
+    if (!luaL_loadbuffer(state, missing, sizeof(missing) - 1, "=glint")) {
+        lua_pushvalue(state, -2);
+        lua_call(state, 1, 0);
+    } else
+        lua_pop(state, 1);
     // What was saved the last time, as a table; nil the first time.
     add("load", [](lua_State* state) {
         const Extension& extension = extensionOf(state);

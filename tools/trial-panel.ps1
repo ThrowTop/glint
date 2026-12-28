@@ -20,6 +20,7 @@ Saves 8 pictures one after the other, about 30 ms apart, right after the key: pa
 ./tools/trial-panel.ps1 -Out C:/temp/settings -Window settings -Size 480,360
 Pictures of the settings window instead, at this size. {click 90,120} clicks in it, {point 90,120} only moves
 there. In the panel that counts only when the real pointer has moved too, because it asks Windows where that is. {wheel -5} scrolls down.
+In the panel's own trial {settings} goes on with that window, once a key has opened it.
 {environment} tells it, and nobody else, that the environment variables have changed.
 
 .EXAMPLE
@@ -181,6 +182,7 @@ public static class Trial {
                         throw new Exception("It did not start: " + Marshal.GetLastWin32Error());
                     step = "";
                 }
+                if (step == "{settings}") { window = other; Thread.Sleep(800); step = ""; }
                 foreach (Match part in Regex.Matches(step, @"\{([^}]+)\}|[^{]")) {
                     string name = part.Groups[1].Value;
                     if (name == "") PostMessageW(window, 0x0102, (IntPtr)part.Value[0], (IntPtr)1);
