@@ -383,6 +383,11 @@ void testSpeed() {
 void testShownText() {
     expect(shownText("one", 3) == "one", "A line stays as it is");
     expect(shownText("\r\n \r\n    if x {\r\n\ty();\r\n    }\r\n\r\n", 3) == "if x {\ny();\n}", "Blank lines around it and its indentation go");
+    TerminalText terminal;
+    std::string all;
+    for (const char c : std::string_view("\x1b[2J\x1b]0;A title\a\x1b[96mGet\x1b[m it\x1b]9;4;3;0\x1b\\\r\n\x1b]9;4;1;41\x1b\\\x1b]9;4;1;41\x1b\\\r 1 / 2"))
+        all += terminal.take({&c, 1});
+    expect(all == "Get it\r\n\n\x1b""41\n\r 1 / 2", "Of a terminal only text and progress stay");
     expect(shownText("  a\n\n    b", 3) == "a\n\n  b", "What lies within stays");
     expect(shownText("1\n2\n3\n4\n5", 3) == "1\n2\n3\n4", "One line more shows that there are more");
     expect(shownText(" \n\t ", 3).empty(), "Only blanks are nothing");

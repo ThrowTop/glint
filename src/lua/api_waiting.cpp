@@ -182,6 +182,7 @@ ProgramCall readCall(lua_State* state) {
     call.program = stringField(state, "program");
     call.input = stringField(state, "input");
     call.folder = stringField(state, "folder");
+    call.terminal = booleanField(state, "terminal");
     lua_pushstring(state, "arguments");
     lua_rawget(state, 1);
     if (lua_istable(state, -1)) {

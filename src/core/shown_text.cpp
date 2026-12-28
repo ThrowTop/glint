@@ -51,4 +51,45 @@ std::string shownText(std::string_view text, size_t lines) {
     return all;
 }
 
+std::string TerminalText::take(std::string_view part) {
+    std::string text;
+    for (const char c : part) {
+        switch (state_) {
+        case State::text:
+            if (c == '\x1b')
+                state_ = State::escape;
+            else if (static_cast<unsigned char>(c) >= ' ' || c == '\r' || c == '\n' || c == '\t')
+                text += c;
+            break;
+        case State::escape:
+            state_ = c == '[' ? State::control : c == ']' ? State::command : State::text;
+            command_.clear();
+            break;
+        case State::control:
+            if (c >= '@' && c <= '~')
+                state_ = State::text;
+            break;
+        case State::command:
+            if (c == '\x1b')
+                state_ = State::ending;
+            else if (c != '\a') {
+                // Titles can be long, and are not wanted.
+                if (command_.size() < 32)
+                    command_ += c;
+                break;
+            }
+            // "9;4;1;41": 41 percent.
+            if (command_.starts_with("9;4;1;") && command_ != progress_) {
+                progress_ = command_;
+                text += "\n\x1b" + command_.substr(6) + "\n";
+            }
+            if (c == '\a')
+                state_ = State::text;
+            break;
+        case State::ending: state_ = State::text; break;
+        }
+    }
+    return text;
+}
+
 } // namespace launcher

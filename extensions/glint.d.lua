@@ -144,6 +144,8 @@ function glint.choices(titles, usual) end
 ---@field input? string What it reads.
 ---@field folder? string Where it runs.
 ---@field line? fun(line: string) Gets each line as it is written; `output` stays empty then.
+---@field terminal? boolean It writes to a terminal, which nobody sees: some programs tell their progress only there. Colors and such are
+---left out, errors are among the output, and the progress that it tells the taskbar is a line of its own: "\27" and 0 to 100. `winget` is the example.
 
 ---@class glint.Activity A pill above the panel while the action runs, and until the panel closes after it has ended; what is left out stays as it was.
 ---@field title? string

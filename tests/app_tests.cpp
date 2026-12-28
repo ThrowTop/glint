@@ -591,6 +591,12 @@ void testWaiting() {
             return { { title = result.code .. table.concat(lines, "|") },
                 { title = glint.execute({ program = program, arguments = { "print", "x" } }).output } }
         end)
+        glint.command("terminal", function()
+            local lines = {}
+            local result = glint.execute { program = program, arguments = { "progress", "x" }, terminal = true,
+                line = function(line) lines[#lines + 1] = line:gsub("\27", "%%") end }
+            return { { title = result.code .. table.concat(lines, "|") } }
+        end)
         glint.command("missing", function()
             local result, problem = glint.execute { program = "C:/no/such.exe" }
             return { { title = tostring(result) .. " " .. type(problem) } }
@@ -644,7 +650,7 @@ void testWaiting() {
     Host host({root / "extensions"});
     auto rows = host.ask("wait x");
     expect(rows.size() == 1 && rows[0].title == "late x" && host.shows() == 2, "Rows can come first and be replaced");
-    expect(host.commands().size() == 13 && std::ranges::contains(host.commands(), ExtensionCommand{.keyword = "wait",
+    expect(host.commands().size() == 14 && std::ranges::contains(host.commands(), ExtensionCommand{.keyword = "wait",
                                                                                       .extension = "work",
                                                                                       .title = "Works",
                                                                                       .subtitle = "for a test",
@@ -673,6 +679,8 @@ void testWaiting() {
                rows[0].iconOf == "C:/x.exe" && rows[0].preview == ExtensionPreview{"", "code", true} &&
                rows[0].actions.at(0).query == "other ",
         "A row has all its parts");
+    rows = host.ask("terminal ");
+    expect(rows.size() == 1 && (rows[0].title == "7Begins|%50|Ends" || rows[0].title == "7%50|Begins|Ends"), "A program writes to a terminal: " + (rows.empty() ? "" : rows[0].title));
     rows = host.ask("run ");
     expect(rows.size() == 2 && rows[0].title == "7a \"b\" c\\|typed" && rows[1].title.starts_with("x"),
         std::format("A program gets its input and gives its lines: {}", rows.empty() ? "" : rows[0].title));
@@ -2203,6 +2211,17 @@ int main(int count, char** arguments) {
         std::string input;
         std::getline(std::cin, input);
         std::println("{}\n{}", arguments[2], input);
+        return 7;
+    }
+    if (count == 3 && std::string_view(arguments[1]) == "progress") {
+        DWORD mode = 0;
+        const HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
+        if (!GetConsoleMode(out, &mode))
+            return 1;
+        SetConsoleMode(out, mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING);
+        std::print("\x1b[31mBegins\x1b[m\n\x1b]9;4;1;50\x1b\\");
+        std::fflush(stdout);
+        std::println("Ends");
         return 7;
     }
     const auto part = std::ranges::find(parts, name, &std::pair<std::string_view, void (*)()>::first);

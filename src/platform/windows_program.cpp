@@ -1,5 +1,6 @@
 #include "platform/windows_program.h"
 
+#include "core/shown_text.h"
 #include "platform/windows_text.h"
 
 #include <windows.h>
@@ -7,6 +8,7 @@
 #include <memory>
 #include <mutex>
 #include <thread>
+#include <utility>
 
 namespace launcher {
 namespace {
@@ -30,6 +32,15 @@ struct Pipe {
         read.reset(from);
         write.reset(to);
     }
+};
+
+struct Terminal {
+    HPCON console = nullptr;
+    void close() {
+        if (console)
+            ClosePseudoConsole(std::exchange(console, nullptr));
+    }
+    ~Terminal() { close(); }
 };
 
 // As CommandLineToArgvW takes it apart.
@@ -87,6 +98,16 @@ ProgramResult runForOutput(
         .hStdInput = input.read.get(),
         .hStdOutput = output.write.get(),
         .hStdError = errors.write.get()};
+    Terminal terminal;
+    if (call.terminal) {
+        if (FAILED(CreatePseudoConsole({400, 50}, input.read.get(), output.write.get(), 0, &terminal.console))) {
+            result.errors = "No terminal could be made";
+            return result;
+        }
+        // Without these it would write to those of the launcher.
+        start.StartupInfo.hStdInput = start.StartupInfo.hStdOutput = start.StartupInfo.hStdError = nullptr;
+        errors.write.reset();
+    }
     // Only these handles: another program started at the same time would otherwise keep the pipes open.
     HANDLE inherited[] = {input.read.get(), output.write.get(), errors.write.get()};
     SIZE_T size = 0;
@@ -94,18 +115,23 @@ ProgramResult runForOutput(
     const std::unique_ptr<char[]> list(new char[size]);
     start.lpAttributeList = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(list.get());
     InitializeProcThreadAttributeList(start.lpAttributeList, 1, 0, &size);
-    UpdateProcThreadAttribute(
-        start.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, inherited, sizeof(inherited), nullptr, nullptr);
+    if (call.terminal)
+        UpdateProcThreadAttribute(start.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE, terminal.console,
+            sizeof(terminal.console), nullptr, nullptr);
+    else
+        UpdateProcThreadAttribute(
+            start.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, inherited, sizeof(inherited), nullptr, nullptr);
 
     wchar_t home[MAX_PATH] = L"";
     GetEnvironmentVariableW(L"USERPROFILE", home, MAX_PATH);
     const std::wstring folder = call.folder.empty() ? home : toWide(call.folder);
     PROCESS_INFORMATION process{};
-    const BOOL started = CreateProcessW(nullptr, command.data(), nullptr, nullptr, TRUE,
-        CREATE_NO_WINDOW | CREATE_SUSPENDED | EXTENDED_STARTUPINFO_PRESENT, nullptr,
+    const BOOL started = CreateProcessW(nullptr, command.data(), nullptr, nullptr, !call.terminal,
+        (call.terminal ? 0 : CREATE_NO_WINDOW) | CREATE_SUSPENDED | EXTENDED_STARTUPINFO_PRESENT, nullptr,
         folder.empty() ? nullptr : folder.c_str(), &start.StartupInfo, &process);
     DeleteProcThreadAttributeList(start.lpAttributeList);
     if (!started) {
+        output.read.reset(); // the terminal ends only when nobody reads any more
         result.errors = GetLastError() == ERROR_FILE_NOT_FOUND ? call.program + " is not installed"
                                                                : call.program + " could not be started";
         return result;
@@ -127,12 +153,23 @@ ProgramResult runForOutput(
         DWORD written = 0;
         if (!call.input.empty())
             WriteFile(input.write.get(), call.input.data(), static_cast<DWORD>(call.input.size()), &written, nullptr);
-        input.write.reset();
+        if (!call.terminal)
+            input.write.reset();
     });
     std::thread complaining(
         [&] { readAll(errors.read.get(), [&](std::string_view part) { result.errors.append(part); }); });
+    // The terminal goes on when the program has ended. Closing it gives what is still in it, to the reading below.
+    std::thread closing;
+    if (call.terminal)
+        closing = std::thread([&] {
+            WaitForSingleObject(running.get(), INFINITE);
+            terminal.close();
+        });
     std::string unfinished;
-    readAll(output.read.get(), [&](std::string_view part) {
+    TerminalText plain;
+    readAll(output.read.get(), [&](std::string_view given) {
+        const std::string text = call.terminal ? plain.take(given) : std::string();
+        const std::string_view part = call.terminal ? std::string_view(text) : given;
         if (!line) {
             result.output.append(part);
             return;
@@ -149,6 +186,8 @@ ProgramResult runForOutput(
         line(std::move(unfinished));
     writing.join();
     complaining.join();
+    if (closing.joinable())
+        closing.join();
     WaitForSingleObject(running.get(), INFINITE);
     DWORD code = 0;
     GetExitCodeProcess(running.get(), &code);

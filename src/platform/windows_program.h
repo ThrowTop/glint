@@ -13,6 +13,9 @@ struct ProgramCall {
     std::vector<std::string> arguments;
     std::string input;
     std::string folder; // to run in; the user's when empty
+    // It writes to a terminal, which nobody sees: some programs tell their progress only there. What it writes comes as
+    // TerminalText gives it, errors too. Its input does not end by itself.
+    bool terminal = false;
 };
 
 struct ProgramResult {

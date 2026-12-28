@@ -8,12 +8,36 @@ local installed, asked
 -- Programs whose new version has another kind of installer, by id: winget does not update these, only uninstall and install them.
 local replaced = {}
 
--- Runs winget for one program. True, or false and what it said last.
-local function winget(verb, id)
+-- Runs winget for one program. True, or false and what it said last. Meanwhile tell gets how far it is: a text, and 0 to 1 while it
+-- downloads. winget's words are in the owner's language, so only addresses, numbers and their order count.
+local function winget(verb, id, tell)
     local arguments = { verb, "--id", id, "--exact", "--silent", "--disable-interactivity", "--accept-source-agreements" }
     if verb ~= "uninstall" then arguments[#arguments + 1] = "--accept-package-agreements" end
     if verb == "upgrade" then arguments[#arguments + 1] = "--include-unknown" end
-    local result, problem = glint.execute { program = "winget", arguments = arguments }
+    local last, size, part, downloads
+    local function line(text)
+        local percent = tonumber(text:match("^\27(%d+)$"))
+        if percent then
+            part = percent / 100
+        elseif text:find("https?://") and verb ~= "uninstall" then
+            downloads = true
+            return tell("Downloading")
+        elseif text:match("[%d.,]+ %a+ +/ +[%d.,]+ %a+") then
+            size = text:match("[%d.,]+ %a+ +/ +[%d.,]+ %a+"):gsub(" +", " ")
+        else
+            if not text:match("%a%a") then return end
+            last = text
+            -- What it says after the download is that the file is good, and then the installer runs.
+            if downloads and (part or size) then
+                downloads = false
+                local whole = size and size:match("/ (.+)$")
+                tell("Installing since " .. os.date("%H:%M") .. (whole and ", " .. whole .. " downloaded" or ""))
+            end
+            return
+        end
+        if downloads then tell("Downloading" .. (size and " " .. size:gsub(" / ", " of ") or ""), part) end
+    end
+    local result, problem = glint.execute { program = "winget", arguments = arguments, terminal = true, line = line }
     installed = nil
     if result and result.code == 0 then
         replaced[id] = nil
@@ -23,19 +47,18 @@ local function winget(verb, id)
         replaced[id] = true
         return false, "Its installer has changed. Choose it again to reinstall it."
     end
-    local last = problem or ""
-    for line in (result and result.output or ""):gmatch("[^\r\n]+") do
-        if line:match("%a%a") then last = line end
-    end
-    return false, last
+    return false, problem or last or ""
 end
+
+-- For the pill of one program.
+local function tell(text, part) glint.activity { text = text, progress = part or -1 } end
 
 local words = { install = { "Installing", "Installed" }, upgrade = { "Updating", "Updated" }, uninstall = { "Uninstalling", "Uninstalled" } }
 
 local function change(id, title, verb)
     return function()
         glint.activity { title = title, text = words[verb][1] }
-        local done, problem = winget(verb, id)
+        local done, problem = winget(verb, id, tell)
         glint.activity { text = done and words[verb][2] or problem, failed = not done }
         glint.notify(title, done and words[verb][2] or problem)
     end
@@ -44,10 +67,10 @@ end
 local function reinstall(id, title)
     return function()
         glint.activity { title = title, text = "Uninstalling" }
-        local done, problem = winget("uninstall", id)
+        local done, problem = winget("uninstall", id, tell)
         if done then
             glint.activity { text = "Installing" }
-            done, problem = winget("install", id)
+            done, problem = winget("install", id, tell)
             if not done then problem = "Uninstalled, but the new version was not installed: " .. problem end
         end
         glint.activity { text = done and "Updated" or problem, failed = not done }
@@ -111,8 +134,12 @@ local function updateAll(list)
         glint.activity { title = "Update programs", text = "Starting" }
         local failed = {}
         for i, one in ipairs(list) do
-            glint.activity { text = ("%d of %d: %s"):format(i, #list, one.title), progress = (i - 1) / #list }
-            local done, problem = winget("upgrade", one.id)
+            local name = ("%d of %d: %s"):format(i, #list, one.title)
+            glint.activity { text = name, progress = (i - 1) / #list }
+            local done, problem = winget("upgrade", one.id, function(text, part)
+                -- The download is the longer half of an update, more or less.
+                glint.activity { text = name .. "\n" .. text, progress = (i - 1 + (part and part * 0.7 or text:find("^Inst") and 0.7 or 0)) / #list }
+            end)
             if not done then failed[#failed + 1] = one.title .. "\t" .. problem end
         end
         local text = #failed == 0 and #list .. " updated" or ("%d updated, %d not"):format(#list - #failed, #failed)

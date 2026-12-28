@@ -92,7 +92,9 @@ Not tried: Modify with the owner's real editor, and global shortcuts of extensio
   lie in its folder, such as the games in Steam's.
 - `mixer` (`vol spotify 40`) changes the volume per program (owner; HyprWin has only the PC's own). The owner uses it.
 - `wg` has Search, Updates and Installed; `wgu` begins with the updates. It works for the owner. winget does not update a program
-  whose installer has changed (LLVM, code 0x8A15008E); after that has failed its row offers Reinstall. Tried with a made-up winget only.
+  whose installer has changed (LLVM, code 0x8A15008E); after that has failed its row offers Reinstall. Tried with a made-up winget only. It runs in a terminal that nobody
+  sees (`terminal` of `glint.execute`), because winget tells the progress of a download only there. Tried with real downloads.
+- LLVM is 23.1.7 since 2026-12-28. After such a change `cpuid.h` is not found until `cmake --preset release --fresh`, then all is built again.
 - The settings window, when led to an extension, shows its name in blue until something else is clicked (owner).
 - Extensions that need a program offer to install it with winget (`glint.missing`; owner): zoxide, yt-dlp, gh, FFmpeg and git. gh that is not signed in offers that. The row was seen in a trial; a real installation and the sign-in were not tried.
 - "Extension Settings" is among the actions of every command and item (owner), and opens the settings window at that extension.
