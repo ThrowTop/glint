@@ -83,6 +83,8 @@ Row Session::rowFor(const Item& item) const {
         break;
     case ItemKind::command: break;
     }
+    if (!item.older.empty())
+        row.actions.push_back({ActionKind::openOlder, "Open in Control Panel", "slider.horizontal.3", "ctrl+enter"});
     if (item.elevates)
         row.actions.push_back(
             {ActionKind::openAsAdministrator, "Run as Administrator", "lock.shield", "ctrl+shift+enter"});

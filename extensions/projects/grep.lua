@@ -1,9 +1,7 @@
--- Search the text inside your projects. Uses git.
---
--- "grep words" searches the text in the files of your projects, with git, in every repository at once. Enter opens the
+-- "grep words" searches the text in the files of the projects, with git, in every repository at once. Enter opens the
 -- place in the editor.
 
-local folders = glint.option("folders", { title = "Folders", default = { "C:/custom/code" } })
+local folders = require("folders")
 
 glint.command("grep", { title = "Search in Projects", subtitle = "The text in their files", symbol = "magnifyingglass",
     words = "find code text content" }, function(query)

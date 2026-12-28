@@ -1,6 +1,8 @@
--- Show a month: "cal", "cal march", "cal 2027-03".
+-- Show a month, "cal march", or count days: "day 2027-03-01", "day +45".
 --
 -- "cal" shows this month, "cal march" or "cal 2027-03" another one. Enter copies a date.
+
+require("dates")
 
 local months = { "january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december" }
 

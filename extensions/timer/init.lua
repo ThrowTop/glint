@@ -1,6 +1,8 @@
--- Set a timer: "timer 10m tea", "timer 18:30 train".
+-- Set a timer, "timer 10m tea" or "timer 18:30 train", or start a stopwatch with "watch".
 --
 -- "timer 10m tea", "timer 1h30m", "timer 18:30 train". It counts down among the activities and tells when it is over.
+
+require("stopwatch")
 
 local about = { title = "Timer", subtitle = "timer 10m tea", symbol = "timer", words = "alarm remind countdown" }
 

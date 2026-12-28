@@ -37,6 +37,21 @@ double kindScore(ItemKind kind) {
 
 } // namespace
 
+void joinOlderPages(std::vector<Item>& items) {
+    for (Item& page : items) {
+        if (page.kind != ItemKind::setting)
+            continue;
+        const auto control = std::ranges::find_if(
+            items, [&](const Item& item) { return item.kind == ItemKind::control && item.title == page.title; });
+        if (control == items.end())
+            continue;
+        page.older = control->id;
+        page.keywords += (page.keywords.empty() ? "" : " ") + control->keywords;
+        control->title.clear();
+    }
+    std::erase_if(items, [](const Item& item) { return item.kind == ItemKind::control && item.title.empty(); });
+}
+
 bool beginsLike(std::string_view query, std::string_view name) {
     constexpr int wordBegins = 800;
     const FoldedText text = fold(name);

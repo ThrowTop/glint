@@ -114,6 +114,12 @@ void testMatching() {
     const auto sounds = sample().find("sound", {}, {}, today, 8);
     expect(sounds.size() > 1 && sounds[0].item->kind == ItemKind::setting && sounds[1].item->kind == ItemKind::control,
         "The Control Panel's comes below the settings page of the same name");
+    std::vector<Item> joined = {app("Sound", "mmsys", ItemKind::control), app("Sound", "volume", ItemKind::setting), app("Mouse", "", ItemKind::control)};
+    joined[0].id = "old";
+    joinOlderPages(joined);
+    expect(joined.size() == 2 && joined[0].kind == ItemKind::setting && joined[0].older == "old" && joined[0].keywords == "volume mmsys" &&
+               joined[1].title == "Mouse",
+        "A page of the Control Panel joins the settings page of its name; one without stays");
     expectFirst("blue", "Bluetooth");
     expect(titles("blue").size() == 2, "A keyword still finds its page");
     expectFirst("audio mixer", "Volume Mixer");

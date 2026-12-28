@@ -15,6 +15,11 @@ What is being worked on, so a new or compacted session can go on. Rewrite it wit
 
 ## Now
 
+Overlapping extensions are joined (owner, 2026-12-28): `projects` has `p`, `git`, `run` and `grep` with one setting "Folders"; `notes` has `n`
+and `todo`, both in notes.md; `timer` has `watch`; `calendar` has `day`; Recent is a choice of `f` instead of `r`; the resolution is
+`display`, no more `screen`; a page of the Control Panel with a settings page of its name is an action of that. `wg` and `apps` stay apart
+and `layout` stays for now (owner). Seen in trials; the owner has not used them yet.
+
 Pills with buttons come from Lua (`glint.pill`; `PillView`, `ExtensionHost::askPill`), and the one of what plays is a part of `media`. Its
 buttons have no glass of their own (owner): a circle, and light on the pill that follows the pointer; the pill itself grows where it is
 pressed (`Surface::pressable`). Tried with a made-up player only: its buttons. Not tried: going to a window that is open. In a trial the

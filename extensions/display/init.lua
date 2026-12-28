@@ -1,6 +1,6 @@
 -- Change resolution, refresh rate and dark mode.
 --
--- "screen" changes the resolution and the refresh rate of the main monitor; also dark mode.
+-- "display" changes the resolution and the refresh rate of the main monitor; also dark mode.
 
 local ffi = require("ffi")
 ffi.cdef [[
@@ -35,7 +35,7 @@ local function use(wanted)
     user32.ChangeDisplaySettingsW(wanted, 1)
 end
 
-glint.command("screen", { title = "Resolution and Refresh Rate", subtitle = "Of the main monitor", symbol = "display",
+glint.command("display", { title = "Resolution and Refresh Rate", subtitle = "Of the main monitor", symbol = "display",
     words = "monitor hz display resolution" }, function(query)
     local now = mode(0xFFFFFFFF) -- the one in use
     local seen, all = {}, {}

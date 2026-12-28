@@ -19,6 +19,16 @@ local function times()
     return tonumber(idle[0]), tonumber(kernel[0] + user[0]) -- the kernel's time has the idle one in it
 end
 
+-- "1 day, 10 hours, 48 minutes"
+local function lasted(seconds)
+    local parts = {}
+    for _, each in ipairs { { "day", seconds / 86400 }, { "hour", seconds / 3600 % 24 }, { "minute", seconds / 60 % 60 } } do
+        local count = math.floor(each[2])
+        if count > 0 then parts[#parts + 1] = count .. " " .. each[1] .. (count == 1 and "" or "s") end
+    end
+    return #parts > 0 and table.concat(parts, ", ") or "Less than a minute"
+end
+
 glint.command("stat", { title = "System Status", subtitle = "Processor, memory, graphics card, disks", symbol = "gauge.with.dots.needle.50percent", words = "cpu ram gpu usage uptime" },
     function()
         local idle, all = times()
@@ -43,7 +53,7 @@ glint.command("stat", { title = "System Status", subtitle = "Processor, memory, 
                 end
             end
         end
-        rows[#rows + 1] = { title = ("%d days, %d hours, %d minutes"):format(up / 86400, up / 3600 % 24, up / 60 % 60), subtitle = "Since the last start", symbol = "clock" }
+        rows[#rows + 1] = { title = lasted(up), subtitle = "Since the last start", symbol = "clock" }
         glint.show(rows)
         local result = glint.execute { program = "nvidia-smi", arguments = { "--query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw", "--format=csv,noheader,nounits" } }
         local name, load, taken, total, heat, power = (result and result.output or ""):match("^([^,]+), (%d+), (%d+), (%d+), (%d+), ([%d.]+)")

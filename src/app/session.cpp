@@ -301,6 +301,7 @@ void Session::startExtensions() {
 void Session::setItems(std::vector<Item> items) {
     indexed_ = std::move(items);
     std::vector<Item> named = indexed_;
+    joinOlderPages(named);
     // Before the first index nothing has a name yet.
     aliasProblems_ = applyAliases(named, config_.aliases);
     if (indexed_.empty())
@@ -812,6 +813,7 @@ bool Session::perform(const Row& row, const RowAction& action, size_t index) {
         extensions_->happened("choose", row.title);
         return true;
     }
+    case ActionKind::openOlder: return openItem(row.item.older, OpenMode::normal);
     case ActionKind::openFile:
         if (!openItem(row.item.id, OpenMode::normal))
             return false;

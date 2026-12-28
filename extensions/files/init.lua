@@ -1,7 +1,7 @@
 -- Find files and folders on all drives.
 --
 -- "f name" finds files and folders by name on all drives. A word with a "/" or "\" has to be in the path. Files
--- opened before come first. Tab goes on to only files or only folders. With the setting for it the normal search has the best few too, from three letters on.
+-- opened before come first. Tab goes on to only files, only folders, or those opened lately, as Windows remembers them. With the setting for it the normal search has the best few too, from three letters on.
 --
 -- Those come in below the programs, but above programs that match only badly. The names of all files are then read for
 -- everything that is typed, about 25 MB for 400,000 files while the panel is open.
@@ -10,7 +10,7 @@ local about = {
     title = "Find File",
     subtitle = "Files and folders on this PC, by name",
     symbol = "doc",
-    words = "search files folders explorer",
+    words = "search files folders explorer recent last",
 }
 
 local function rowOf(file)
@@ -32,12 +32,32 @@ end
 
 local folders = glint.option("folders", { title = "Only in", about = "Folders; everywhere when there are none", default = {} })
 
-local kinds = { "all", "files", "folders" }
-local choices = glint.choices { "All", "Files", "Folders" }
+local kinds = { "all", "files", "folders", "recent" }
+local choices = glint.choices { "All", "Files", "Folders", "Recent" }
+
+-- Windows keeps a shortcut to each thing that was opened.
+local function recent(query)
+    local found = {}
+    for _, file in ipairs(glint.list(glint.userFolder("home") .. "\\AppData\\Roaming\\Microsoft\\Windows\\Recent") or {}) do
+        local name = file.name:match("^(.*)%.lnk$")
+        -- Addresses of apps are kept there too.
+        if name and not name:match("^ms%-") and name:lower():find(query:lower(), 1, true) then
+            found[#found + 1] = { name = name, path = file.path, time = file.time }
+        end
+    end
+    table.sort(found, function(a, b) return a.time > b.time end)
+    local rows = {}
+    for i = 1, math.min(#found, 60) do
+        local file = found[i]
+        rows[i] = { title = file.name, file = file.path, accessory = glint.age(file.time), action = function() glint.open(file.path) end }
+    end
+    return rows
+end
 
 glint.command("f", about, function(query)
-    local rows = { choices = choices }
-    for i, file in ipairs(glint.findFiles(query, 60, folders, kinds[choices.chosen])) do
+    local rows = kinds[choices.chosen] == "recent" and recent(query) or {}
+    rows.choices = choices
+    for i, file in ipairs(kinds[choices.chosen] == "recent" and {} or glint.findFiles(query, 60, folders, kinds[choices.chosen])) do
         rows[i] = rowOf(file)
     end
     if #rows == 0 then rows[1] = { title = "Nothing has this name", symbol = "magnifyingglass" } end

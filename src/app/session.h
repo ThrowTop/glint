@@ -34,6 +34,7 @@ enum class ActionKind {
     switchTo, // the open window of a program
     closeWindow,
     openAsAdministrator,
+    openOlder, // the Control Panel's page of the same name
     showInFolder,
     copyPath,
     copyAddress,

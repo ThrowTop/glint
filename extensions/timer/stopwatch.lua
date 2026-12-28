@@ -1,5 +1,3 @@
--- Start a stopwatch.
---
 -- "watch" starts a stopwatch, then shows it: Enter takes a round, and it runs on while the launcher is closed.
 
 local state = glint.load() or {}

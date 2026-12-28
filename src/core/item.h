@@ -33,8 +33,13 @@ struct Item {
     std::string version;
     // From the configuration, so not in the saved index either.
     std::vector<std::string> aliases;
+    // The Control Panel's page of the same name, for a settings page. Not in the saved index: there it is an item of its own.
+    std::string older = {};
 
     bool operator==(const Item&) const = default;
 };
+
+// Joins the Control Panel's pages with the settings pages of the same name, which get their words.
+void joinOlderPages(std::vector<Item>& items);
 
 } // namespace launcher
