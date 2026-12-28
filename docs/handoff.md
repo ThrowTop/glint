@@ -10,8 +10,8 @@ What is being worked on, so a new or compacted session can go on. Rewrite it wit
 - Core first and well made; many niche features, rougher, so little is lost if one is dropped. "Neovim of launchers".
 - Reviewer when needed, seldom: Gemini 4 Neon (`delegate_task`, provider `antigravity`, model `gemini-4-neon`).
 - AUI: no workarounds; see AGENTS.md. One AUI session, since 2026-12-28: thread
-  `mcp:launch:4bb0667aec9a40abd802494cf15a6b85332d12e5c79f7c4f025eafa5b9b7a8ce`. It builds what is under "Waiting for AUI" and messages
-  this thread (`mcp:d66e8c29-d08c-4226-a98e-d567ab9a00b7`) when all is done (`LazyVGrid` is, and adopted); then adopt from `aui-changes.md`.
+  `mcp:launch:4bb0667aec9a40abd802494cf15a6b85332d12e5c79f7c4f025eafa5b9b7a8ce`. All it was asked for is built and
+  adopted. It messages this thread: `mcp:d66e8c29-d08c-4226-a98e-d567ab9a00b7`.
 
 ## Now
 
@@ -59,8 +59,8 @@ Not tried: Modify with the owner's real editor, and global shortcuts of extensio
 - `kill` has one row for all processes of a program (name and path) with their sums; Enter ends them all, Ctrl+Enter shows each. Memory
   is the private working set, as in Task Manager. Processor and graphics card are measured for half a second (`glint.processUse`), again
   after 10 s at the earliest, and only while `kill` is open.
-- `choices` of a list are a control beside the field, drawn by us (`ChoicesView`), since AUI's segmented `Picker` is not made for glass
-  outside a toolbar. Tab and Shift+Tab, or a click. `kill`, `wg`, `c`, `f` and `apps` (Recent and Size only, owner) have it.
+- `choices` of a list are a control beside the field, AUI's `Picker` with `PickerStyle::Tabs`. Its labels are in the
+  system's font, not the owner's. Tab and Shift+Tab, or a click. `kill`, `wg`, `c`, `f` and `apps` (Recent and Size only, owner) have it.
 - Shift+Enter pastes and stays open (`again` in an action; owner): `sym`, `c` and snippets. Shift may stay held for the next one:
   the paste no longer waits for it to be let go, and the held Shift is lifted and pressed again around the Ctrl+key within one `SendInput`
   so no real key comes between; a held Enter does it once per press, not once per repeat (`doesAgain`). The grid arrows move the selection
@@ -137,11 +137,12 @@ works. **At the end Glint runs again without `GLINT_DATA`.**
 
 - The tray icon is a magnifying glass: AUI takes only symbols there. Our own picture would be a request.
 - Whether HyprWin covers window halves; then the extension `layout` can go.
-- Links in descriptions were seen, not clicked.
+- Links in descriptions (AUI's `markdownLinks`) open `https` only: a click on a `file` link does nothing (tried). One on a real web link was
+  not tried.
 - Symbols: only those of `symbols.txt` are built in. AUI could read all of them from a file at run time; that would be a request.
 - `./dev.ps1 install` has not been run for real here: Glint in daily use is still the one in `build/release`. The installer was
   tried in a folder of its own: first install, update, uninstall.
 
 ## Waiting for AUI
 
-- Not blocking: a `Section` that expands, a segmented `Picker` for glass, links from Markdown.
+- Nothing. AUI's expanding `Section` is not used: it would make each of the 70 extensions a section of its own instead of a row in one list.

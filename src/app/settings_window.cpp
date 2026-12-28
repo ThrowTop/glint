@@ -32,30 +32,6 @@ const std::vector<std::string>& fontFamilies() {
     return families;
 }
 
-// "[beam](https://...)" as a link that opens in the browser.
-AttributedString withLinks(std::string_view text) {
-    std::string plain;
-    struct Link {
-        size_t from, to;
-        std::string address;
-    };
-    std::vector<Link> links;
-    while (!text.empty()) {
-        const size_t open = text.find('['), middle = text.find("](https://", open), close = text.find(')', middle);
-        if (open == text.npos || middle == text.npos || close == text.npos)
-            break;
-        plain += text.substr(0, open);
-        links.push_back({plain.size(), plain.size() + middle - open - 1, std::string(text.substr(middle + 2, close - middle - 2))});
-        plain += text.substr(open + 1, middle - open - 1);
-        text.remove_prefix(close + 1);
-    }
-    plain += text;
-    AttributedString result{Str(plain)};
-    for (const Link& link : links)
-        result[{link.from, link.to}].link = Str(link.address);
-    return result;
-}
-
 std::string lower(std::string text) {
     for (char& letter : text) {
         if (letter >= 'A' && letter <= 'Z')
@@ -678,7 +654,7 @@ void SettingsWindow::extension(size_t index, ScrollViewProxy scroll) {
                     .foregroundStyle(led.get() == info.name ? ShapeStyle(Color::Blue) : ShapeStyle::Primary)
                     .fontWeight(led.get() == info.name ? Font::Weight::Semibold : Font::Weight::Regular);
                 if (!info.about.empty())
-                    Text(withLinks(info.about)).font(Font::Subheadline).foregroundStyle(ShapeStyle::Secondary).lineLimit(3);
+                    Text(AttributedString::markdownLinks(info.about)).font(Font::Subheadline).foregroundStyle(ShapeStyle::Secondary).lineLimit(3);
             }).frame({.maxWidth = infinity, .alignment = Alignment::Leading});
         })
             .contentShape(Rectangle{})
@@ -855,6 +831,10 @@ void SettingsWindow::body() {
         // As in System Settings: so few pages need no button that hides them.
         .toolbar({.removing = ToolbarDefaultItemKind::SidebarToggle})
         .frame({.minWidth = 595, .minHeight = 440})
+        // Descriptions come with extensions, and any other address could start a program.
+        .environment(&EnvironmentValues::openURL, OpenURLAction([](const URL& url) {
+            return url.scheme() == Str("https") ? OpenURLAction::Result::SystemAction : OpenURLAction::Result::Discarded;
+        }))
         .preferredColorScheme(model->appearance())
         .environment(&EnvironmentValues::accessibilityReduceMotion, !model->config().animations)
         .onChange(page.get(), [this](Page, Page now) {
