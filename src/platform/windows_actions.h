@@ -26,6 +26,9 @@ bool openInEditor(const std::string& editor, const std::vector<std::string>& pat
 bool showInFolder(const std::string& path);
 
 bool copyText(std::string_view text);
+// The same, but marked so that neither Windows' own clipboard history nor Glint's records it: for a paste that should not
+// take the place of what the owner had copied.
+bool copyTextApart(std::string_view text);
 
 // As Explorer copies them, so they can be pasted into a folder or a message.
 bool copyFiles(const std::vector<std::string>& paths);

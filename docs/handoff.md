@@ -14,7 +14,13 @@ What is being worked on, so a new or compacted session can go on. Rewrite it wit
 
 ## Now
 
-The held-Shift fix and the emoji-picker check are done and committed. Still to adopt: AUI advanced to `11d1635` (committed in `aui.rev`), and
+The held-Shift fix, the emoji-picker check, and the first of the owner's TSF4-analysis wins (clipboard hygiene for pasted
+emoji/`sym`/snippets) are done and committed. The owner's own reverse-engineering (2026-12-28) confirmed the TSF4 findings and laid
+out more documented, zero-cost wins; still open from that list, in the owner's order: (2) read the selection in another window with
+UI Automation `TextPattern` for `selectedText`, Ctrl+C as the fallback; (3) type short text with `KEYEVENTF_UNICODE` instead of the
+clipboard (removes the ~90 ms restore wait from repeated pastes, and works in terminals) — ask the owner first, since some apps paste
+complex ZWJ emoji more reliably than they take typed Unicode; (4) a `glint` row in AUI's `aui-notes.md` asking for a TSF client
+(`CoreTextEditContext`) on AUI's own text field. Still to adopt: AUI advanced to `11d1635` (committed in `aui.rev`), and
 its `docs/aui-changes.md` has newer `glint` rows since the last adoption — `1529eb5d` (click leaves focus where it is) and `71133fcb`
 (graphics memory freed when the last window hides; check with `shots` that graphics memory falls when the panel closes, ideally on the
 laptop's Iris Xe). Adopt them oldest first and take our name out there, per AGENTS.md. Everything else is committed.
@@ -59,6 +65,13 @@ Not tried: Modify with the owner's real editor, and global shortcuts of extensio
   while Shift is held too: `Panel::key` strips a `shift+` prefix before the tiles' left/right, so Shift+Left/Right no longer fall through to
   the field and select its text (owner). Tried with real keys (single taps) on a text field in round 3, and Shift+Right in an offscreen
   trial; not tried with Shift truly held down.
+- A pasted emoji, `sym` or snippet (`glint.paste(text)`) no longer takes over the clipboard or lands in any history: the text is put
+  on the clipboard marked out of sight (`copyTextApart` writes `ExcludeClipboardContentFromMonitorProcessing` and
+  `CanIncludeInClipboardHistory`=0, within a `ClipboardAside`), pasted, and after ~90 ms what the owner had copied (text or files) is
+  put back (`pasteIntoFront`). The `c`-history paste (`glint.paste()` with no text) still just presses Ctrl+V on the clipboard it was
+  told to set. Not verifiable in a trial (`GLINT_DATA` makes clipboard writes no-ops): the owner should copy something, paste an emoji
+  into a field, and confirm the clipboard is unchanged and neither Win+V nor `c` recorded the emoji. A picture on the clipboard is not
+  restored (matches `copySelection`); its place would be taken by the pasted text.
 - The official emoji picker's no-focus text insertion (`TextInputHost.exe`, TSF4) is not usable by Glint: it is the
   `Windows.UI.Input.Preview.Text` / internal `Windows.Internal.UI.Input.Text` API, gated behind the `foregroundTextAccess` capability
   and a Store-issued Limited Access token. A test build created the objects but the input service kept access at "none" and inserted no

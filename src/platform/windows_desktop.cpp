@@ -172,10 +172,24 @@ std::mutex pressing; // what one has copied is pasted before the next copies
 
 bool pasteIntoFront(std::stop_token stop, const std::string* text, const StepAside& aside) {
     const std::lock_guard lock(pressing);
-    if (text && !copyText(*text))
-        return false;
     const Return back{aside};
-    return pressInFront('V', stop, aside);
+    // No text means the clipboard is already what should be pasted (an entry from the history): just press Ctrl+V.
+    if (!text)
+        return pressInFront('V', stop, aside);
+    // An emoji, a symbol or a snippet is put on the clipboard only long enough to paste it, out of every history, and then
+    // what the owner had copied is put back. So the picker does not take over the clipboard.
+    const ClipboardAside keep;
+    const std::string hadText = clipboardText();
+    const std::vector<std::string> hadFiles = clipboardFiles();
+    if (!copyTextApart(*text) || !pressInFront('V', stop, aside))
+        return false;
+    // The program reads the clipboard a moment after the keys reach it; its own is put back only once it has.
+    Sleep(90);
+    if (!hadFiles.empty())
+        copyFiles(hadFiles);
+    else if (!hadText.empty())
+        copyText(hadText);
+    return true;
 }
 
 namespace {
