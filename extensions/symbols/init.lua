@@ -1,6 +1,7 @@
 -- Find and paste special characters: "sym arrow".
 --
--- "sym arrow" finds special characters by name: arrows, mathematics, Greek, money, punctuation. Enter pastes one.
+-- "sym arrow" finds special characters by name: arrows, mathematics, Greek, money, punctuation. Enter pastes one, Shift+Enter
+-- too and stays open for the next.
 
 local all = {}
 for character, name in ([[
@@ -23,7 +24,7 @@ glint.command("sym", { title = "Special Characters", subtitle = "Arrows, mathema
             local fits = true
             for _, word in ipairs(words) do fits = fits and each[2]:find(word, 1, true) ~= nil end
             if fits then
-                rows[#rows + 1] = { title = each[2]:sub(1, 1):upper() .. each[2]:sub(2), symbol = each[1], actionTitle = "Paste",
+                rows[#rows + 1] = { title = each[2]:sub(1, 1):upper() .. each[2]:sub(2), symbol = each[1], actionTitle = "Paste", again = true,
                     action = function() glint.paste(each[1]) end, actions = {
                         { title = "Copy", symbol = "doc.on.doc", shortcut = "ctrl+enter", action = function() glint.copy(each[1]) end } } }
             end

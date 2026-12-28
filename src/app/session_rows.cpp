@@ -120,6 +120,9 @@ Row Session::rowFor(ExtensionRow given) const {
         const ExtensionAction& action = given.actions[i];
         row.actions.push_back({ActionKind::extension, action.title,
             action.symbol.empty() && action.page ? "chevron.right" : action.symbol, action.shortcut, i});
+        if (action.again)
+            row.actions.push_back({ActionKind::extension, action.title + " and Stay Open", action.symbol,
+                std::format("shift+{}", action.shortcut.empty() ? "enter" : action.shortcut), i, true});
     }
     if (!given.file.empty()) {
         if (row.iconOf.empty())

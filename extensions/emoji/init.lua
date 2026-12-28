@@ -1,6 +1,6 @@
 -- Find and paste emoji: "e smile".
 --
--- "e smile" finds emoji. Enter pastes one; those used most lately come first.
+-- "e smile" finds emoji. Enter pastes one, Shift+Enter too and stays open for the next; those used most lately come first.
 --
 -- emoji.txt is made from Unicode's emoji-test.txt and the English annotations of CLDR (Unicode License v3).
 
@@ -75,7 +75,7 @@ glint.command("e", { title = "Emoji", subtitle = "Find one and paste it", symbol
     for i = 1, math.min(#found, 100) do
         local one = found[i].one
         rows[i] = { title = one.name:gsub("^%l", string.upper), symbol = one.emoji, actions = {
-            { title = "Paste", symbol = "doc.on.clipboard", action = use(one.emoji, glint.paste) },
+            { title = "Paste", symbol = "doc.on.clipboard", again = true, action = use(one.emoji, glint.paste) },
             { title = "Copy", symbol = "doc.on.doc", shortcut = "ctrl+enter", action = use(one.emoji, glint.copy) },
         } }
     end

@@ -196,6 +196,13 @@ void Session::startExtensions() {
                         callbacks_.changed();
                     });
                 },
+            .aside =
+                [this, post](bool away) {
+                    post([this, away] {
+                        if (callbacks_.aside)
+                            callbacks_.aside(away);
+                    });
+                },
             .activity =
                 [this, post](Activity activity) {
                     // Each host counts from one.
@@ -646,6 +653,8 @@ bool Session::staysOpen(size_t rowIndex, size_t actionIndex) const {
     if (rows()[rowIndex].asks && !actionIndex)
         return true;
     const RowAction& action = rows()[rowIndex].actions[actionIndex];
+    if (action.again)
+        return true;
     switch (action.kind) {
     case ActionKind::pin:
     case ActionKind::unpin:
@@ -854,7 +863,7 @@ bool Session::perform(const Row& row, const RowAction& action, size_t index) {
             pages_.resize(1);
             setQuery(renamed(given.query));
         } else {
-            extensions_->run(row.extension, action.index);
+            extensions_->run(row.extension, action.index, action.again);
             if (row.extension.learn && !row.item.id.empty())
                 remember(row.item.id, fold(typed()).letters);
         }

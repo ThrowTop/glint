@@ -65,6 +65,7 @@ PanelModel::PanelModel()
                       session_.showFiles(std::move(files));
                       follow(0);
                   },
+              .aside = [this](bool away) { stepAside(away); },
               .listensToClipboard = !GetEnvironmentVariableW(L"GLINT_DATA", nullptr, 0)}),
       size_(windowSize()),
       shortcut_([this, alive = std::weak_ptr(alive_)](Shortcut::Request what) {
@@ -461,6 +462,8 @@ void PanelModel::show() {
         return;
     const bool opens = !shown_;
     if (opens) {
+        aside_ = false;
+        cameFrom_ = GetForegroundWindow();
         const NSScreen screen = screenFor(session_.config().display);
         const CGRect area = screen.visibleFrame();
         const float width = windowSize().width;
@@ -471,7 +474,7 @@ void PanelModel::show() {
     shown_ = true;
     if (const int seconds = session_.config().remember; opens && seconds && !picking() && !leftQuery_.empty() && query.get().empty() &&
                                                         std::chrono::steady_clock::now() - leftAt_ < std::chrono::seconds(seconds)) {
-        selectsAll = true;
+        selectsFrom = 0;
         openWith(leftQuery_);
     }
     POINT pointer{};
@@ -537,6 +540,32 @@ void PanelModel::hide() {
     if (const auto panel = window())
         panel->orderOut();
     putAway();
+}
+
+void PanelModel::stepAside(bool away) {
+    const HWND before = static_cast<HWND>(cameFrom_);
+    if (away) {
+        DWORD process = 0;
+        GetWindowThreadProcessId(before, &process);
+        if (!shown_ || !process || process == GetCurrentProcessId())
+            return;
+        aside_ = true;
+        SetForegroundWindow(before);
+        return;
+    }
+    if (!std::exchange(aside_, false) || !shown_)
+        return;
+    earnForeground();
+    asked = asked.get() + 1;
+    if (const auto panel = window())
+        panel->makeKeyAndOrderFront();
+    // Without the keys it would stay there for good.
+    DispatchQueue::main.asyncAfter(DispatchTime::now() + 0.3, whileAlive([this] {
+        DWORD process = 0;
+        GetWindowThreadProcessId(GetForegroundWindow(), &process);
+        if (shown_ && !aside_ && process != GetCurrentProcessId())
+            hide();
+    }));
 }
 
 // Now, so the next opening finds it ready.
@@ -937,7 +966,9 @@ void PanelModel::activate(size_t row, size_t action) {
 }
 
 void PanelModel::click(size_t row, EventModifiers modifiers) {
-    const auto second = modifiers.contains(EventModifiers::Control) ? session_.actionWith(row, "ctrl+enter") : std::nullopt;
+    const auto second = modifiers.contains(EventModifiers::Control) ? session_.actionWith(row, "ctrl+enter")
+                        : modifiers.contains(EventModifiers::Shift) ? session_.actionWith(row, "shift+enter")
+                                                                    : std::nullopt;
     activate(row, second.value_or(0));
 }
 
@@ -945,6 +976,7 @@ void PanelModel::open(size_t row, size_t action) {
     if (row >= session_.rows().size() || action >= session_.rows()[row].actions.size())
         return;
     if (session_.staysOpen(row, action)) {
+        const bool again = session_.rows()[row].actions[action].again;
         const size_t depth = session_.depth();
         const std::string before = session_.query();
         withAnimation(motion(pageTurn), [&] {
@@ -952,6 +984,12 @@ void PanelModel::open(size_t row, size_t action) {
             const bool same = session_.depth() == depth && session_.query() == before;
             follow(same ? std::min(row, session_.rows().size() - !session_.rows().empty()) : 0);
         });
+        // What is typed next is about the next one.
+        if (again) {
+            const std::string& all = query.get();
+            selectsFrom = session_.depth() ? 0 : all.size() - std::min(session_.typed().size(), all.size());
+            written = written.get() + 1;
+        }
         return;
     }
     leave();

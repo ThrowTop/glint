@@ -165,16 +165,11 @@ end
 
 -- A list with Search, Updates and Installed beside the field, which begins with one of them each time the panel opens.
 local function command(usual)
-    local chosen = usual
-    glint.on("close", function() chosen = usual end)
-    local choices = {}
-    for i, title in ipairs { "Search", "Updates", "Installed" } do
-        choices[i] = { title = title, action = function() chosen = i end }
-    end
+    local choices = glint.choices({ "Search", "Updates", "Installed" }, usual)
     return function(query)
-        local now = chosen
+        local now = choices.chosen
         local function with(rows)
-            rows.choices, choices.chosen = choices, now
+            rows.choices = choices
             return rows
         end
         local function show(rows) glint.show(with(rows)) end

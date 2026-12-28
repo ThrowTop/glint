@@ -938,6 +938,14 @@ void testPages() {
             return { { title = "way " .. way }, { title = "more" },
                 choices = { chosen = way, { title = "A", action = to(1) }, { title = "B", action = to(2) } } }
         end)
+        local done = 0
+        glint.command("pick", { title = "Pick" }, function(query)
+            return { { title = "done " .. done, action = function() done = done + 1 end, actionTitle = "Use", again = true } }
+        end)
+        local helped = glint.choices({ "One", "Two", "Three" }, 2)
+        glint.command("helped", { title = "Helped" }, function()
+            return { { title = "helped " .. helped.chosen }, choices = helped }
+        end)
         glint.command("file", { title = "Two" }, function() return { { title = "two", file = "C:\\two.txt" } } end)
         glint.filesActions(function(paths) return { { title = #paths .. " " .. paths[1], action = function() end } } end)
         local happened = ""
@@ -969,6 +977,20 @@ void testPages() {
     expect(session.offers()->chosen == 1 && titles() == "way 1, more", "The chosen one is seen at once");
     loop.runWhile([&] { return session.rows()[0].title != "way 2"; });
     expect(session.offers()->chosen == 1, "and the rows follow");
+    session.setQuery("helped ");
+    settle();
+    expect(session.offers() && session.offers()->choices.size() == 3 && titles() == "helped 2", "The usual way counts first");
+    session.offer(2);
+    loop.runWhile([&] { return titles() != "helped 3"; });
+    session.setQuery("pick x");
+    settle();
+    const auto again = session.actionWith(0, "shift+enter");
+    expect(again == 1 && session.rows()[0].actions[1].title == "Use and Stay Open" && !session.staysOpen(0, 0) && session.staysOpen(0, *again),
+        "What can be done again has a key that keeps the panel open");
+    expect(session.act(0, *again) && session.act(0, *again) && titles() == "done 0" && session.query() == "pick x", "The list stays as it is");
+    session.setQuery("pick y");
+    settle();
+    expect(titles() == "done 2" && session.typed() == "y", "and it was done each time");
     session.setQuery("nothing yet");
     settle();
     expect(!session.offers(), "Others have none");
@@ -1071,6 +1093,22 @@ void testFiles() {
     done = true;
     forgetting.join();
     expect(search.find("file 12", folders, 100, {}).size() == 13, "It also is after being told to forget");
+
+    const auto kinds = [&](std::string_view text, FileKind kind) { return search.find(std::string(text), folders, 1000, {}, {}, kind); };
+    expect(kinds("folder", FileKind::folders).size() == 10 && kinds("folder", FileKind::files).empty() &&
+               kinds("file", FileKind::files).size() == 300 && kinds("file 1", FileKind::folders).empty(), "Only files or only folders are found");
+    expect(kinds("", FileKind::folders).size() == 11, "All folders without a text, with the one that is searched");
+
+    const auto large = root / "large";
+    replaceFile(large / "one" / "deep" / "er" / "a", std::string(1000, 'x'));
+    replaceFile(large / "one" / "b", std::string(200, 'x'));
+    replaceFile(large / "two \u0416" / "c", std::string(30, 'x'));
+    const std::vector<uint64_t> sizes = folderSizes(
+        {toUtf8Text(large / "one"), toUtf8Text(large / "two \u0416"), toUtf8Text(large / "not there"), toUtf8Text(large)}, {});
+    expect(sizes == std::vector<uint64_t>{1200, 30, 0, 1230}, "The size of a folder is that of all in it");
+    std::stop_source stopped;
+    stopped.request_stop();
+    expect(folderSizes({toUtf8Text(large)}, stopped.get_token()).size() == 1, "Counting can be given up");
 }
 
 // The saved names, brought up to date, are the same as reading everything.
@@ -1276,7 +1314,7 @@ void testKill() {
         return;
     }
     Host host({LAUNCHER_EXTENSIONS});
-    const auto rows = host.ask("kill launcher-test-VICTIM");
+    auto rows = host.ask("kill launcher-test-VICTIM");
     expect(rows.size() == 1 && rows[0].title == "launcher-test-victim.exe" && rows[0].actions.size() == 1 &&
                rows[0].subtitle.contains("CPU 0.0 %") && rows[0].accessory.starts_with("RAM "),
         "The program is listed with what it uses");
@@ -1285,6 +1323,9 @@ void testKill() {
         host.choose(rows[0], 1);
         const auto sorted = host.ask("kill launcher-test-VICTIM");
         expect(sorted.size() == 1 && sorted[0].chosen == 1 && sorted[0].accessory.starts_with("CPU "), "which the rows then show");
+        host.closes();
+        rows = host.ask("kill launcher-test-VICTIM");
+        expect(rows.size() == 1 && rows[0].chosen == 0, "until the panel closes");
     } else
         expect(false, "There are three ways to sort");
     expect(rows.size() == 1 && rows[0].opensPreview == false, "without a preview beside it");
@@ -1915,6 +1956,8 @@ void testClipboard() {
     const ClipboardHistory::Entry files = history.find("ZW\u00D6LF", 9)->at(0);
     expect(files.files == std::vector{one, two, directory} && files.picture.empty() && history.find("copied files", 9)->size() == 1,
         "before a text or picture, and found by name and place");
+    expect(history.find("", 99, ClipKind::files)->size() == 1 && history.find("", 99, ClipKind::picture)->size() == history.find("picture", 99)->size(),
+        "Only one kind is shown when it is asked for");
     for (const auto& file : std::filesystem::directory_iterator(folder))
         expect(!readFile(file.path())->contains("one.txt") && !readProtected(file.path()).value_or("").contains("inside of it"),
             "Not what is in them, nor their names to read");

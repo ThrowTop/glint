@@ -23,14 +23,20 @@ Font face(const PanelModel* model, float size, Font::Weight weight = Font::Weigh
     return family.empty() ? Font::system(size, weight) : Font::custom(family, size).weight(weight);
 }
 
+// Such as a number, not an emoji or special character.
+bool isPlain(const std::string& symbol) {
+    return std::ranges::all_of(symbol, [](char c) { return static_cast<unsigned char>(c) < 128; });
+}
+
 // An item's picture, or a symbol where it has none.
 void picture(const NSImage& image, const std::string& symbol, float size, ShapeStyle style) {
     if (image) {
         Image(image).resizable().frame({.width = size, .height = size});
     } else if (!symbol.empty() && std::ranges::none_of(symbol, [](char c) { return c >= 'a' && c <= 'z'; })) {
         // Any other characters, such as an emoji or a number.
-        // An emoji is a third wider than its font's size, and must not end in dots.
-        Text(symbol).font(Font::system(size * 0.72f)).lineLimit(1).fixedSize().frame({.width = size, .height = size});
+        // An emoji is a third wider than its font's size, and must not end in dots. That is mostly empty room.
+        const float part = isPlain(symbol) ? 0.72f : 0.84f;
+        Text(symbol).font(Font::system(size * part)).lineLimit(1).fixedSize().frame({.width = size, .height = size});
     } else {
         Image({.systemName = symbol.empty() ? Str("puzzlepiece.extension") : Str(symbol)})
             .font(Font::system(size * 0.56f, Font::Weight::Medium))
@@ -251,7 +257,7 @@ struct RowView {
                     tag();
                 else if (!props.plain)
                     picture(props.image, props.symbol, look.iconSize, secondary());
-                VStack({.alignment = HorizontalAlignment::Leading, .spacing = 1}, [&] {
+                const auto texts = [&] {
                     HStack({.alignment = VerticalAlignment::Center, .spacing = 6}, [&] {
                         oneLine(props.title, face(props.model, look.titleSize, Font::Weight::Medium), usualStyle(), TextTruncationMode::Tail);
                         // As below an open program in the Dock.
@@ -262,19 +268,29 @@ struct RowView {
                     });
                     if (!look.inOneLine && !props.subtitle.empty())
                         subtitle();
-                    if (props.progress >= 0)
+                };
+                const auto line = [&] {
+                    VStack({.alignment = HorizontalAlignment::Leading, .spacing = 1}, texts)
+                        .frame({.maxWidth = infinity, .alignment = Alignment::Leading});
+                    if (!props.accessory.empty())
+                        Text(props.accessory)
+                            .font(face(props.model, 12))
+                            .monospacedDigit()
+                            .foregroundStyle(secondary())
+                            .lineLimit(1);
+                    if (props.marked)
+                        Image({.systemName = "checkmark.circle.fill"}).foregroundStyle(Color::Accent);
+                    if (props.pinned)
+                        Image({.systemName = "pin.fill"}).font(Font::system(11)).foregroundStyle(secondary());
+                };
+                if (props.progress < 0)
+                    line();
+                else
+                    // Below all of it, so that no text changes how long the bar is.
+                    VStack({.alignment = HorizontalAlignment::Leading, .spacing = 2}, [&] {
+                        HStack({.alignment = VerticalAlignment::Center, .spacing = 12}, line);
                         ProgressView(props.progress).controlSize(ControlSize::Mini);
-                }).frame({.maxWidth = infinity, .alignment = Alignment::Leading});
-                if (!props.accessory.empty())
-                    Text(props.accessory)
-                        .font(face(props.model, 12))
-                        .monospacedDigit()
-                        .foregroundStyle(secondary())
-                        .lineLimit(1);
-                if (props.marked)
-                    Image({.systemName = "checkmark.circle.fill"}).foregroundStyle(Color::Accent);
-                if (props.pinned)
-                    Image({.systemName = "pin.fill"}).font(Font::system(11)).foregroundStyle(secondary());
+                    });
                 if (props.chevron)
                     chevron();
             })
@@ -471,7 +487,9 @@ struct TileView {
                             .frame({.width = width - 8, .height = height - Look::tileCaption - 8})
                             .clipShape(RoundedRectangle{look.rowRadius - 4});
                     else
-                        picture(props.image, props.symbol, std::min(width, height) * 0.68f, secondary(look));
+                        // A character has empty room around it already.
+                        picture(props.image, props.symbol, std::min(width, height) * (props.image || isPlain(props.symbol) ? 0.68f : 0.86f),
+                            secondary(look));
                 })
                     .frame({.width = width - 8, .height = height - 8 - (named ? Look::tileCaption : 0)})
                     .overlay(Alignment::BottomTrailing, [&] {
@@ -555,6 +573,12 @@ bool Panel::cursorAtEnd() const {
     return !at || (at->isInsertion() && at->indices.lowerBound >= props.model->query.get().size());
 }
 
+// Also when the end of the text is selected, as after an action that can be done again.
+bool Panel::reachesEnd() const {
+    const std::optional<TextSelection> at = cursor.get();
+    return !at || at->indices.upperBound >= props.model->query.get().size();
+}
+
 bool Panel::cursorAtStart() const {
     const std::optional<TextSelection> at = cursor.get();
     return props.model->query.get().empty() || (at && at->isInsertion() && at->indices.lowerBound == 0);
@@ -596,8 +620,8 @@ void Panel::field() {
                 .onChange(model->written.get(),
                     [this, model](int, int) {
                         const size_t size = model->query.get().size();
-                        cursor = std::exchange(model->selectsAll, false) ? TextSelection(TextSelection::Range{0, size})
-                                                                         : TextSelection(size);
+                        const size_t from = std::exchange(model->selectsFrom, std::nullopt).value_or(size);
+                        cursor = from < size ? TextSelection(TextSelection::Range{from, size}) : TextSelection(size);
                     })
                 .onKeyPress(KeyPress::Phases::Down | KeyPress::Phases::Repeat, [this](const KeyPress& press) {
                     return key(press) ? KeyPress::Result::Handled : KeyPress::Result::Ignored;
@@ -627,7 +651,7 @@ bool Panel::key(const KeyPress& press) {
     std::string shortcut = shortcutOf(press);
     if (shortcut.empty())
         return false;
-    const bool tiles = model->columns() && cursorAtEnd();
+    const bool tiles = model->columns() && reachesEnd();
     const auto& own = model->config().keys;
     if (tiles && !own.contains(shortcut)) {
         if (shortcut == "right")
@@ -967,7 +991,7 @@ void Panel::body() {
         // Also while it is open typing has no other place to go.
         .defaultFocus(focused)
         .onChange(appearsActive.get(), [model](bool, bool active) {
-            if (!active)
+            if (!active && !model->aside())
                 model->hide();
         });
 }

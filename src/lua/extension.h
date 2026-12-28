@@ -22,6 +22,7 @@ struct ExtensionTask {
     uint64_t query = 0; // 0 for an action
     size_t handler = 0;
     bool keepsOpen = false;
+    bool stays = false; // the panel is open meanwhile
     int lineFunction = 0;
     std::optional<Activity> activity;
 };

@@ -101,9 +101,10 @@ std::vector<ExtensionRow> Extension::readRows(lua_State* state, uint64_t query) 
             .symbol = stringField(state, "symbol"),
             .shortcut = plainShortcut(stringField(state, "shortcut")),
             .query = stringField(state, "query"),
-            .keepsOpen = booleanField(state, "keepOpen")};
+            .keepsOpen = booleanField(state, "keepOpen"),
+            .again = booleanField(state, "again")};
         if ((action.function = function("page")))
-            action.page = true;
+            action.page = true, action.again = false;
         else
             action.function = function("action");
         if (action.function || !action.query.empty())
@@ -263,12 +264,12 @@ void ExtensionHost::query(Query query) {
     wake_.notify_one();
 }
 
-void ExtensionHost::run(const ExtensionRow& row, size_t action) {
+void ExtensionHost::run(const ExtensionRow& row, size_t action, bool again) {
     if (action >= row.actions.size())
         return;
     {
         const std::lock_guard lock(mutex_);
-        runs_.push_back({row.extension, row.query, row.actions[action]});
+        runs_.push_back({row.extension, row.query, row.actions[action], {}, again || row.actions[action].keepsOpen});
     }
     wake_.notify_one();
 }
@@ -286,7 +287,7 @@ void ExtensionHost::choose(const ExtensionRow& row, size_t choice) {
 void ExtensionHost::run(const ExtensionCommand& item, std::string typed) {
     {
         const std::lock_guard lock(mutex_);
-        runs_.push_back({item.index, 0, {.function = item.function}, std::move(typed)});
+        runs_.push_back({item.index, 0, {.function = item.function}, std::move(typed), item.keepsOpen});
     }
     wake_.notify_one();
 }
@@ -522,16 +523,17 @@ void ExtensionHost::act(const Run& run) {
     if (!run.query) {
         if (std::ranges::contains(extension.items, run.action.function, &ExtensionCommand::function) ||
             std::ranges::contains(extension.options, run.action.function, &ExtensionOption::function))
-            start(extension, run.action.function, run.typed.empty() ? nullptr : &run.typed, 0, 0, false);
+            start(extension, run.action.function, run.typed.empty() ? nullptr : &run.typed, 0, 0, false,
+                std::nullopt, nullptr, false, run.stays);
         return;
     }
     const auto known = extension.functions.find(run.query);
     if (known != extension.functions.end() && std::ranges::contains(known->second, run.action.function))
-        start(extension, run.action.function, nullptr, 0, 0, run.action.keepsOpen);
+        start(extension, run.action.function, nullptr, 0, 0, run.action.keepsOpen, std::nullopt, nullptr, false, run.stays);
 }
 
 void ExtensionHost::start(Extension& extension, int function, const std::string* text, uint64_t query, size_t handler,
-    bool keepsOpen, std::optional<bool> folder, const std::vector<std::string>* files, bool program) {
+    bool keepsOpen, std::optional<bool> folder, const std::vector<std::string>* files, bool program, bool stays) {
     if (stop_ || (query && newest_ != query))
         return;
     auto task = std::make_unique<ExtensionTask>();
@@ -540,6 +542,7 @@ void ExtensionHost::start(Extension& extension, int function, const std::string*
     task->query = query;
     task->handler = handler;
     task->keepsOpen = keepsOpen;
+    task->stays = stays;
     task->thread = lua_newthread(extension.lua.get());
     task->reference = luaL_ref(extension.lua.get(), LUA_REGISTRYINDEX);
     lua_rawgeti(task->thread, LUA_REGISTRYINDEX, function);

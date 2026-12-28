@@ -27,6 +27,7 @@ private:
     void lists(float height);
     void preview(const Shown& shown, float height);
     bool cursorAtEnd() const;
+    bool reachesEnd() const;
     bool cursorAtStart() const;
 };
 

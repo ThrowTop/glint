@@ -2,30 +2,20 @@
 --
 -- "large C:\folder" shows what takes the most room in a folder, and goes deeper from there.
 
--- Counting in PowerShell takes a while for large folders, so each result is kept while the launcher runs.
+-- Counting takes a while for large folders, so each result is kept while the launcher runs.
 local known = {}
-
-local script = [[
-[Console]::OutputEncoding=[Text.Encoding]::UTF8
-$o=[IO.EnumerationOptions]::new();$o.RecurseSubdirectories=$true;$o.IgnoreInaccessible=$true;$o.AttributesToSkip='ReparsePoint'
-$n=[IO.EnumerationOptions]::new();$n.IgnoreInaccessible=$true;$n.AttributesToSkip='ReparsePoint'
-foreach($d in [IO.DirectoryInfo]::new($env:LAUNCHER_FOLDER).EnumerateDirectories('*',$n)){$s=0L;foreach($f in $d.EnumerateFiles('*',$o)){$s+=$f.Length};"$s`t$($d.FullName)"}
-]]
 
 local function measure(folder)
     if known[folder] then return known[folder] end
-    local all = {}
-    for _, file in ipairs(glint.list(folder) or {}) do
-        if not file.folder then all[#all + 1] = { path = file.path, name = file.name, size = file.size } end
+    local all, folders = {}, {}
+    for _, each in ipairs(glint.list(folder) or {}) do
+        all[#all + 1] = { path = each.path, name = each.name, size = each.size, folder = each.folder }
+        if each.folder then folders[#folders + 1] = each.path end
     end
-    local result = glint.execute { program = "pwsh", arguments = { "-NoProfile", "-Command",
-        "$env:LAUNCHER_FOLDER='" .. folder:gsub("'", "''") .. "';" .. script }, line = function(line)
-        local bytes, path = line:match("^(%d+)\t([^\r\n]+)")
-        if path then
-            all[#all + 1] = { path = path, name = path:match("[^\\]+$"), size = tonumber(bytes), folder = true }
-        end
-    end }
-    if not result then return all end
+    local sizes = glint.folderSizes(folders)
+    for _, each in ipairs(all) do
+        if each.folder then each.size = sizes[each.path] end
+    end
     table.sort(all, function(a, b) return a.size > b.size end)
     known[folder] = all
     return all
@@ -34,8 +24,6 @@ end
 local page
 function page(folder)
     return function(query)
-        local missing = glint.missing("pwsh", "PowerShell 7", "Microsoft.PowerShell")
-        if missing then return missing end
         if not known[folder] then glint.show { { title = "Adding up", subtitle = folder, symbol = "sum" } } end
         local all = measure(folder)
         local total, rows = 0, {}

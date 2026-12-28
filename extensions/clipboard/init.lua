@@ -1,6 +1,7 @@
 -- Search and paste what was copied before.
 --
--- "c" shows the texts, pictures and files that were copied, also before a restart. Enter pastes one. Of files only their places are
+-- "c" shows the texts, pictures and files that were copied, also before a restart. Enter pastes one, Shift+Enter
+-- too and stays open for the next. Tab goes on to only the texts, the pictures or the files. Of files only their places are
 -- kept, not what is in them. They stay on this PC, encrypted for
 -- your Windows account. What a password manager marks as private is not kept.
 --
@@ -62,7 +63,7 @@ local function row(entry)
     if line == "" then line = "Only spaces" end
     local address = not picture and not files and #text < 4000 and text:match("^%s*(https?://%S+)%s*$")
     local actions = {
-        { title = "Paste", symbol = "doc.on.clipboard", action = function()
+        { title = "Paste", symbol = "doc.on.clipboard", again = true, action = function()
             restore(entry, title, glint.paste)
         end },
         { title = "Copy", symbol = "doc.on.doc", shortcut = "ctrl+enter", action = function() restore(entry, title) end },
@@ -100,8 +101,11 @@ local function row(entry)
     }
 end
 
+local kinds = { "all", "text", "pictures", "files" }
+local choices = glint.choices { "All", "Text", "Pictures", "Files" }
+
 glint.command("c", about, function(query)
-    local entries = glint.clipboardHistory(query)
+    local entries = glint.clipboardHistory(query, kinds[choices.chosen])
     if not entries then
         return { { title = "The clipboard history cannot be read", subtitle = "Start a new one", symbol = "exclamationmark.triangle",
             confirm = "What was copied before is gone then", action = function() glint.clearClipboard() end } }
@@ -112,9 +116,12 @@ glint.command("c", about, function(query)
         list[#list + 1] = row(entry)
     end
     for _, other in ipairs(others) do rows[#rows + 1] = other end
-    if #rows == 0 and query == "" then
+    if #rows == 0 and query == "" and choices.chosen == 1 then
         rows[1] = records and { title = "Nothing was copied yet", symbol = "clipboard" } or { title = "The clipboard history is off",
             subtitle = "Switch it on in the settings, at Extensions", symbol = "gear", action = function() glint.openSettings() end }
+    elseif #rows == 0 and choices.chosen > 1 then
+        rows[1] = { title = "Nothing of this kind was copied", symbol = "clipboard" }
     end
+    rows.choices = choices
     return rows
 end)

@@ -52,7 +52,12 @@ end)
 - They return rows as data. The launcher draws them, so they all look alike. With `columns` they are tiles, up to 12 beside
   each other; their pictures can be files or https addresses.
 - `choices = { chosen = 1, { title = "RAM", action = ... }, { title = "CPU", action = ... } }` beside the rows of a list shows a control at
-  the right of the field; Tab goes to the next one. The action only notes the choice; the list is then asked again. `kill` is the example.
+  the right of the field; Tab goes to the next one. The action only notes the choice; the list is then asked again.
+  `local choices = glint.choices { "All", "Files", "Folders" }` makes one that notes it itself, in `choices.chosen`, and forgets it when the
+  panel closes. `files` is the example.
+- `again = true` in an action, for what is often done several times: Shift with its key does it too and the panel stays open. The rows stay
+  as they are, and what was typed is selected, so typing goes on to the next. It is among the row's actions as "Paste and Stay
+  Open". `glint.paste` works then too: the window the owner came from gets the keys for a moment. `emoji` is the example.
 - `content = { text = "..." }` or `content = { image = "...", width = 533, height = 113 }` shows the thing itself in the row: up to 3
   lines of a text, or a picture, whole and at most 72 points high. `files = { ... }` gives the icon of files and says when
   they are gone. Such rows are as high as they need. Pictures are read only for rows

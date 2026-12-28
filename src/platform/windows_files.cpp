@@ -6,10 +6,13 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <format>
 #include <functional>
 #include <map>
+#include <mutex>
+#include <ranges>
 #include <set>
 #include <thread>
 #include <utility>
@@ -82,7 +85,7 @@ void FileSearch::forget() {
 
 std::vector<FoundFile> FileSearch::find(
     const std::string& text, const std::vector<std::string>& folders, size_t count, std::stop_token stop,
-    const UsedFiles& used) {
+    const UsedFiles& used, FileKind kind) {
     Names names;
     {
         // Another search that comes while the names are read waits for them here.
@@ -156,6 +159,8 @@ std::vector<FoundFile> FileSearch::find(
             newest = std::max(newest, entry.time);
     const auto look = [&](const FileNames& drive, uint32_t i) {
         const FileNames::Entry& entry = drive.entries[i];
+        if (kind != FileKind::all && (entry.folder != 0) != (kind == FileKind::folders))
+            return;
         const std::string_view name = drive.small(entry);
         int64_t score = 0;
         bool all = true;
@@ -175,7 +180,7 @@ std::vector<FoundFile> FileSearch::find(
                 return;
         }
         if (words.empty()) {
-            if (!entry.folder)
+            if (!entry.folder || kind == FileKind::folders)
                 keep({entry.time, &drive, i});
             return;
         }
@@ -203,6 +208,74 @@ std::vector<FoundFile> FileSearch::find(
         files.push_back({match.names->path(match.index), entry.folder != 0, entry.folder ? 0 : entry.size, entry.time});
     }
     return files;
+}
+
+std::vector<uint64_t> folderSizes(const std::vector<std::string>& folders, std::stop_token stop) {
+    struct Folder {
+        std::wstring path;
+        size_t whose = 0;
+    };
+    std::vector<std::atomic<uint64_t>> sizes(folders.size());
+    std::vector<Folder> open; // the last first, so that they stay few
+    for (size_t i = 0; i < folders.size(); ++i) {
+        std::wstring path = toWide(folders[i]);
+        std::ranges::replace(path, L'/', L'\\');
+        while (path.ends_with(L'\\'))
+            path.pop_back();
+        // One that is itself a link has nothing of its own.
+        WIN32_FIND_DATAW its;
+        if (const HANDLE search = FindFirstFileExW(path.c_str(), FindExInfoBasic, &its, FindExSearchNameMatch, nullptr, 0);
+            search != INVALID_HANDLE_VALUE) {
+            FindClose(search);
+            if (its.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT && IsReparseTagNameSurrogate(its.dwReserved0))
+                continue;
+        }
+        // Otherwise long paths are not found.
+        open.push_back({path.size() > 1 && path[1] == L':' ? L"\\\\?\\" + path : path, i});
+    }
+    std::mutex mutex;
+    std::condition_variable_any wake;
+    size_t busy = 0;
+    const auto work = [&] {
+        std::unique_lock lock(mutex);
+        while (true) {
+            wake.wait(lock, stop, [&] { return !open.empty() || !busy; });
+            if (stop.stop_requested() || open.empty())
+                return;
+            const Folder folder = std::move(open.back());
+            open.pop_back();
+            ++busy;
+            lock.unlock();
+            uint64_t size = 0;
+            std::vector<Folder> below;
+            WIN32_FIND_DATAW found;
+            const HANDLE search = FindFirstFileExW((folder.path + L"\\*").c_str(), FindExInfoBasic, &found,
+                FindExSearchNameMatch, nullptr, FIND_FIRST_EX_LARGE_FETCH);
+            if (search != INVALID_HANDLE_VALUE) {
+                do {
+                    const bool link = found.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT && IsReparseTagNameSurrogate(found.dwReserved0);
+                    if (link || found.dwFileAttributes & (FILE_ATTRIBUTE_OFFLINE | FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS))
+                        continue;
+                    if (!(found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))
+                        size += uint64_t(found.nFileSizeHigh) << 32 | found.nFileSizeLow;
+                    else if (const std::wstring_view name = found.cFileName; name != L"." && name != L"..")
+                        below.push_back({std::format(L"{}\\{}", folder.path, name), folder.whose});
+                } while (!stop.stop_requested() && FindNextFileW(search, &found));
+                FindClose(search);
+            }
+            sizes[folder.whose] += size;
+            lock.lock();
+            open.append_range(below | std::views::as_rvalue);
+            --busy;
+            wake.notify_all();
+        }
+    };
+    {
+        std::vector<std::jthread> threads;
+        for (unsigned i = 0; i < std::clamp(std::thread::hardware_concurrency() / 2, 2u, 8u); ++i)
+            threads.emplace_back(work);
+    }
+    return {sizes.begin(), sizes.end()};
 }
 
 } // namespace launcher

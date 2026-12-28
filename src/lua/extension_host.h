@@ -36,6 +36,7 @@ struct ExtensionAction {
     int function = 0;     // in the extension's Lua state
     bool page = false;    // the function answers the queries of a page of its own
     bool keepsOpen = false;
+    bool again = false; // Shift with its key does it too, and the panel stays for the next one
 };
 
 struct ExtensionPreview {
@@ -164,6 +165,8 @@ public:
         std::function<void(uint64_t query)> answered;
         // An action that keeps the panel open has ended, so rows can be different now.
         std::function<void()> acted;
+        // An action needs the window the owner came from in front, while the panel stays; then no longer. On any thread.
+        std::function<void(bool away)> aside = {};
         std::function<void(Activity)> activity;
         // One asks for the settings window.
         std::function<void()> settings;
@@ -224,8 +227,8 @@ public:
     // Something extensions can wait for has happened: "open", "close" or "choose" with a title.
     void happened(std::string event, std::string about = "");
 
-    // Does an action of a row that is still in use.
-    void run(const ExtensionRow& row, size_t action);
+    // Does an action of a row that is still in use. Again: the panel stays, and the rows are not asked for anew.
+    void run(const ExtensionRow& row, size_t action, bool again = false);
     // Shows its list in another of the ways it offers.
     void choose(const ExtensionRow& row, size_t choice);
 
@@ -279,6 +282,7 @@ private:
         uint64_t query = 0;
         ExtensionAction action;
         std::string typed;
+        bool stays = false; // the panel
     };
     // What waiting work gives back: for a line of output with a function to call, or its end.
     struct Event {
@@ -298,7 +302,7 @@ private:
     // With a text for the function, and also whether it is the path of a folder or program.
     void start(Extension& extension, int function, const std::string* text, uint64_t query, size_t handler,
         bool keepsOpen, std::optional<bool> folder = std::nullopt, const std::vector<std::string>* files = nullptr,
-        bool program = false);
+        bool program = false, bool stays = false);
     // Goes on with a task until it waits or ends.
     void go(uint64_t id, int arguments);
     void finish(uint64_t id);

@@ -27,7 +27,7 @@ glint.command("s", { title = "Snippets", subtitle = "Texts to paste", symbol = "
             if one.name:lower():find(query:lower(), 1, true) then
                 rows[#rows + 1] = { title = one.name, subtitle = one.text:gsub("%s+", " "):sub(1, 200),
                     symbol = "text.quote", preview = one.text, actions = {
-                        { title = "Paste", symbol = "doc.on.clipboard",
+                        { title = "Paste", symbol = "doc.on.clipboard", again = true,
                             action = function() glint.paste(filled(one.text)) end },
                         { title = "Copy", symbol = "doc.on.doc", shortcut = "ctrl+enter",
                             action = function() glint.copy(filled(one.text)) end },

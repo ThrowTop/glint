@@ -1,11 +1,13 @@
 -- Show which repositories have changes, and commit them. Uses git.
 --
 -- "git" shows the repositories in your project folders: what is changed, and what is not pushed or pulled.
+-- Enter shows the commits of one on its website.
 
 local folders = glint.option("folders", { title = "Folders", default = { "C:/custom/code" } })
 
+-- Only looks, so it takes no lock that would be in the way of another git, or stay when this one is ended.
 local function git(folder, ...)
-    local result = glint.execute { program = "git", folder = folder, arguments = { ... } }
+    local result = glint.execute { program = "git", folder = folder, arguments = { "--no-optional-locks", ... } }
     return result and result.code == 0 and result.output or nil
 end
 
@@ -20,22 +22,37 @@ local function act(title, folder, ...)
     end
 end
 
-local function commits(folder)
-    return function(query)
-        local rows = {}
-        for hash, by, age, title in (git(folder, "log", "-60", "--format=%h\t%an\t%ar\t%s") or ""):gmatch("([^\t\r\n]+)\t([^\t]*)\t([^\t]*)\t([^\r\n]*)") do
-            if title:lower():find(query:lower(), 1, true) then
-                rows[#rows + 1] = { title = title, subtitle = by, accessory = age, symbol = "number", actions = {
-                    { title = "Changes", symbol = "text.quote", page = function()
-                        return { { title = title, subtitle = hash, symbol = "number",
-                            preview = { text = (git(folder, "show", "--stat", "-p", hash) or ""):sub(1, 20000), code = true },
-                            action = function() glint.copy(hash) end, actionTitle = "Copy Hash" } }
-                    end },
-                    { title = "Copy Hash", symbol = "doc.on.doc", shortcut = "ctrl+shift+c", action = function() glint.copy(hash) end },
-                } }
-            end
+-- Where it is on the web: "https://github.com/owner/name", and the site's name. Nothing when it is nowhere.
+local function website(folder)
+    local first, origin, remote
+    for line in (glint.readFile(folder .. "\\.git\\config") or ""):gmatch("[^\r\n]+") do
+        remote = line:match('^%s*%[remote "(.-)"%]') or not line:match("^%s*%[") and remote or nil
+        local url = remote and line:match("^%s*url%s*=%s*(.-)%s*$")
+        if url then
+            first = first or url
+            if remote == "origin" then origin = origin or url end
         end
-        return rows
+    end
+    local url = origin or first
+    if not url then return end
+    -- https://host/path, ssh://git@host:22/path or git@host:path
+    local host, path = url:match("^%a+://([^/]+)/(.+)$")
+    if not host then host, path = url:match("^([%w@._-]+):([^\\].*)$") end
+    host = host and host:gsub("^.*@", ""):gsub(":%d+$", "")
+    -- A folder on this PC, or a name from the settings of ssh.
+    if not host or not host:find(".", 1, true) then return end
+    local names = { ["github.com"] = "GitHub", ["gitlab.com"] = "GitLab", ["bitbucket.org"] = "Bitbucket", ["codeberg.org"] = "Codeberg" }
+    return "https://" .. host .. "/" .. path:gsub("/+$", ""):gsub("%.git$", ""), names[host] or host
+end
+
+-- The commits of the branch it has there, or of the usual one while it is not pushed.
+local function commits(folder, site)
+    return function()
+        local branch = (git(folder, "rev-parse", "--abbrev-ref", "@{upstream}") or ""):match("^[^/]+/([^\r\n]+)")
+        local place = site:find("gitlab", 1, true) and "/-/commits" or "/commits"
+        if branch and (site:find("bitbucket", 1, true) or site:find("codeberg", 1, true)) then place = place .. "/branch" end
+        branch = branch and "/" .. branch:gsub("[^%w/._~-]", function(c) return ("%%%02X"):format(c:byte()) end) or ""
+        glint.open(site .. place .. branch)
     end
 end
 
@@ -73,15 +90,21 @@ glint.command("git", { title = "Repositories", subtitle = "What is changed and n
     table.sort(found, function(a, b) return a.time > b.time end)
     local rows = {}
     for i, each in ipairs(found) do
-        rows[i] = { title = each.name, subtitle = "…", file = each.path, symbol = "folder", actions = {
-            { title = "Commits", symbol = "list.bullet", page = commits(each.path) },
+        local site, name = website(each.path)
+        local actions = {
             { title = "Open in the Editor", symbol = "chevron.left.forwardslash.chevron.right", shortcut = "ctrl+enter",
                 action = function() glint.edit(each.path) end },
             { title = "Commit All", symbol = "checkmark.circle", page = commit(each.path) },
             { title = "Pull", symbol = "arrow.down.circle", action = act("Pull", each.path, "pull", "--ff-only") },
             { title = "Push", symbol = "square.and.arrow.up", action = act("Push", each.path, "push") },
             { title = "Fetch", symbol = "arrow.clockwise", action = act("Fetch", each.path, "fetch", "--all") },
-        } }
+        }
+        if site then
+            table.insert(actions, 1, { title = "Commits on " .. name, symbol = "list.bullet", action = commits(each.path, site) })
+            table.insert(actions, 3, { title = "Open on " .. name, symbol = "globe", shortcut = "ctrl+shift+enter",
+                action = function() glint.open(site) end })
+        end
+        rows[i] = { title = each.name, subtitle = "…", file = each.path, symbol = "folder", actions = actions }
     end
     glint.show(rows)
     for i, each in ipairs(found) do

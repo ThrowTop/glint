@@ -33,6 +33,12 @@ int waiting(lua_State* state, LuaWait wait) {
     return 0;
 }
 
+// For what needs the window the owner came from. The panel is only in the way when it stays open.
+StepAside stepAside(lua_State* state) {
+    const Extension& extension = extensionOf(state);
+    return extension.running->stays ? extension.callbacks().aside : StepAside();
+}
+
 constexpr size_t shownEntries = 300; // a list has no more rows
 constexpr char onlyInHandlers[] = "can only be used in a query or an action";
 
@@ -76,12 +82,11 @@ int paste(lua_State* state) {
     luaL_optstring(state, 1, "");
     if (!canWait(state))
         return luaL_error(state, onlyInHandlers);
-    if (!lua_isnoneornil(state, 1) && !copyText(text(state, 1))) {
-        lua_pushboolean(state, false);
-        return 1;
-    }
-    waiting(state, [](std::stop_token stop, const auto&) -> LuaResults {
-        return [done = pasteIntoFront(stop)](lua_State* state) {
+    std::optional<std::string> given;
+    if (!lua_isnoneornil(state, 1))
+        given = text(state, 1);
+    waiting(state, [given = std::move(given), aside = stepAside(state)](std::stop_token stop, const auto&) -> LuaResults {
+        return [done = pasteIntoFront(stop, given ? &*given : nullptr, aside)](lua_State* state) {
             lua_pushboolean(state, done);
             return 1;
         };
@@ -237,11 +242,13 @@ int findFiles(lua_State* state) {
     std::vector<std::string> folders;
     if (lua_istable(state, 3))
         folders = texts(state, 3);
+    constexpr const char* kinds[] = {"all", "files", "folders", nullptr};
+    const auto kind = static_cast<FileKind>(luaL_checkoption(state, 4, "all", kinds));
     waiting(state,
-        [&files = extensionOf(state).files(), used = extensionOf(state).usedFiles(), wanted = text(state, 1), folders = std::move(folders),
+        [&files = extensionOf(state).files(), used = extensionOf(state).usedFiles(), wanted = text(state, 1), folders = std::move(folders), kind,
             count = static_cast<size_t>(std::clamp(count, 1.0, 1000.0))](
             std::stop_token stop, const auto&) -> LuaResults {
-            return [found = files.find(wanted, folders, count, stop, used)](lua_State* state) {
+            return [found = files.find(wanted, folders, count, stop, used, kind)](lua_State* state) {
                 pushFiles(state, found);
                 return 1;
             };
@@ -249,15 +256,38 @@ int findFiles(lua_State* state) {
     return lua_yield(state, 0);
 }
 
+// By path, what lies in each folder and all below it.
+int folderSizesOf(lua_State* state) {
+    luaL_checktype(state, 1, LUA_TTABLE);
+    if (!canWait(state))
+        return luaL_error(state, onlyInHandlers);
+    waiting(state, [folders = texts(state, 1)](std::stop_token stop, const auto&) -> LuaResults {
+        return [folders, sizes = folderSizes(folders, stop)](lua_State* state) {
+            lua_createtable(state, 0, static_cast<int>(folders.size()));
+            for (size_t i = 0; i < folders.size(); ++i) {
+                push(state, folders[i]);
+                lua_pushnumber(state, static_cast<double>(sizes[i]));
+                lua_rawset(state, -3);
+            }
+            return 1;
+        };
+    });
+    return lua_yield(state, 0);
+}
+
 // Gives nothing when it cannot be read.
 int clipboardHistoryOf(lua_State* state) {
     luaL_optstring(state, 1, "");
+    constexpr const char* kinds[] = {"text", "pictures", "files", "all", nullptr};
+    constexpr ClipKind each[] = {ClipKind::text, ClipKind::picture, ClipKind::files};
+    const auto chosen = static_cast<size_t>(luaL_checkoption(state, 2, "all", kinds));
     if (!canWait(state))
         return luaL_error(state, onlyInHandlers);
     waiting(state,
-        [history = extensionOf(state).clipboard(), wanted = lua_isnoneornil(state, 1) ? std::string() : text(state, 1)](
+        [history = extensionOf(state).clipboard(), wanted = lua_isnoneornil(state, 1) ? std::string() : text(state, 1),
+            kind = chosen < std::size(each) ? std::optional(each[chosen]) : std::nullopt](
             std::stop_token, const auto&) -> LuaResults {
-            return [found = history ? history->find(wanted, shownEntries) : std::nullopt](lua_State* state) {
+            return [found = history ? history->find(wanted, shownEntries, kind) : std::nullopt](lua_State* state) {
                 if (!found)
                     return 0;
                 lua_createtable(state, static_cast<int>(found->size()), 0);
@@ -460,8 +490,8 @@ int textInPictureOf(lua_State* state) {
 int selectedTextOf(lua_State* state) {
     if (!canWait(state))
         return luaL_error(state, onlyInHandlers);
-    return waitForText(state, [](std::stop_token stop) -> std::optional<std::string> {
-        std::string found = selectedText(stop);
+    return waitForText(state, [aside = stepAside(state)](std::stop_token stop) -> std::optional<std::string> {
+        std::string found = selectedText(stop, aside);
         return found.empty() ? std::nullopt : std::optional(std::move(found));
     });
 }
@@ -469,8 +499,8 @@ int selectedTextOf(lua_State* state) {
 int selectedFilesOf(lua_State* state) {
     if (!canWait(state))
         return luaL_error(state, onlyInHandlers);
-    waiting(state, [](std::stop_token stop, const auto&) -> LuaResults {
-        return [files = selectedFiles(stop)](lua_State* state) {
+    waiting(state, [aside = stepAside(state)](std::stop_token stop, const auto&) -> LuaResults {
+        return [files = selectedFiles(stop, aside)](lua_State* state) {
             lua_createtable(state, static_cast<int>(files.size()), 0);
             for (int i = 0; const std::string& file : files) {
                 push(state, file);
@@ -484,7 +514,7 @@ int selectedFilesOf(lua_State* state) {
 
 constexpr ApiFunction functions[] = {
     {"paste", paste}, {"wait", wait}, {"fetch", fetch}, {"database", database}, {"execute", execute},
-    {"findFiles", findFiles}, {"clipboardHistory", clipboardHistoryOf}, {"restoreClipboard", restoreClipboard}, {"media", mediaOf},
+    {"findFiles", findFiles}, {"folderSizes", folderSizesOf}, {"clipboardHistory", clipboardHistoryOf}, {"restoreClipboard", restoreClipboard}, {"media", mediaOf},
     {"controlMedia", controlMediaOf}, {"pickColor", pickColorOf}, {"captureRegion", captureRegionOf},
     {"clipboardPicture", clipboardPictureOf}, {"textInPicture", textInPictureOf}, {"selectedText", selectedTextOf},
     {"selectedFiles", selectedFilesOf}, {"processUse", processUseOf}, {"audio", audioOf}, {"setAudio", setAudioOf}};

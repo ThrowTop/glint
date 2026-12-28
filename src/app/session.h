@@ -56,6 +56,7 @@ struct RowAction {
     std::string symbol;   // an SF Symbol
     std::string shortcut; // "ctrl+shift+c"
     size_t index = 0;     // in the extension's row
+    bool again = false;   // the panel stays as it is, for the next one
 };
 
 struct Row {
@@ -103,6 +104,8 @@ public:
         std::function<void(std::string)> openWith;
         // Or shows what can be done with these files, through showFiles.
         std::function<void(std::vector<std::string>)> filesChosen;
+        // The window the owner came from gets the keys while the panel stays open, and gives them back.
+        std::function<void(bool away)> aside = {};
         // What is copied goes into the history, when the extension for it asks. Not for a trial or test: it is the owner's.
         bool listensToClipboard = false;
     };

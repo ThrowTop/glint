@@ -49,7 +49,7 @@ public:
     };
     // The latest first, of these at most so many that are not pinned. The text can be anywhere in them. Nothing when it
     // cannot be read.
-    std::optional<std::vector<Entry>> find(std::string_view text, size_t count);
+    std::optional<std::vector<Entry>> find(std::string_view text, size_t count, std::optional<ClipKind> kind = {});
     // False when it is too large, or cannot be saved.
     bool add(std::string content, ClipKind kind, int64_t time);
     enum class Copied { yes, no, missing };

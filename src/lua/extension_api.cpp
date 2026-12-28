@@ -425,9 +425,19 @@ constexpr ApiFunction api[] = {
     {"fileActions", fileActions}, {"filesActions", filesActions}, {"home", home}, {"on", on},
     {"commands", ExtensionApi::commands}, {"keys", ExtensionApi::keys}, {"showActions", showActionsOf}};
 
-// glint.missing, in Lua because it runs a program and waits for it. Given the table of functions.
-constexpr char missing[] = R"(
+// Those that are written in Lua: glint.missing runs a program and waits for it. Given the table of functions.
+constexpr char inLua[] = R"(
     local glint = ...
+
+    function glint.choices(titles, usual)
+        local all = { chosen = usual or 1 }
+        for i, title in ipairs(titles) do
+            all[i] = { title = title, action = function() all.chosen = i end }
+        end
+        glint.on("close", function() all.chosen = usual or 1 end)
+        return all
+    end
+
     function glint.missing(program, title, id)
         if glint.hasProgram(program) then return end
         return { {
@@ -508,7 +518,7 @@ void ExtensionApi::install(Extension& extension) {
     for (const std::span<const ApiFunction> functions : {std::span<const ApiFunction>(api), systemFunctions(), waitingFunctions()})
         for (const auto& [name, function] : functions)
             add(name, function);
-    if (!luaL_loadbuffer(state, missing, sizeof(missing) - 1, "=glint")) {
+    if (!luaL_loadbuffer(state, inLua, sizeof(inLua) - 1, "=glint")) {
         lua_pushvalue(state, -2);
         lua_call(state, 1, 0);
     } else

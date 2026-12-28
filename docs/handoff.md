@@ -49,13 +49,17 @@ Not tried: Modify with the owner's real editor, and global shortcuts of extensio
   is the private working set, as in Task Manager. Processor and graphics card are measured for half a second (`glint.processUse`), again
   after 10 s at the earliest, and only while `kill` is open.
 - `choices` of a list are a control beside the field, drawn by us (`ChoicesView`), since AUI's segmented `Picker` is not made for glass
-  outside a toolbar. Tab and Shift+Tab, or a click. `kill` and `wg` have it. Seen in trials.
-- `mixer` (`vol spotify 40`) changes the volume per program (owner; HyprWin has only the PC's own). Tested on a sound session of the
-  test's own; not tried on the owner's programs.
-- `wg` has Search, Updates and Installed; `wgu` begins with the updates. Lists were seen; no update, Update All or removal was run.
+  outside a toolbar. Tab and Shift+Tab, or a click. `kill`, `wg`, `c`, `f` and `apps` (Recent and Size only, owner) have it.
+- Shift+Enter pastes and stays open (`again` in an action; owner): emoji, `sym`, `c` and snippets. Tried with real keys on a text field only.
+- `git`: Enter opens the commits on the website (owner: lists of commits here were useless).
+- The symbol of "Commits" flickered for the owner when its actions were opened: for a moment only one of its three lines was there. Not
+  seen in about 40 pictures of that slide in trials, so the cause is not known. Ask whether other symbols do it too.
+- `large` and `apps` count folders themselves (`glint.folderSizes`), without PowerShell. A program's size is without those that
+  lie in its folder, such as the games in Steam's.
+- `mixer` (`vol spotify 40`) changes the volume per program (owner; HyprWin has only the PC's own). The owner uses it.
+- `wg` has Search, Updates and Installed; `wgu` begins with the updates. It works for the owner.
 - The settings window, when led to an extension, shows its name in blue until something else is clicked (owner).
-- Extensions that need a program offer to install it with winget (`glint.missing`; owner): zoxide, yt-dlp, gh, FFmpeg, git and
-  PowerShell 7. gh that is not signed in offers that. The row was seen in a trial; a real installation and the sign-in were not tried.
+- Extensions that need a program offer to install it with winget (`glint.missing`; owner): zoxide, yt-dlp, gh, FFmpeg and git. gh that is not signed in offers that. The row was seen in a trial; a real installation and the sign-in were not tried.
 - "Extension Settings" is among the actions of every command and item (owner), and opens the settings window at that extension.
 - `c` is Glint's own clipboard history; recording and opening it with Super+V through HyprWin work for the owner. Its rows show the text,
   picture or files themselves (`content`). Not tried: pasting copied files into

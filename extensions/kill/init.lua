@@ -15,14 +15,14 @@ local orders = {
     { field = "processor", short = "CPU" },
     { field = "graphics", short = "GPU" },
 }
-local order = 1
 -- How busy each process was, and when that was measured. Both only while the panel is open.
 local use, measured
 
-glint.on("close", function() order, use, measured = 1, nil, nil end)
+glint.on("close", function() use, measured = nil, nil end)
 
-local choices = {}
-for i, each in ipairs(orders) do choices[i] = { title = each.short, action = function() order = i end } end
+local titles = {}
+for i, each in ipairs(orders) do titles[i] = each.short end
+local choices = glint.choices(titles)
 
 local function shown(one, field)
     if field == "memory" then return glint.size(one.memory) end
@@ -31,7 +31,7 @@ end
 
 -- By memory when two are the same, as most do nothing.
 local function sort(list)
-    local field = orders[order].field
+    local field = orders[choices.chosen].field
     table.sort(list, function(a, b)
         if a[field] ~= b[field] then return a[field] > b[field] end
         if a.memory ~= b.memory then return a.memory > b.memory end
@@ -45,7 +45,7 @@ local function finish(processes)
 end
 
 local function rowOf(one, title, first)
-    local says, by = { first }, orders[order]
+    local says, by = { first }, orders[choices.chosen]
     for _, other in ipairs(orders) do
         if other ~= by then says[#says + 1] = other.short .. " " .. shown(one, other.field) end
     end
@@ -79,13 +79,12 @@ local function answer(make)
         local rows = make()
         if #rows == 0 then rows[1] = { title = "Nothing runs with this name", symbol = "questionmark.circle" } end
         rows.choices = choices
-        choices.chosen = order
         return rows
     end
     -- Measured again only after a while, so that rows do not move under the finger at every letter.
     if measured and os.time() - measured < 10 then return rows() end
     -- By memory the rows stay where they are when the rest is known. Otherwise they wait for it.
-    if order == 1 then glint.show(rows()) end
+    if choices.chosen == 1 then glint.show(rows()) end
     use = glint.processUse(0.5)
     measured = os.time()
     return rows()

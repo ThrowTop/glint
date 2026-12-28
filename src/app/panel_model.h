@@ -110,6 +110,8 @@ public:
     void request(Shortcut::Request request);
     void show();
     void hide();
+    // Open, but for a moment the window the owner came from has the keys: an action pastes into it.
+    bool aside() const { return aside_; }
 
     // Read in a body, these run it again when they change.
     const std::vector<Session::Page>& pages() const;
@@ -270,8 +272,8 @@ public:
     aui::ObservationTracked<int> written = 0;
     // Changes whenever the panel is asked for: typing goes to the field then, wherever it went before.
     aui::ObservationTracked<int> asked = 0;
-    // Then all of it is selected, so typing replaces it.
-    bool selectsAll = false;
+    // Then the text from here on is selected, so typing replaces it.
+    std::optional<size_t> selectsFrom;
     // Rows have been awaited for so long that it should show.
     aui::ObservationTracked<bool> busy = false;
 
@@ -287,6 +289,7 @@ private:
     void pick(Shortcut::Request& what);
     void leave();
     void putAway();
+    void stepAside(bool away);
     void open(size_t row, size_t action);
     void watchBusy();
     void watchHeld();
@@ -324,6 +327,8 @@ private:
     int previews_ = 0;
     bool started_ = false;
     bool shown_ = false;
+    bool aside_ = false;
+    void* cameFrom_ = nullptr; // the window that was in front when it opened
     std::unique_ptr<ProcessEnd> asker_; // of the list that is shown
     int picks_ = 0;
     std::vector<Shortcut::Request> asked_; // to run, once what there is to run is known

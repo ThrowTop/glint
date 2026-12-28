@@ -15,6 +15,7 @@
 #include <shlobj.h>
 
 #include <memory>
+#include <mutex>
 
 namespace launcher {
 namespace {
@@ -34,18 +35,26 @@ bool onTaskbar(HWND window) {
 }
 
 // Presses Ctrl and a letter in the window the owner was in, once the launcher has gone from the front.
-bool pressInFront(WORD letter, std::stop_token stop) {
+bool pressInFront(WORD letter, std::stop_token stop, const StepAside& aside) {
     const auto held = [](int key) { return (GetAsyncKeyState(key) & 0x8000) != 0; };
-    const auto ready = [&] {
+    // Keys of the shortcut that chose this would change what the letter means.
+    const auto released = [&] {
+        return !held(VK_SHIFT) && !held(VK_MENU) && !held(VK_CONTROL) && !held(VK_LWIN) && !held(VK_RWIN) && !held(VK_RETURN);
+    };
+    const auto away = [] {
         DWORD process = 0;
         GetWindowThreadProcessId(GetForegroundWindow(), &process);
-        // Keys of the shortcut that chose this would change what the letter means.
-        return process && process != GetCurrentProcessId() && !held(VK_SHIFT) && !held(VK_MENU) && !held(VK_CONTROL) &&
-               !held(VK_LWIN) && !held(VK_RWIN) && !held(VK_RETURN);
+        return process && process != GetCurrentProcessId();
     };
-    for (int waited = 0; !ready(); waited += 10) {
+    bool asked = false;
+    for (int waited = 0; !released() || !away(); waited += 10) {
         if (waited >= 2000 || stop.stop_requested())
             return false;
+        // Not before: a key that is still held would go on there.
+        if (aside && !asked && released()) {
+            asked = true;
+            aside(true);
+        }
         Sleep(10);
     }
     INPUT keys[4] = {};
@@ -133,18 +142,43 @@ std::string clipboardText() {
     return result;
 }
 
-bool pasteIntoFront(std::stop_token stop) { return pressInFront('V', stop); }
+namespace {
+
+// The panel comes back however this ends. A moment later, so that what was pressed does not go to it.
+struct Return {
+    const StepAside& aside;
+    ~Return() {
+        if (!aside)
+            return;
+        Sleep(30);
+        aside(false);
+    }
+};
+
+std::mutex pressing; // what one has copied is pasted before the next copies
+
+} // namespace
+
+bool pasteIntoFront(std::stop_token stop, const std::string* text, const StepAside& aside) {
+    const std::lock_guard lock(pressing);
+    if (text && !copyText(*text))
+        return false;
+    const Return back{aside};
+    return pressInFront('V', stop, aside);
+}
 
 namespace {
 
 // Copies what is selected in the window the owner was in, reads it, and puts back the text or files that were there.
 template <typename Read>
-auto copySelection(std::stop_token stop, const Read& read) -> decltype(read()) {
+auto copySelection(std::stop_token stop, const StepAside& stepAside, const Read& read) -> decltype(read()) {
+    const std::lock_guard lock(pressing);
+    const Return back{stepAside};
     const ClipboardAside aside;
     const std::string text = clipboardText();
     const std::vector<std::string> files = clipboardFiles();
     const DWORD number = GetClipboardSequenceNumber();
-    if (!pressInFront('C', stop))
+    if (!pressInFront('C', stop, stepAside))
         return {};
     for (int waited = 0; GetClipboardSequenceNumber() == number; waited += 10) {
         if (waited >= 700 || stop.stop_requested())
@@ -181,9 +215,11 @@ std::vector<std::string> clipboardFiles() {
     return files;
 }
 
-std::string selectedText(std::stop_token stop) { return copySelection(stop, clipboardText); }
+std::string selectedText(std::stop_token stop, const StepAside& aside) { return copySelection(stop, aside, clipboardText); }
 
-std::vector<std::string> selectedFiles(std::stop_token stop) { return copySelection(stop, clipboardFiles); }
+std::vector<std::string> selectedFiles(std::stop_token stop, const StepAside& aside) {
+    return copySelection(stop, aside, clipboardFiles);
+}
 
 std::string wallpaperFile() {
     wchar_t file[MAX_PATH] = {};

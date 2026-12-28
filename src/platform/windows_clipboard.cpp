@@ -294,7 +294,8 @@ void ClipboardHistory::drop() {
     searched_.clear();
 }
 
-std::optional<std::vector<ClipboardHistory::Entry>> ClipboardHistory::find(std::string_view text, size_t count) {
+std::optional<std::vector<ClipboardHistory::Entry>> ClipboardHistory::find(
+    std::string_view text, size_t count, std::optional<ClipKind> kind) {
     looking_ = true;
     const std::lock_guard lock(mutex_);
     if (!load())
@@ -302,6 +303,8 @@ std::optional<std::vector<ClipboardHistory::Entry>> ClipboardHistory::find(std::
     const std::wstring wanted = smallLetters(text);
     std::vector<Entry> found;
     for (const Clip& clip : clips_->all) {
+        if (kind && clip.kind != *kind)
+            continue;
         const auto [searched, isNew] = searched_.try_emplace(clip.id);
         Searched& its = searched->second;
         if (isNew) {

@@ -125,7 +125,7 @@ Ideas to try when live's turn comes, neither tested:
   and only when nothing begins like the query.
 - The old Control Panel's pages and dialogs are found too, below the settings page of the same name, with the Control Panel's
   icon. Those that only open a page of the settings are left out. Built (`control_panel.cpp`).
-- `apps` lists what is installed, the latest first with its date, to uninstall it, open its folder or copy its path; "Uninstall…" of any program goes there with
+- `apps` lists what is installed, the latest first with its date, or the largest first, to uninstall it, open its folder or copy its path; "Uninstall…" of any program goes there with
   its name. Glint asks once, because some uninstallers begin at once. Built.
 - Manuals, websites and uninstallers that come with programs are below the programs. Built.
 

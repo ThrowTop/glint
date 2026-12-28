@@ -10,6 +10,8 @@
 ---@field query? string Puts this into the field.
 ---@field confirm? boolean|string Asks once more before the action; a text says what it does.
 ---@field keepOpen? boolean The panel stays, and asks again when the action has ended.
+---@field again? boolean For what is often done several times, such as pasting. Shift with its key (Shift+Enter for the first) does it
+---too, and the panel stays: the rows as they are, and what was typed selected, so that typing goes on to the next one.
 ---@field symbol? string An SF Symbol of the launcher's symbols.txt.
 ---@field shortcut? string "ctrl+d", "ctrl+shift+enter", "f2"
 
@@ -62,6 +64,12 @@
 ---@field chosen? integer The one that counts now, from 1.
 ---@field [integer] { title: string, action: fun() } Short titles. The action keeps the choice; the list is asked again after it.
 
+---Choices that keep themselves: `chosen` is the one that counts now, and the usual one again once the panel has closed. Made once,
+---while init.lua runs, and given as `choices` with the rows.
+---@param titles string[]
+---@param usual? integer 1 when left out.
+---@return glint.Choices
+function glint.choices(titles, usual) end
 
 ---@class glint.Item Found by the search like a program.
 ---@field title string
@@ -398,8 +406,15 @@ function glint.list(folder) end
 ---@param text string
 ---@param count? integer 50 when left out, 1000 at most.
 ---@param folders? string[]
+---@param kind? "all"|"files"|"folders"
 ---@return glint.File[]
-function glint.findFiles(text, count, folders) end
+function glint.findFiles(text, count, folders, kind) end
+
+---Waits. How many bytes all that lies in each folder has, by the paths as they were given. What only links elsewhere or is only in
+---the cloud does not count. Large folders take seconds.
+---@param folders string[]
+---@return table<string, number>
+function glint.folderSizes(folders) end
 
 ---@param name "downloads"|"desktop"|"documents"|"pictures"|"videos"|"music"|"home"
 ---@return string?
@@ -470,7 +485,8 @@ function glint.closeWindow(id) end
 ---@return boolean
 function glint.copy(text) end
 
----Waits. Pastes what is on the clipboard, or this text, into the window the owner came from. Not with `keepOpen`.
+---Waits. Pastes what is on the clipboard, or this text, into the window the owner came from. When the
+---panel stays open (`again`, `keepOpen`) that window gets the keys for a moment, and the panel then has them again.
 ---@param text? string
 ---@return boolean
 function glint.paste(text) end
@@ -482,8 +498,9 @@ function glint.clipboard() end
 ---Waits. What was copied, the latest first: 300 at most, and all that are pinned. With a text only those that have it
 ---somewhere. nil when the history cannot be read.
 ---@param text? string
+---@param kind? "all"|"text"|"pictures"|"files"
 ---@return glint.ClipboardEntry[]?
-function glint.clipboardHistory(text) end
+function glint.clipboardHistory(text, kind) end
 
 ---Waits. Puts an entry onto the clipboard again, which also makes it the latest. Files that are gone are left out.
 ---@param id string
@@ -524,7 +541,7 @@ function glint.copyFiles(paths) end
 ---@return string?
 function glint.clipboardPicture() end
 
----Waits. The text selected in the window the owner came from; nil when there is none. Not with `keepOpen`.
+---Waits. The text selected in the window the owner came from; nil when there is none.
 ---@return string?
 function glint.selectedText() end
 

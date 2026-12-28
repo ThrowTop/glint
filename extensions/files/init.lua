@@ -1,7 +1,7 @@
 -- Find files and folders on all drives.
 --
 -- "f name" finds files and folders by name on all drives. A word with a "/" or "\" has to be in the path. Files
--- opened before come first. With the setting for it the normal search has the best few too, from three letters on.
+-- opened before come first. Tab goes on to only files or only folders. With the setting for it the normal search has the best few too, from three letters on.
 --
 -- Those come in below the programs, but above programs that match only badly. The names of all files are then read for
 -- everything that is typed, about 25 MB for 400,000 files while the panel is open.
@@ -32,11 +32,15 @@ end
 
 local folders = glint.option("folders", { title = "Only in", about = "Folders; everywhere when there are none", default = {} })
 
+local kinds = { "all", "files", "folders" }
+local choices = glint.choices { "All", "Files", "Folders" }
+
 glint.command("f", about, function(query)
-    local rows = {}
-    for i, file in ipairs(glint.findFiles(query, 60, folders)) do
+    local rows = { choices = choices }
+    for i, file in ipairs(glint.findFiles(query, 60, folders, kinds[choices.chosen])) do
         rows[i] = rowOf(file)
     end
+    if #rows == 0 then rows[1] = { title = "Nothing has this name", symbol = "magnifyingglass" } end
     return rows
 end)
 
