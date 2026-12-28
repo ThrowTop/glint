@@ -55,8 +55,10 @@ Not tried: Modify with the owner's real editor, and global shortcuts of extensio
   outside a toolbar. Tab and Shift+Tab, or a click. `kill`, `wg`, `c`, `f` and `apps` (Recent and Size only, owner) have it.
 - Shift+Enter pastes and stays open (`again` in an action; owner): emoji, `sym`, `c` and snippets. Shift may stay held for the next one:
   the paste no longer waits for it to be let go, and the held Shift is lifted and pressed again around the Ctrl+key within one `SendInput`
-  so no real key comes between; a held Enter does it once per press, not once per repeat (`doesAgain`). Tried with real keys (single taps)
-  on a text field in round 3; not tried with Shift truly held down.
+  so no real key comes between; a held Enter does it once per press, not once per repeat (`doesAgain`). The grid arrows move the selection
+  while Shift is held too: `Panel::key` strips a `shift+` prefix before the tiles' left/right, so Shift+Left/Right no longer fall through to
+  the field and select its text (owner). Tried with real keys (single taps) on a text field in round 3, and Shift+Right in an offscreen
+  trial; not tried with Shift truly held down.
 - The official emoji picker's no-focus text insertion (`TextInputHost.exe`, TSF4) is not usable by Glint: it is the
   `Windows.UI.Input.Preview.Text` / internal `Windows.Internal.UI.Input.Text` API, gated behind the `foregroundTextAccess` capability
   and a Store-issued Limited Access token. A test build created the objects but the input service kept access at "none" and inserted no

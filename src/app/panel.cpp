@@ -653,11 +653,16 @@ bool Panel::key(const KeyPress& press) {
         return false;
     const bool tiles = model->columns() && reachesEnd();
     const auto& own = model->config().keys;
+    constexpr std::string_view shift = "shift+";
     if (tiles && !own.contains(shortcut)) {
-        if (shortcut == "right")
+        // Shift may be held to keep pasting; the arrows still move the grid, as up and down do.
+        std::string_view direction = shortcut;
+        if (direction.starts_with(shift))
+            direction.remove_prefix(shift.size());
+        if (direction == "right")
             return model->move(1), true;
         // As long as there is one before.
-        if (shortcut == "left" && model->selected.get())
+        if (direction == "left" && model->selected.get())
             return model->move(-1), true;
     }
     // These belong to the text as long as the cursor can go there.
@@ -670,7 +675,6 @@ bool Panel::key(const KeyPress& press) {
     if (model->press(shortcut))
         return true;
     // With Shift too, except for what selects text.
-    constexpr std::string_view shift = "shift+";
     if (own.contains(shortcut) || !shortcut.starts_with(shift))
         return false;
     shortcut.erase(0, shift.size());
