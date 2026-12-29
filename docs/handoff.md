@@ -152,8 +152,9 @@ works. **At the end Glint runs again without `GLINT_DATA`.**
   first film (`C:\custom\media\editing\projects\glint-release`). New films, loops and a mosaic of features, made on the owner's wish on
   2026-12-29 without any old shot: `C:\custom\media\editing\projects\glint-showcase` (its README; the owner has to choose, and says
   whether the covers of games may be public). None of them is in the README yet. Making the repository public, then the first release: `gh workflow run release.yml`. Private until the owner says so; AUI stays private.
-  The whole workflow has passed with `-f publish=false` (30e235a). What came later is not pushed, and `aui.rev` names a commit of
-  AUI that is not on GitHub: both have to be pushed first, with the owner's leave.
+  The whole workflow has passed with `-f publish=false` (a327d8b, version 0.6.1, with AUI 75e395fc; all is pushed up to there).
+  Before the next run both have to be pushed again, AUI at least up to `aui.rev`, with the owner's leave. The secret
+  `INPUTS_DEPLOY_KEY` is no longer used and can be deleted.
 
 ## Queue
 
