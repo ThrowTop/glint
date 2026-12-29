@@ -1,6 +1,7 @@
 #include "app/session_parts.h"
 
 #include "core/calculator.h"
+#include "core/log.h"
 #include "core/store.h"
 #include "lua/config_file.h"
 #include "platform/windows_actions.h"
@@ -92,6 +93,8 @@ void Session::readData() {
     read("history.tsv", loadHistory, history_);
     read("pins.tsv", loadPins, pins_);
     read("settings.lua", loadChoices, choices_);
+    for (const std::string& problem : fileProblems_)
+        log::write(log::Level::warning, "data", problem);
     if (dataAvailable_ && !std::filesystem::exists(folders_.data / L"config.lua", error) && !error)
         replaceFile(folders_.data / L"config.lua", newConfigFile());
     if (dataAvailable_)
@@ -251,6 +254,7 @@ void Session::startExtensions() {
                     post([this, title = std::move(title)] {
                         if (!run(title)) {
                             extensionProblems_.push_back(std::format("There is nothing called \"{}\" to start.", title));
+                            log::write(log::Level::warning, "glint", extensionProblems_.back());
                             callbacks_.changed();
                         }
                     });
@@ -955,8 +959,10 @@ void Session::refresh() {
                     if (choices)
                         choices_ = std::move(*choices);
                     loadConfiguration();
-                    if (!choices && !choices.error().empty())
+                    if (!choices && !choices.error().empty()) {
                         config_.problems.push_back(choices.error());
+                        log::write(log::Level::warning, "settings.lua", choices.error());
+                    }
                     setItems(std::move(indexed_));
                     startExtensions();
                     callbacks_.changed();

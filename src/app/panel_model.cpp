@@ -1,6 +1,7 @@
 #include "app/panel_model.h"
 
 #include "app/keys.h"
+#include "core/log.h"
 #include "lua/config_file.h"
 #include "platform/windows_actions.h"
 #include "platform/windows_desktop.h"
@@ -143,6 +144,20 @@ void PanelModel::restart() {
         NSApplication::terminate();
     else
         MessageBeep(MB_ICONWARNING);
+}
+
+void PanelModel::watchLog(bool on) {
+    if (!on)
+        return log::onWrite({});
+    // Many lines can come at once.
+    log::onWrite([this, alive = std::weak_ptr(alive_), waits = std::make_shared<std::atomic<bool>>(false)] {
+        if (!waits->exchange(true))
+            DispatchQueue::main.asyncAfter(DispatchTime::now() + 0.2, guard(alive, [this, waits] {
+                *waits = false;
+                logged = logged.get() + 1;
+            }));
+    });
+    logged = logged.get() + 1;
 }
 
 void PanelModel::openSettings(std::string extension) {

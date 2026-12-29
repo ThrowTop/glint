@@ -1,5 +1,6 @@
 #include "platform/windows_actions.h"
 
+#include "core/log.h"
 #include "core/store.h"
 #include "platform/windows_environment.h"
 #include "platform/windows_program.h"
@@ -80,7 +81,17 @@ bool execute(const std::wstring& file, const std::wstring& arguments, const wcha
     info.lpParameters = arguments.empty() ? nullptr : arguments.c_str();
     info.lpDirectory = folder.empty() ? nullptr : folder.c_str();
     info.nShow = show;
-    return ShellExecuteExW(&info) != FALSE;
+    if (ShellExecuteExW(&info))
+        return true;
+    // Said here, as whoever asked may not wait for it any more.
+    if (const DWORD error = GetLastError(); error == ERROR_CANCELLED) {
+        log::write(log::Level::info, "open", toUtf8(file) + ": permission was not given");
+    } else {
+        wchar_t reason[512] = L"";
+        FormatMessageW(FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, nullptr, error, 0, reason, 512, nullptr);
+        log::write(log::Level::error, "open", std::format("{} did not open: {} ({})", toUtf8(file), toUtf8(reason), error));
+    }
+    return false;
 }
 
 struct ClipboardPart {

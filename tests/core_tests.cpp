@@ -4,6 +4,7 @@
 #include "core/shown_text.h"
 #include "core/config.h"
 #include "core/hotkey.h"
+#include "core/log.h"
 #include "core/icon_store.h"
 #include "core/search.h"
 #include "core/store.h"
@@ -420,7 +421,40 @@ void testShownPath() {
     expect(shorterPaths("1 of 2 not found · 2 files · several folders", true).empty(), "No path after it");
 }
 
+void testLog() {
+    const std::filesystem::path folder = std::filesystem::temp_directory_path() / "launcher-tests-log";
+    std::filesystem::remove_all(folder);
+    const std::filesystem::path file = folder / "deep" / "glint.log";
+    int told = 0;
+    log::onWrite([&] { ++told; });
+    log::write(log::Level::info, "early", "before there is a file");
+    log::open(file);
+    log::write(log::Level::error, "shell", "it failed\nat line 2\n");
+    log::write(log::Level::error, "shell", "it failed\nat line 2");
+    log::write(log::Level::debug, "aui", "detail");
+    const std::vector<log::Line> all = log::lines();
+    expect(told == 4 && all.size() == 4 && all[0].id < all[3].id, "Every line is kept and told of");
+    expect(all[1].text.ends_with(" error [shell] it failed\nat line 2"), "A line has its level and where it is from");
+    expect(log::problems().ends_with("it failed\nat line 2 (2 times)\n") && !log::problems().contains("detail"),
+        "The same problem is told once, and nothing else is one");
+    const std::string written = readFile(file).value_or("");
+    expect(written.contains("detail") && !written.contains("early") && log::path() == file, "They are in the file, also while it is open");
+
+    log::write(log::Level::info, "long", std::string(7999, 'a') + "\u00E9");
+    expect(log::lines().back().text.ends_with("a\u2026"), "A long text is cut between letters");
+    log::onWrite({});
+    for (int i = 0; i < 300; ++i)
+        log::write(log::Level::info, "much", std::string(7000, 'b'));
+    std::error_code error;
+    expect(std::filesystem::exists(folder / "deep" / "glint.old.log") && std::filesystem::file_size(file, error) < 1'100'000 && told == 5,
+        "The file does not grow without end");
+    log::close();
+    expect(log::path().empty(), "and is let go");
+    std::filesystem::remove_all(folder, error);
+}
+
 int main() {
+    testLog();
     testShownPath();
     testShownText();
     testMatching();

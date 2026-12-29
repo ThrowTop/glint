@@ -33,6 +33,7 @@ end)
   or button. What is changed there goes to `settings.lua`; `config.lua` counts before it.
 - The owner can give a command another keyword, in the box beside the switch or with
   `glint.extension("currency", { keywords = { cc = "money" } })`. The extension does not notice. The window says when another one has it too.
+- `print` and errors, with where they happened, are on the page Log of the settings window, as they come.
 - Modify copies an extension that came with the launcher into the owner's folder, where it counts instead, and opens it in the editor; Revert
   puts the copy into the recycle bin.
 - `preview = { text = "...", code = "lua" }` shows Lua with colors. When the preview opens by itself is a setting: for lists of files

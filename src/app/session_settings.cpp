@@ -1,6 +1,7 @@
 #include "app/session_parts.h"
 
 #include "core/hotkey.h"
+#include "core/log.h"
 #include "core/store.h"
 #include "lua/config_file.h"
 #include "lua/flow_import.h"
@@ -21,7 +22,12 @@
 namespace launcher {
 
 void Session::loadConfiguration() {
+    const std::vector<std::string> before = std::move(config_.problems);
     config_ = loadConfig(folders_.data / L"config.lua", choices_);
+    // It is read again with every setting that is chosen.
+    for (const std::string& problem : config_.problems)
+        if (!std::ranges::contains(before, problem))
+            log::write(log::Level::warning, "config.lua", problem);
     stamp_ = dataStamp();
     tellSettings();
 }

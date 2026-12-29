@@ -2,6 +2,7 @@
 
 // Of the extension host and the functions it gives to Lua.
 
+#include "core/log.h"
 #include "lua/extension_host.h"
 #include "lua/state.h"
 
@@ -39,7 +40,10 @@ public:
     const std::shared_ptr<ClipboardHistory>& clipboard() const { return host.clipboard_; }
     void recordClipboard(ClipLimits limits) const { host.recorded_ = limits; }
     const ExtensionHost::Callbacks& callbacks() const { return host.callbacks_; }
-    void report(std::string_view text) const { host.callbacks_.report(name + ": " + std::string(text)); }
+    void report(std::string_view text, log::Level level = log::Level::error) const {
+        log::write(level, name, text);
+        host.callbacks_.report(name + ": " + std::string(text));
+    }
 
     // Reads the rows on the top of the stack, and keeps their functions for the query. Leaves the stack as it was.
     std::vector<ExtensionRow> readRows(lua_State* state, uint64_t query);

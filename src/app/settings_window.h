@@ -10,7 +10,7 @@ struct SettingsWindow {
         PanelModel* model;
         bool operator==(const Props&) const = default;
     } props;
-    enum class Page { general, look, shortcuts, aliases, extensions };
+    enum class Page { general, look, shortcuts, aliases, extensions, log };
     // The key that is waited for: "hotkey" for the panel's own, "key:" for one in it or "hotkey:" for one everywhere, with
     // the key it replaces and what it does.
     struct Recording {

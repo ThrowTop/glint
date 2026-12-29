@@ -61,6 +61,9 @@ Enter does a row's first action; the right arrow, with the cursor at the end of 
   too, until the window writes the file again.
 - What was copied is in `%LOCALAPPDATA%\glint\clipboard`, never in the data folder, which can be synced, nor in its export. Encrypted for the
   user (DPAPI): an index with short texts, and a file for each picture and long text. Nothing is kept of what a program marks as private.
+- The log is `%LOCALAPPDATA%\glint\glint.log` (`src/core/log.h`; a trial has its own), 1 MB and the one before it as `glint.old.log`: errors and
+  prints of extensions, mistakes in `config.lua`, what did not open or start, and AUI's messages (`AuiLog`). The page Log of the settings shows
+  this run's. It is written only when something happens. Nobody's queries or commands are put there by Glint itself.
 - With the environment variable `GLINT_DATA` another data folder is used, to try things without the owner's history.
 
 ## Shape

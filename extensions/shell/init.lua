@@ -1,6 +1,7 @@
 -- Run a PowerShell command: "> command".
 --
--- "> command" runs a command of PowerShell and shows what it writes. Ctrl+Enter opens a terminal with it.
+-- "> command" runs a command of PowerShell and shows what it writes. Ctrl+Enter opens a terminal with it, and
+-- Ctrl+Shift+Enter runs it as administrator, for "sc stop" and such.
 
 local shell = glint.option("shell", { title = "Shell", choices = { { "pwsh", "PowerShell 7" }, { "powershell", "Windows PowerShell" } }, default = "pwsh" })
 local folder = glint.option("folder", { title = "Folder it runs in", kind = "folder" })
@@ -52,6 +53,72 @@ local function output(command)
     end
 end
 
+-- A program without these rights cannot read what one with them writes. So this one waits at a pipe for the other, which
+-- writes there. Neither the command nor the output is ever in a file, which another program could change on the way.
+local waiting = [==[
+$ErrorActionPreference = 'Stop'
+$utf8 = [Text.UTF8Encoding]::new($false)
+[Console]::InputEncoding = $utf8
+[Console]::OutputEncoding = $utf8
+$name = 'glint-' + [guid]::NewGuid().ToString('N')
+$code = '$name = ''' + $name + '''; $folder = ''' + $PWD.ProviderPath.Replace('''', '''''') + '''; ' + [Console]::In.ReadToEnd()
+$encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($code))
+$pipe = [IO.Pipes.NamedPipeServerStream]::new($name, 'In', 1, 'Byte', 'Asynchronous')
+$wait = $pipe.WaitForConnectionAsync()
+try {
+    $process = Start-Process SHELL -Verb RunAs -WindowStyle Hidden -PassThru -ArgumentList '-NoLogo', '-NoProfile', '-NonInteractive',
+        '-EncodedCommand', $encoded
+} catch {
+    [Console]::Error.WriteLine($_.Exception.Message)
+    exit 1223
+}
+$null = $process.Handle
+while (-not $wait.Wait(200)) { if ($process.HasExited) { exit $process.ExitCode } }
+$reader = [IO.StreamReader]::new($pipe, $utf8)
+while ($null -ne ($line = $reader.ReadLine())) { [Console]::Out.WriteLine($line) }
+$process.WaitForExit()
+exit $process.ExitCode
+]==]
+local elevated = [==[
+$pipe = [IO.Pipes.NamedPipeClientStream]::new('.', $name, 'Out')
+$pipe.Connect(10000)
+$out = [IO.StreamWriter]::new($pipe, [Text.UTF8Encoding]::new($false))
+$out.AutoFlush = $true
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+if ($PSStyle) { $PSStyle.OutputRendering = 'PlainText' }
+Set-Location -LiteralPath $folder
+$Error.Clear()
+$global:LASTEXITCODE = $null
+try { & ([ScriptBlock]::Create($command)) 2>&1 | Out-String -Stream -Width 200 | ForEach-Object { $out.WriteLine($_) } }
+catch { $out.WriteLine($(if ($_.Exception.InnerException) { $_.Exception.InnerException.Message } else { $_.Exception.Message })) }
+$code = if ($null -ne $global:LASTEXITCODE) { $global:LASTEXITCODE } elseif ($Error.Count) { 1 } else { 0 }
+$out.Dispose()
+exit $code
+]==]
+
+local function asAdministrator(command)
+    remember(command)
+    -- The panel closes when Windows asks, so what comes of it is in a pill and a notification.
+    glint.activity { title = command, text = "Waiting for your permission" }
+    local lines = {}
+    local result, problem = glint.execute { program = shell, folder = folder,
+        arguments = { "-NoLogo", "-NoProfile", "-Command", (waiting:gsub("SHELL", shell)) },
+        input = "$command = '" .. command:gsub("'", "''") .. "'\n" .. elevated,
+        line = function(line)
+            if not line:match("%S") or #lines > 5000 then return end
+            lines[#lines + 1] = line
+            glint.activity { text = line, details = table.concat(lines, "\n", math.max(1, #lines - 19)) }
+        end }
+    local good = result and result.code == 0
+    local text
+    if not result then text = problem
+    elseif result.code == 1223 then text = "Not run: permission was not given"
+    elseif not good then text = "Ended with " .. result.code .. (lines[1] and ": " .. lines[#lines] or "")
+    else text = lines[1] or "Done" end
+    glint.activity { text = text, failed = not good, copy = #lines > 0 and table.concat(lines, "\n") or nil }
+    glint.notify(command, text)
+end
+
 local function rowFor(command, subtitle)
     -- One for the page, so what it types there does not run it again.
     local show = output(command)
@@ -68,6 +135,8 @@ local function rowFor(command, subtitle)
                 local there = folder and "Set-Location -LiteralPath '" .. folder:gsub("'", "''") .. "'; " or ""
                 glint.run(shell, { "-NoExit", "-Command", there .. command })
             end },
+            { title = "Run as Administrator", symbol = "lock.shield", shortcut = "ctrl+shift+enter",
+                action = function() asAdministrator(command) end },
             { title = "Change", symbol = "pencil", query = "> " .. command },
         },
     }

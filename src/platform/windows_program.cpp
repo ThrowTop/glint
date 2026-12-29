@@ -1,5 +1,6 @@
 #include "platform/windows_program.h"
 
+#include "core/log.h"
 #include "core/shown_text.h"
 #include "platform/windows_text.h"
 
@@ -134,6 +135,7 @@ ProgramResult runForOutput(
         output.read.reset(); // the terminal ends only when nobody reads any more
         result.errors = GetLastError() == ERROR_FILE_NOT_FOUND ? call.program + " is not installed"
                                                                : call.program + " could not be started";
+        log::write(log::Level::warning, "run", result.errors);
         return result;
     }
     const Handle running(process.hProcess), thread(process.hThread);

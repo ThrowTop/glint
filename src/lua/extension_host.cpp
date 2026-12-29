@@ -20,7 +20,7 @@ namespace launcher {
 using namespace std::chrono_literals;
 
 Extension::Extension(std::string name, const std::filesystem::path& folder, size_t index, ExtensionHost& host)
-    : name(std::move(name)), index(index), host(host), lua(folder, [this](std::string text) { report(text); }) {}
+    : name(std::move(name)), index(index), host(host), lua(folder, [this](std::string text) { report(text, log::Level::info); }) {}
 
 namespace {
 

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 4.3)
 # The version of the next release.
-project(launcher VERSION 0.3.1 LANGUAGES C CXX RC)
+project(launcher VERSION 0.4.0 LANGUAGES C CXX RC)
 
 set(CMAKE_CXX_EXTENSIONS OFF)
 enable_testing()
@@ -15,7 +15,7 @@ endfunction()
 add_library(launcher_core STATIC
     src/core/match.cpp src/core/history.cpp src/core/search.cpp src/core/store.cpp src/core/config.cpp
     src/core/hotkey.cpp src/core/calculator.cpp src/core/icon_store.cpp src/core/clips.cpp src/core/shown_text.cpp src/core/shown_path.cpp
-    src/core/command_line.cpp src/core/pick_list.cpp)
+    src/core/command_line.cpp src/core/pick_list.cpp src/core/log.cpp)
 target_include_directories(launcher_core PUBLIC src)
 launcher_target(launcher_core)
 
@@ -53,7 +53,7 @@ set(AUI_APP_SYMBOL_LISTS "${CMAKE_CURRENT_SOURCE_DIR}/symbols.txt" CACHE STRING 
 add_subdirectory("${LAUNCHER_AUI_DIR}" AppleUIKit EXCLUDE_FROM_ALL)
 
 add_executable(launcher src/app/main.cpp src/app/panel.cpp src/app/panel_model.cpp src/app/pictures.cpp src/app/row_files.cpp
-    src/app/colors.cpp src/app/keys.cpp
+    src/app/colors.cpp src/app/keys.cpp src/app/aui_log.cpp src/app/log_page.cpp
     src/app/settings_window.cpp src/app/glint.rc)
 target_link_libraries(launcher PRIVATE launcher_app AppleUIKit::AppleUIKit AppleUIKit::Syntax)
 target_link_options(launcher PRIVATE -Wl,/SUBSYSTEM:WINDOWS -Wl,/ENTRY:mainCRTStartup)
@@ -61,6 +61,8 @@ launcher_target(launcher)
 set_target_properties(launcher PROPERTIES OUTPUT_NAME glint)
 set_source_files_properties(src/app/glint.rc PROPERTIES COMPILE_DEFINITIONS
     "GLINT_VERSION=${PROJECT_VERSION_MAJOR},${PROJECT_VERSION_MINOR},${PROJECT_VERSION_PATCH},0;GLINT_VERSION_TEXT=\"${PROJECT_VERSION}\"")
+set_source_files_properties(src/app/main.cpp src/app/log_page.cpp PROPERTIES COMPILE_DEFINITIONS
+    "GLINT_VERSION_TEXT=\"${PROJECT_VERSION}\"")
 
 # The extensions that come with the launcher, beside it. Anew each time, so one that was taken out goes there too.
 add_custom_target(launcher_extensions ALL

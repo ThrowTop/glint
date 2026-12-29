@@ -219,6 +219,9 @@ public:
     // Without the shortcut while another one is typed.
     void listen(bool on);
     void redraw() { revision_ = revision_.get() + 1; }
+    // Changes a moment after something came into the log, while that is watched.
+    aui::ObservationTracked<int> logged = 0;
+    void watchLog(bool on);
 
     const Folders& folders() const { return session_.folders(); }
 

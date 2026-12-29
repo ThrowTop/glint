@@ -1,7 +1,10 @@
+#include "app/aui_log.h"
 #include "app/panel.h"
 #include "app/pick.h"
 #include "app/settings_window.h"
+#include "core/log.h"
 #include "platform/windows_command.h"
+#include "platform/windows_folders.h"
 #include "platform/windows_startup.h"
 #include "platform/windows_winrt.h"
 
@@ -57,6 +60,11 @@ int main() {
     if (!launcher::isOnlyLauncher(line))
         return launcher::exitDone;
     launcher::workInHomeFolder();
+    const launcher::Folders folders = launcher::launcherFolders();
+    // A trial has one of its own.
+    launcher::log::open((GetEnvironmentVariableW(L"GLINT_DATA", nullptr, 0) ? folders.data : folders.cache) / L"glint.log");
+    launcher::log::write(launcher::log::Level::info, "glint", "Glint " GLINT_VERSION_TEXT " started");
+    const launcher::AuiLog auiLog;
     launcher::PanelModel panel;
     model = &panel;
     DispatchQueue::main.async([line] {

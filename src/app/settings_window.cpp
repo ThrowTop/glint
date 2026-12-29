@@ -2,6 +2,7 @@
 
 #include "app/colors.h"
 #include "app/keys.h"
+#include "app/log_page.h"
 #include "app/panel.h"
 #include "core/hotkey.h"
 #include "platform/windows_actions.h"
@@ -786,9 +787,14 @@ void SettingsWindow::body() {
                 Label("Shortcuts", {.systemImage = "keyboard"}).tag(Page::shortcuts);
                 Label("Aliases", {.systemImage = "tag"}).tag(Page::aliases);
                 Label("Extensions", {.systemImage = "puzzlepiece.extension"}).tag(Page::extensions);
+                Label("Log", {.systemImage = "text.alignleft"}).tag(Page::log);
             }).navigationSplitViewColumnWidth(200);
         },
         [&] {
+            if (page.get() == Page::log) {
+                View<LogPage>({.model = model});
+                return;
+            }
             VStack({.spacing = 0}, [&] {
                 // It stays while the settings below it scroll.
                 if (page.get() == Page::look)
@@ -805,6 +811,7 @@ void SettingsWindow::body() {
                         case Page::shortcuts: shortcuts(); break;
                         case Page::aliases: aliases(); break;
                         case Page::extensions: extensions(scroll); break;
+                        case Page::log: break;
                         }
                     })
                         .formStyle(FormStyle::Grouped)
@@ -827,6 +834,7 @@ void SettingsWindow::body() {
                          : page.get() == Page::look      ? "Appearance"
                          : page.get() == Page::shortcuts ? "Shortcuts"
                          : page.get() == Page::aliases   ? "Aliases"
+                         : page.get() == Page::log       ? "Log"
                                                          : "Extensions")
         // As in System Settings: so few pages need no button that hides them.
         .toolbar({.removing = ToolbarDefaultItemKind::SidebarToggle})
@@ -841,6 +849,11 @@ void SettingsWindow::body() {
             stopRecording();
             if (now != Page::extensions)
                 led = "";
+        })
+        // The page that shows it takes it from there.
+        .onChange(model->askedExtension.get(), {.initial = true}, [this, model] {
+            if (!model->askedExtension.get().empty())
+                page = Page::extensions;
         })
         .onChange(appearsActive.get(), [this](bool, bool) { stopRecording(); })
         .fileImporter(choosingPlace, {UTType::Folder}, choosePlace)
