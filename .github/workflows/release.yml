@@ -23,6 +23,7 @@ concurrency: release
 
 env:
   LLVM_VERSION: 23.1.7
+  LLVM_SHA256: cd0b22824b56c238f1049d87d62e849469b1cc8e8101b594e1d96d66d12ddbac
   INNO_VERSION: 7.1.1
   INNO_SHA256: 8a5a6711c3766a6e5fb74f280ba0e3551e719ce94538d901fdbd1f8f9920b3f0
 
@@ -90,9 +91,12 @@ jobs:
         run: |
           if (-not (Test-Path C:\LLVM\bin\clang++.exe)) {
             Invoke-WebRequest "https://github.com/llvm/llvm-project/releases/download/llvmorg-$env:LLVM_VERSION/LLVM-$env:LLVM_VERSION-win64.msi" -OutFile "$env:RUNNER_TEMP\llvm.msi"
+            if ((Get-FileHash "$env:RUNNER_TEMP\llvm.msi").Hash -ne $env:LLVM_SHA256) { throw 'It is not the LLVM that was pinned.' }
             $run = Start-Process msiexec.exe -ArgumentList '/i', "`"$env:RUNNER_TEMP\llvm.msi`"", '/qn', '/norestart', 'INSTALL_ROOT=C:\LLVM' -Wait -PassThru
-            if ($run.ExitCode -notin 0, 3010 -or -not (Test-Path C:\LLVM\bin\clang++.exe)) { throw "Installing LLVM failed ($($run.ExitCode))." }
+            if ($run.ExitCode -notin 0, 3010) { throw "Installing LLVM failed ($($run.ExitCode))." }
           }
+          $found = C:\LLVM\bin\clang++.exe --version | Select-Object -First 1
+          if ($found -notlike "*version $env:LLVM_VERSION*") { throw "C:\LLVM has '$found', not $env:LLVM_VERSION." }
           'C:\LLVM\bin' >> $env:GITHUB_PATH
           python -m pip install --disable-pip-version-check cmake==4.4.5 ninja==1.13.0
           if ($LASTEXITCODE) { throw 'Installing CMake and Ninja failed.' }
