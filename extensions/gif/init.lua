@@ -1,6 +1,6 @@
 -- Paste a picture as if it were a GIF, so that Discord can keep it among the favorites.
 --
--- "Paste Picture as GIF" takes the picture or image file that was copied last. Only the name ends in .gif: the picture is not converted.
+-- "Paste Image as GIF" takes the picture or image file that was copied last. Only the name ends in .gif: the picture is not converted.
 -- Give it a key of its own under Shortcuts to do it without opening Glint.
 
 local folder = os.getenv("TEMP") .. "\\glint-gif"
@@ -39,8 +39,8 @@ local function copiedFile()
     if latest and latest.files and #latest.files == 1 and isPicture(latest.files[1]) then return latest.files[1] end
 end
 
-glint.item { title = "Paste Picture as GIF", subtitle = "For the favorites of Discord", symbol = "photo",
-    words = "image favourite favorite discord png clipboard", action = function()
+glint.item { title = "Paste Image as GIF", symbol = "photo",
+    words = "picture favourite favorite discord png clipboard", action = function()
         local file = glint.clipboardPicture() or copiedFile()
         if not file then return glint.notify("There is no picture on the clipboard") end
         paste(file)
