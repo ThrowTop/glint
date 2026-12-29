@@ -90,3 +90,5 @@ foreach(part config environment limit extensions pills waiting session ranking n
     add_test(NAME ${part} COMMAND launcher-app-tests ${part})
     set_tests_properties(${part} PROPERTIES TIMEOUT 20)
 endforeach()
+# It measures one busy thread, which needs a processor for itself: a PC with few has none left beside the others.
+set_tests_properties(processes PROPERTIES RUN_SERIAL TRUE)

@@ -1190,8 +1190,9 @@ void testFiles() {
     expect(search.find("file 12", folders, 100, {}).size() == 13, "It also is after being told to forget");
 
     const auto kinds = [&](std::string_view text, FileKind kind) { return search.find(std::string(text), folders, 1000, {}, {}, kind); };
+    // The folder searched has its whole path as its name: "file 1" is in C:\Users\RUNNER~1\...\files too.
     expect(kinds("folder", FileKind::folders).size() == 10 && kinds("folder", FileKind::files).empty() &&
-               kinds("file", FileKind::files).size() == 300 && kinds("file 1", FileKind::folders).empty(), "Only files or only folders are found");
+               kinds("file", FileKind::files).size() == 300 && kinds("file 123.txt", FileKind::folders).empty(), "Only files or only folders are found");
     expect(kinds("", FileKind::folders).size() == 11, "All folders without a text, with the one that is searched");
 
     const auto large = root / "large";
