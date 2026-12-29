@@ -25,6 +25,9 @@ buttons have no glass of their own (owner): a circle, and light on the pill that
 pressed (`Surface::pressable`). Tried with a made-up player only: its buttons. Not tried: going to a window that is open. In a trial the
 panel is sometimes hidden from the start: it closes for want of the focus, which nothing has on that desktop. Run it again.
 
+The extension `gif` pastes the copied picture as a file whose name ends in .gif, for Discord's favorites (owner). Tried with a made-up clipboard, not in
+Discord.
+
 `> command` has Run as Administrator (Ctrl+Shift+Enter; owner): what it writes comes through a pipe into a pill and a notification, because
 the panel closes when Windows asks. Tried without the elevation only: the real question of Windows was not tried. The page Log in the settings
 is new (owner), made after keetv2's. Its menu "Log File" and Copy Problems were seen but not pressed.

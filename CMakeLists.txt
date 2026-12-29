@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 4.3)
 # The version of the next release.
-project(launcher VERSION 0.5.1 LANGUAGES C CXX RC)
+project(launcher VERSION 0.6.0 LANGUAGES C CXX RC)
 
 set(CMAKE_CXX_EXTENSIONS OFF)
 enable_testing()
