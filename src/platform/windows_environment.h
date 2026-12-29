@@ -12,6 +12,9 @@ struct VariableNameOrder {
 };
 using Environment = std::map<std::wstring, std::wstring, VariableNameOrder>;
 
+// Fills in every %name% that is among them. One that is not stays as it is.
+void expandVariables(Environment& variables);
+
 // The variables as Windows has them now, for a program that is started anew. Empty when they cannot be read.
 Environment windowsEnvironment();
 

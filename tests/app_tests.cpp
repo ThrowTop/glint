@@ -207,6 +207,14 @@ void testEnvironment() {
     const Environment real = windowsEnvironment();
     expect(real.contains(L"path") && real.contains(L"USERPROFILE"), "Windows' variables are read, whatever the case of a name");
 
+    const auto modules = real.find(L"PSModulePath");
+    expect(modules == real.end() || !modules->second.contains(L"%ProgramFiles%"), "with the names in them filled in, as Explorer does");
+    Environment named = {{L"Base", L"C:\\b"}, {L"A", L"%MIDDLE%\\a;%base%;%GONE%;100%"}, {L"Middle", L"%Base%\\m"}, {L"Self", L"%Self%;x"},
+        {L"Odd", L"5%%BASE%"}, {L"One", L"%Two%"}, {L"Two", L"%One%"}};
+    expandVariables(named);
+    expect(named[L"A"] == L"C:\\b\\m\\a;C:\\b;%GONE%;100%" && named[L"Self"] == L"%Self%;x" && named[L"Odd"] == L"5%C:\\b",
+        "A name in a variable is filled in, also one within another, and what is not known stays");
+
     SetEnvironmentVariableW(L"GLINT_DATA", L"C:\\trial");
     SetEnvironmentVariableW(L"GLINT_T_GIVEN", L"given");
     SetEnvironmentVariableW(L"GLINT_T_PATH", L"C:\\old");

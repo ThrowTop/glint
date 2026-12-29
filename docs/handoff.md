@@ -25,6 +25,12 @@ buttons have no glass of their own (owner): a circle, and light on the pill that
 pressed (`Surface::pressable`). Tried with a made-up player only: its buttons. Not tried: going to a window that is open. In a trial the
 panel is sometimes hidden from the start: it closes for want of the focus, which nothing has on that desktop. Run it again.
 
+A friend of the owner: T3 Code opened through Glint 0.3.0 shows no providers, also after a restart; from the Start menu it does (to be confirmed).
+Cause not proven. Found and fixed in 0.3.1: after Restart Glint, and after a change of variables, some kept `%name%` in their values
+(`expandVariables`), which Explorer fills in. If it still happens, `tools/compare-environment.ps1` on their PC shows what T3 was given.
+Glint started from a session of an agent hands that session's variables to all it opens (`docs/plan.md`, Environment, keeps them on purpose):
+start it through Explorer. The owner has been asked whether it should drop them.
+
 The emoji picker (`e`) is taken out (owner, 2026-12-28): Windows' own (Win+.) opens at the caret and inserts without taking the focus,
 which Glint is not allowed to do. `sym` stays, and so does `emojiFont` for emoji in rows. Its list is in git
 (`6d8a6fa:extensions/emoji/emoji.txt`), for a picker in keetv2. Not built, on our advice, which the owner did not object to: reading the selection by UI

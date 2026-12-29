@@ -49,6 +49,30 @@ bool VariableNameOrder::operator()(const std::wstring& a, const std::wstring& b)
     return CompareStringOrdinal(a.c_str(), -1, b.c_str(), -1, TRUE) == CSTR_LESS_THAN;
 }
 
+void expandVariables(Environment& variables) {
+    // What is filled in can have names in it too. Not without end: two can name each other.
+    bool changed = true;
+    for (int round = 0; changed && round < 4; ++round) {
+        changed = false;
+        for (auto& [name, value] : variables) {
+            size_t start = value.find(L'%');
+            while (start != std::wstring::npos) {
+                const size_t end = value.find(L'%', start + 1);
+                if (end == std::wstring::npos)
+                    break;
+                const auto other = variables.find(value.substr(start + 1, end - start - 1));
+                if (other == variables.end() || &other->second == &value) {
+                    start = end; // which can begin the next name
+                    continue;
+                }
+                value.replace(start, end - start + 1, other->second);
+                changed = true;
+                start = value.find(L'%', start + other->second.size());
+            }
+        }
+    }
+}
+
 Environment windowsEnvironment() {
     Environment result;
     HANDLE user = nullptr;
@@ -66,6 +90,8 @@ Environment windowsEnvironment() {
         DestroyEnvironmentBlock(block);
     }
     CloseHandle(user);
+    // Windows leaves some as they are, such as %ProgramFiles% in PSModulePath and %HOMEDRIVE%; Explorer fills them in.
+    expandVariables(result);
     return result;
 }
 

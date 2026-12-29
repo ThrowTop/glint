@@ -1,8 +1,8 @@
 #include "platform/windows_startup.h"
 
-#include <windows.h>
+#include "platform/windows_environment.h"
 
-#include <userenv.h>
+#include <windows.h>
 
 #include <string>
 #include <string_view>
@@ -41,13 +41,11 @@ bool setStartsWithWindows(bool starts) {
 
 bool startLauncher(std::wstring_view arguments) {
     // What is started normally gets the environment of the one that starts it, which can be days old.
-    void* environment = nullptr;
-    HANDLE user = nullptr;
+    std::wstring environment;
     // A trial is one because of its own.
-    if (!GetEnvironmentVariableW(L"GLINT_DATA", nullptr, 0) && OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY | TOKEN_DUPLICATE, &user)) {
-        CreateEnvironmentBlock(&environment, user, FALSE);
-        CloseHandle(user);
-    }
+    if (!GetEnvironmentVariableW(L"GLINT_DATA", nullptr, 0))
+        for (const auto& [name, value] : windowsEnvironment())
+            environment.append(name).append(L"=").append(value).push_back(L'\0');
     std::wstring line = command() + L" " + std::wstring(arguments);
     STARTUPINFOW startup{.cb = sizeof(startup)};
     PROCESS_INFORMATION process{};
@@ -56,10 +54,8 @@ bool startLauncher(std::wstring_view arguments) {
     for (const DWORD own : {CREATE_BREAKAWAY_FROM_JOB, 0}) {
         if (!started)
             started = CreateProcessW(nullptr, line.data(), nullptr, nullptr, FALSE,
-                own | (environment ? CREATE_UNICODE_ENVIRONMENT : 0), environment, nullptr, &startup, &process);
+                own | CREATE_UNICODE_ENVIRONMENT, environment.empty() ? nullptr : environment.data(), nullptr, &startup, &process);
     }
-    if (environment)
-        DestroyEnvironmentBlock(environment);
     if (started) {
         CloseHandle(process.hThread);
         CloseHandle(process.hProcess);
