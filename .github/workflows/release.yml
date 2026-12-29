@@ -22,7 +22,7 @@ permissions:
 concurrency: release
 
 env:
-  LLVM_VERSION: 22.1.8
+  LLVM_VERSION: 23.1.7
   INNO_VERSION: 7.1.1
   INNO_SHA256: 8a5a6711c3766a6e5fb74f280ba0e3551e719ce94538d901fdbd1f8f9920b3f0
 
@@ -89,8 +89,9 @@ jobs:
       - name: Compiler
         run: |
           if (-not (Test-Path C:\LLVM\bin\clang++.exe)) {
-            Invoke-WebRequest "https://github.com/llvm/llvm-project/releases/download/llvmorg-$env:LLVM_VERSION/LLVM-$env:LLVM_VERSION-win64.exe" -OutFile "$env:RUNNER_TEMP\llvm.exe"
-            Start-Process "$env:RUNNER_TEMP\llvm.exe" -ArgumentList '/S', '/D=C:\LLVM' -Wait
+            Invoke-WebRequest "https://github.com/llvm/llvm-project/releases/download/llvmorg-$env:LLVM_VERSION/LLVM-$env:LLVM_VERSION-win64.msi" -OutFile "$env:RUNNER_TEMP\llvm.msi"
+            $run = Start-Process msiexec.exe -ArgumentList '/i', "`"$env:RUNNER_TEMP\llvm.msi`"", '/qn', '/norestart', 'INSTALL_ROOT=C:\LLVM' -Wait -PassThru
+            if ($run.ExitCode -notin 0, 3010 -or -not (Test-Path C:\LLVM\bin\clang++.exe)) { throw "Installing LLVM failed ($($run.ExitCode))." }
           }
           'C:\LLVM\bin' >> $env:GITHUB_PATH
           python -m pip install --disable-pip-version-check cmake==4.4.5 ninja==1.13.0
