@@ -154,7 +154,11 @@ void testConfig() {
     expect(saveChoices(chosen, odd) && loadChoices(chosen) == odd, "Choices are kept");
     expect(loadConfig(chosen).results == 5 && loadConfig(chosen).preview == PreviewSetting::always && !loadConfig(chosen).animations && loadConfig(chosen).extensions["emoji"] == "false",
         "Their file can be config.lua too");
-    expect(saveChoices(chosen, {}) && loadChoices(chosen) == Choices(), "There can be none");
+    bool whole = false;
+    expect(saveChoices(chosen, {}) && loadChoices(chosen, &whole) == Choices() && whole, "There can be none");
+    expect(readFile(chosen)->contains("\n    width = 680,\n") && !readFile(chosen)->contains("    --"), "Every setting is shown, none as a comment");
+    replaceFile(chosen, "glint.settings = { width = 680, results = 5 }");
+    expect(loadChoices(chosen, &whole) == Choices{{"results", "5"}} && !whole, "The usual value is no choice, and a file can lack some");
     expect(loadConfig(root / "config" / "none.lua", settingsOf({})).problems.empty() &&
                settingsOf(loadConfig(root / "config" / "none.lua", settingsOf(config))) == settingsOf(config),
         "Every setting has a text that is read again");
@@ -1484,8 +1488,8 @@ void testWindows() {
     session.choose("results", "5");
     const auto chosen = root / "data" / "settings.lua";
     const std::string written = readFile(chosen).value_or("");
-    expect(written.contains("\n    results = 5,\n") && written.contains("\n    -- width = 680,\n"),
-        "The choices are written as Lua, with the other settings as comments");
+    expect(written.contains("\n    results = 5,\n") && written.contains("\n    width = 680,\n"),
+        "The choices are written as Lua, with all the other settings");
     replaceFile(chosen, "glint.settings { width = 900 }");
     session.refresh();
     loop.runWhile([&] { return session.refreshing(); });

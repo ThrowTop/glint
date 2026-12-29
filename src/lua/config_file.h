@@ -17,8 +17,9 @@ namespace launcher {
 Config loadConfig(const std::filesystem::path& file, const Choices& choices = {});
 
 // settings.lua, which the settings window writes: the same calls as in config.lua, so its lines can be copied there. The
-// error of a file that is not there is empty.
-std::expected<Choices, std::string> loadChoices(const std::filesystem::path& file);
+// error of a file that is not there is empty. It has every setting; those with their usual value are not among the choices.
+// Whole tells whether none is missing in it, as in one of an older version.
+std::expected<Choices, std::string> loadChoices(const std::filesystem::path& file, bool* whole = nullptr);
 bool saveChoices(const std::filesystem::path& file, const Choices& choices);
 
 // Every setting as it is now, by its name in config.lua.

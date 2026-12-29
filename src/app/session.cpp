@@ -92,7 +92,11 @@ void Session::readData() {
     };
     read("history.tsv", loadHistory, history_);
     read("pins.tsv", loadPins, pins_);
-    read("settings.lua", loadChoices, choices_);
+    bool whole = false;
+    read("settings.lua", [&](const std::filesystem::path& file) { return loadChoices(file, &whole); }, choices_);
+    // The first time, and when this version has settings that the file does not show yet.
+    if (!whole && mayWrite("settings.lua"))
+        saveChoices(folders_.data / L"settings.lua", choices_);
     for (const std::string& problem : fileProblems_)
         log::write(log::Level::warning, "data", problem);
     if (dataAvailable_ && !std::filesystem::exists(folders_.data / L"config.lua", error) && !error)

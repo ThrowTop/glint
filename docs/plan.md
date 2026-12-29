@@ -56,8 +56,8 @@ Enter does a row's first action; the right arrow, with the cursor at the end of 
   runs it and looks that no setting is missing.
 - The page Appearance has a sample of the panel (`PanelSample`) above the settings, drawn with the panel's own views (`RowView`, `Surface`).
 - Files open in the editor of `editor` in `config.lua`, or else in the program Windows has for .lua files (`openInEditor`).
-- The settings window writes `settings.lua` beside it, with the calls of `config.lua` and what is not chosen as comments, so
-  lines can be copied over. `config.lua` counts first, and what it sets is gray in the window. An edit of `settings.lua` counts
+- The settings window writes `settings.lua` beside it, with the calls of `config.lua` and every setting (owner), so
+  lines can be copied over. A usual value in it is no choice (`loadChoices`). At the start it is written when a setting is missing in it. `config.lua` counts first, and what it sets is gray in the window. An edit of `settings.lua` counts
   too, until the window writes the file again.
 - What was copied is in `%LOCALAPPDATA%\glint\clipboard`, never in the data folder, which can be synced, nor in its export. Encrypted for the
   user (DPAPI): an index with short texts, and a file for each picture and long text. Nothing is kept of what a program marks as private.

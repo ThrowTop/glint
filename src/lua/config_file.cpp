@@ -435,7 +435,9 @@ Config loadConfig(const std::filesystem::path& file, const Choices& choices) {
     return config;
 }
 
-std::expected<Choices, std::string> loadChoices(const std::filesystem::path& file) {
+std::expected<Choices, std::string> loadChoices(const std::filesystem::path& file, bool* whole) {
+    if (whole)
+        *whole = false;
     std::error_code error;
     if (!std::filesystem::exists(file, error))
         return std::unexpected("");
@@ -445,11 +447,18 @@ std::expected<Choices, std::string> loadChoices(const std::filesystem::path& fil
         {{"alias", chosenAlias}, {"extension", chosenExtension}, {"key", chosenKey}, {"hotkey", chosenHotkey}});
     if (result.outcome != LuaState::Outcome::done)
         return std::unexpected(result.error);
+    const std::map<std::string, std::string> usual = settingsOf({});
+    if (whole)
+        *whole = std::ranges::all_of(usual, [&](const auto& setting) { return choices.contains(setting.first); });
+    std::erase_if(choices, [&](const auto& choice) {
+        const auto same = usual.find(choice.first);
+        return same != usual.end() && same->second == choice.second;
+    });
     return choices;
 }
 
 bool saveChoices(const std::filesystem::path& file, const Choices& choices) {
-    std::string text = "-- What the settings window has chosen. Glint writes this file again after every change there, so what is to stay goes\n"
+    std::string text = "-- Every setting, as the settings window has it. Glint writes this file again after every change there, so what is to stay goes\n"
                        "-- into config.lua: any of these lines can be copied to it, and counts before this file then.\n\n"
                        "glint.settings = {\n";
     std::string more;
@@ -477,17 +486,16 @@ bool saveChoices(const std::filesystem::path& file, const Choices& choices) {
             more += std::format("glint.hotkey({}, {})\n", luaText(name.substr(ofHotkey.size())), writtenUse(value));
         else if (name.starts_with(ofExtension))
             more += std::format("glint.extension({}, {})\n", luaText(name.substr(ofExtension.size())), written(value));
-        else
-            text += std::format("    [{}] = {},\n", luaText(name), written(value));
     }
-    // The names are plain ones, but the file can come from another version.
-    for (const auto& [name, value] : settingsOf({})) {
-        const std::string key = std::format("    [{}] = ", luaText(name));
-        if (const size_t at = text.find(key); at != std::string::npos)
-            text.replace(at, key.size(), std::format("    {} = ", name));
-        else
-            text += std::format("    -- {} = {},\n", name, written(value));
-    }
+    std::map<std::string, std::string> settings = settingsOf({});
+    const std::map<std::string, std::string> known = settings;
+    for (const auto& [name, value] : choices)
+        if (!name.starts_with(ofOption) && !name.starts_with(ofAlias) && !name.starts_with(ofKey) && !name.starts_with(ofHotkey) &&
+            !name.starts_with(ofExtension))
+            settings[name] = value;
+    // The names are plain ones, except for what can come from another version.
+    for (const auto& [name, value] : settings)
+        text += std::format("    {} = {},\n", known.contains(name) ? name : "[" + luaText(name) + "]", written(value));
     text += "}\n";
     if (!more.empty())
         text += "\n" + more;
