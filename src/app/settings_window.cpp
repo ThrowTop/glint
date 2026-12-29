@@ -102,6 +102,46 @@ void SettingsWindow::keyButton(const Recording& key, const std::string& title) {
         .disabled(model->config().written.contains(key.place + key.before));
 }
 
+namespace {
+
+struct NumberRow {
+    const char* title;
+    const char* name;
+    int Config::*value;
+    int from, to, step; // without steps: every whole number, and no marks
+    const char* none = nullptr; // what 0 is called
+    const char* unit = "";
+};
+constexpr NumberRow width{"Width", "width", &Config::width, 480, 1000, 40}, corners{"Corners", "radius", &Config::radius, 0, 24, 2},
+    results{"Rows at most", "results", &Config::results, 4, 14, 1},
+    blur{"Background blur", "blur", &Config::blur, 0, 100, 5, "Off"},
+    position{"Distance from the top", "position", &Config::position, 5, 50, 0, nullptr, "%"};
+
+// A number on a slider that stops at every step. One from the file can lie between them.
+void numberRow(PanelModel* model, const NumberRow* row) {
+    const int now = model->config().*row->value;
+    LabeledContent(row->title, [&] {
+        HStack({.spacing = 10}, [&] {
+            const Binding<double> value([model, row] { return static_cast<double>(model->config().*row->value); },
+                [model, row](double moved) {
+                    if (const int whole = static_cast<int>(std::lround(moved)); whole != model->config().*row->value)
+                        model->chooseSoon(row->name, std::to_string(whole));
+                });
+            const ClosedRange<double> range{static_cast<double>(row->from), static_cast<double>(row->to)};
+            if (row->step)
+                Slider(value, range, row->step).frame({.width = 240});
+            else
+                Slider(value, range, [](bool) {}).frame({.width = 240});
+            Text(row->none && !now ? std::string(row->none) : std::to_string(now) + row->unit)
+                .monospacedDigit()
+                .foregroundStyle(ShapeStyle::Secondary)
+                .frame({.width = 34, .alignment = Alignment::Trailing});
+        });
+    }).disabled(model->config().written.contains(row->name));
+}
+
+} // namespace
+
 void SettingsWindow::general() {
     PanelModel* model = props.model;
     const Config& config = model->config();
@@ -120,6 +160,7 @@ void SettingsWindow::general() {
                 Text("Display with the active window").tag(std::string("active"));
             })
             .disabled(config.written.contains("display"));
+        numberRow(model, &position);
         Toggle("Open at login", Binding<bool>([] { return startsWithWindows(); },
                                     [model](bool starts) {
                                         setStartsWithWindows(starts);
@@ -168,40 +209,6 @@ void SettingsWindow::general() {
     });
 }
 
-namespace {
-
-struct NumberRow {
-    const char* title;
-    const char* name;
-    int Config::*value;
-    int from, to, step;
-    const char* none = nullptr; // what 0 is called
-};
-constexpr NumberRow width{"Width", "width", &Config::width, 480, 1000, 40}, corners{"Corners", "radius", &Config::radius, 0, 24, 2},
-    results{"Rows at most", "results", &Config::results, 4, 14, 1},
-    blur{"Background blur", "blur", &Config::blur, 0, 100, 5, "Off"};
-
-// A number on a slider that stops at every step. One from the file can lie between them.
-void numberRow(PanelModel* model, const NumberRow* row) {
-    const int now = model->config().*row->value;
-    LabeledContent(row->title, [&] {
-        HStack({.spacing = 10}, [&] {
-            Slider(Binding<double>([model, row] { return static_cast<double>(model->config().*row->value); },
-                       [model, row](double moved) {
-                           if (const int whole = static_cast<int>(std::lround(moved)); whole != model->config().*row->value)
-                               model->chooseSoon(row->name, std::to_string(whole));
-                       }),
-                {static_cast<double>(row->from), static_cast<double>(row->to)}, row->step)
-                .frame({.width = 240});
-            Text(row->none && !now ? std::string(row->none) : std::to_string(now))
-                .monospacedDigit()
-                .foregroundStyle(ShapeStyle::Secondary)
-                .frame({.width = 34, .alignment = Alignment::Trailing});
-        });
-    }).disabled(model->config().written.contains(row->name));
-}
-
-} // namespace
 namespace {
 
 struct ColorRow {
@@ -321,23 +328,6 @@ void SettingsWindow::look() {
                 })
                 .popover(choosingFont, {.arrowEdges = Edge::Trailing, .excludePresenter = true}, [this] { fonts(); });
         }).disabled(config.written.contains("font"));
-        LabeledContent(
-            [&] {
-                HStack({.spacing = 8}, [&] {
-                    if (model->chosen("emojiFont") && !config.emojiFont.empty())
-                        Button("Reset", [model] { model->choose("emojiFont", std::nullopt); });
-                    Button("Choose…", [this] { choosingEmoji = true; });
-                });
-            },
-            [&] {
-                Text("Emoji");
-                Text(config.emojiFont.empty() ? std::string("Windows' own, or a font file of yours.")
-                     : emojiProblem.get().empty()
-                         ? toUtf8(std::filesystem::path(toWide(config.emojiFont)).make_preferred().wstring())
-                         : emojiProblem.get() + " Windows' own emoji are used: " + config.emojiFont);
-            })
-            .disabled(config.written.contains("emojiFont"))
-            .onChange(config.emojiFont, {.initial = true}, [this, model] { emojiProblem = model->emojiProblem(); });
     });
     Section("Colors", [&] {
         if (config.glass != GlassSetting::none)
@@ -858,10 +848,6 @@ void SettingsWindow::body() {
         .onChange(appearsActive.get(), [this](bool, bool) { stopRecording(); })
         .fileImporter(choosingPlace, {UTType::Folder}, choosePlace)
         .fileImporter(choosingFile, {UTType::Item}, choosePlace)
-        .fileImporter(choosingEmoji, {UTType::Item}, [model](const aui::Result<URL>& result) {
-            if (const URL* const chosen = result.success())
-                model->choose("emojiFont", std::string(chosen->path()));
-        })
         .fileImporter(choosingFolder, {UTType::Folder}, [this, model](const aui::Result<URL>& result) {
             const URL* const folder = result.success();
             if (!folder)

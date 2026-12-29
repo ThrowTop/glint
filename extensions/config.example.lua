@@ -7,7 +7,6 @@ glint.settings = {
     results = 8,              -- rows at most, 1 to 20
     glass = "static",         -- or "none"
     font = "JetBrainsMono NF", -- any installed font, by the name of its family
-    emojiFont = "C:/Fonts/emoji.ttf", -- a font file for the emoji, in color as pictures or shapes; without it Windows' own
     tint = "#3050a073",       -- a color for the glass; the last two digits say how much of it
     appearance = "auto",      -- or "light", "dark"
     preview = "auto",         -- when it opens by itself; "always", or "key": only with F1, which opens and closes it at any time
@@ -26,6 +25,7 @@ glint.settings = {
     border = "#ffffff20",
     remember = 0,             -- for how many seconds after closing the query is still there
     display = "main",         -- or "pointer", "active": where the pointer or the active window is
+    position = 20,            -- how far down the panel is, in percent of the display's height, 5 to 50
     editor = "code",          -- otherwise the program Windows opens .lua files with
 }
 

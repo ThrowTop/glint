@@ -29,8 +29,6 @@ struct SettingsWindow {
     aui::State<std::string> wanted; // in the extensions
     aui::State<bool> choosingFont = false;
     aui::State<std::string> wantedFont;
-    aui::State<bool> choosingEmoji = false;
-    aui::State<std::string> emojiProblem; // of the chosen file
     aui::FocusState<bool> findingFont;
     aui::State<std::string> expanded; // the extension whose settings are shown
     aui::State<std::string> led; // the one that the panel led to, until another is looked at

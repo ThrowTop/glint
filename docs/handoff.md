@@ -36,7 +36,7 @@ Glint started from a session of an agent hands that session's variables to all i
 start it through Explorer. The owner has been asked whether it should drop them.
 
 The emoji picker (`e`) is taken out (owner, 2026-12-28): Windows' own (Win+.) opens at the caret and inserts without taking the focus,
-which Glint is not allowed to do. `sym` stays, and so does `emojiFont` for emoji in rows. Its list is in git
+which Glint is not allowed to do. `sym` stays. The setting `emojiFont` is gone too (owner, 2026-12-29). The picker's list is in git
 (`6d8a6fa:extensions/emoji/emoji.txt`), for a picker in keetv2. Not built, on our advice, which the owner did not object to: reading the selection by UI
 Automation, typing text with `KEYEVENTF_UNICODE`, and a TSF client for AUI's text field.
 

@@ -161,12 +161,10 @@ void testConfig() {
     replaceFile(chosen, "glint.settings {");
     expect(!loadChoices(chosen) && !loadChoices(chosen).error().empty() && loadChoices(root / "none.lua").error().empty(),
         "A mistake in it is told");
-    replaceFile(file, "glint.settings = { emojiFont = 'emoji.ttf' }");
-    expect(loadConfig(file).problems.size() == 1 && loadConfig(file).emojiFont.empty(), "A font file needs its whole path");
-    replaceFile(file, "glint.settings = { emojiFont = 'C:/a b/emoji.ttf' }");
-    expect(loadConfig(file).problems.empty() && loadConfig(file).emojiFont == "C:/a b/emoji.ttf" &&
-               loadConfig(root / "none.lua", {{"emojiFont", "D:\\\u0416.ttf"}}).emojiFont == "D:\\\u0416.ttf",
-        "It can be chosen, and is not looked at yet");
+    expect(settingsOf({}).at("position") == "20" && loadConfig(root / "none.lua", {{"position", "35"}}).position == 35 &&
+               loadConfig(root / "none.lua", {{"position", "80"}}).position == 20,
+        "The panel's place can be chosen, not too far down");
+    expect(loadConfig(root / "none.lua", {{"emojiFont", "C:/emoji.ttf"}}).problems.empty(), "A setting that is gone, chosen once, is no problem");
     replaceFile(root / "config" / "get.lua", R"(
         local json = require("json")
         glint.settings { preview = glint.settings.preview == "auto" and "always" or "key", width = glint.settings().width + 20 }

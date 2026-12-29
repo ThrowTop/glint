@@ -219,7 +219,6 @@ function glint.option(name, option) end
 ---@field secondaryText string|nil
 ---@field border string|nil
 ---@field font string|nil
----@field emojiFont string|nil The path of a font file; Windows' own without it.
 ---@field width integer|nil 480 to 1000
 ---@field density "compact"|"normal"|"large"|nil
 ---@field radius integer|nil 0 to 24
@@ -229,6 +228,7 @@ function glint.option(name, option) end
 ---@field previewText boolean|nil With "auto", in lists with a text or picture.
 ---@field remember integer|nil Seconds.
 ---@field display "main"|"pointer"|"active"|nil
+---@field position integer|nil 5 to 50: how far down the panel is, in percent of the display's height.
 ---@field editor string|nil
 ---@overload fun(): table<string, string|number|boolean> All of them, as a plain table.
 

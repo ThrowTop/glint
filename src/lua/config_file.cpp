@@ -65,16 +65,15 @@ void readSetting(Config& config, std::string_view name, std::string_view value) 
         config.editor = value;
     } else if (name == "font") {
         config.font = value;
-    } else if (name == "emojiFont") {
-        // A whole path: from which folder another one would count is not clear. Whether the file is good the settings say.
-        good = value.empty() || std::filesystem::path(std::u8string(value.begin(), value.end())).is_absolute();
-        if (good)
-            config.emojiFont = value;
     } else if (const auto color = std::ranges::find(colorSettings, name, &ColorSetting::name);
                color != std::end(colorSettings)) {
         good = value.empty() || isColor(value);
         if (good)
             config.*color->color = value;
+    } else if (name == "position") {
+        good = number >= 5 && number <= 50;
+        if (good)
+            config.position = number;
     } else if (name == "width") {
         good = number >= 480 && number <= 1000;
         if (good)
@@ -502,7 +501,6 @@ std::map<std::string, std::string> settingsOf(const Config& config) {
         {"results", std::to_string(config.results)},
         {"glass", config.glass == GlassSetting::none ? "none" : "static"},
         {"font", config.font},
-        {"emojiFont", config.emojiFont},
         {"appearance", config.appearance == AppearanceSetting::light  ? "light"
                        : config.appearance == AppearanceSetting::dark ? "dark"
                                                                       : "auto"},
@@ -513,6 +511,7 @@ std::map<std::string, std::string> settingsOf(const Config& config) {
         {"display", config.display == DisplaySetting::main      ? "main"
                     : config.display == DisplaySetting::pointer ? "pointer"
                                                                 : "active"},
+        {"position", std::to_string(config.position)},
         {"width", std::to_string(config.width)},
         {"density", config.density == DensitySetting::compact ? "compact"
                     : config.density == DensitySetting::large ? "large"

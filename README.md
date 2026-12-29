@@ -101,7 +101,6 @@ The right arrow shows what else can be done with a row: run as administrator, sh
 ## Your look
 
 Color and size of the glass, corners, density and font, with a sample beside the settings. Type `theme` to try one at once.
-Prefer other emoji than those of Windows? Choose any emoji font file you have, in the settings under Appearance.
 
 <div align="center">
 <img src="docs/pictures/looks.webp" width="900" alt="The same search in four looks">

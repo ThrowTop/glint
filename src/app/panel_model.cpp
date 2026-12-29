@@ -76,21 +76,7 @@ PanelModel::PanelModel()
       shortcut_([this, alive = std::weak_ptr(alive_)](Shortcut::Request what) {
           DispatchQueue::main.async(guard(alive, [this, what] { request(what); }));
       }) {
-    useEmojiFont();
     session_.setQuery("");
-}
-
-// Only names the file: AUI opens it when it draws the first emoji.
-void PanelModel::useEmojiFont() {
-    const std::string& file = session_.config().emojiFont;
-    if (file == emojiFont_)
-        return;
-    emojiFont_ = file;
-    NSFontManager::shared().setEmojiFont(file.empty() ? URL() : URL::fileURLWithPath(file));
-}
-
-std::string PanelModel::emojiProblem() const {
-    return NSFontManager::shared().emojiFontIsUsable() ? "" : "This file is not there, or not a font with emoji in color.";
 }
 
 void PanelModel::start(bool quietly) {
@@ -480,9 +466,14 @@ void PanelModel::show() {
         cameFrom_ = GetForegroundWindow();
         const NSScreen screen = screenFor(session_.config().display);
         const CGRect area = screen.visibleFrame();
-        const float width = windowSize().width;
-        panel->setFrameTopLeftPoint({std::round(area.origin.x + (area.size.width - width) / 2),
-                                        std::round(area.origin.y + area.size.height * 0.2f) - Look::margin - Look::taskRoom},
+        const CGSize size = windowSize();
+        // All of it stays on the screen: the pills above the panel, and below as many rows as there can be.
+        constexpr float gap = 8;
+        const float whole = size.height - 2 * Look::margin - Look::taskRoom;
+        const float wanted = area.size.height * static_cast<float>(session_.config().position) / 100;
+        const float top = std::max(std::min(wanted, area.size.height - whole - gap), Look::taskRoom + gap);
+        panel->setFrameTopLeftPoint({std::round(area.origin.x + (area.size.width - size.width) / 2),
+                                        std::round(area.origin.y + top) - Look::margin - Look::taskRoom},
             screen);
     }
     shown_ = true;
@@ -600,7 +591,6 @@ void PanelModel::putAway() {
 }
 
 void PanelModel::changed() {
-    useEmojiFont();
     if (const CGSize size = windowSize(); size.width != size_.width || size.height != size_.height) {
         size_ = size;
         if (const auto panel = window())

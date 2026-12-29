@@ -86,7 +86,6 @@ struct Config {
     int results = 8;
     GlassSetting glass = GlassSetting::fixed;
     std::string font; // a family; empty for the system's
-    std::string emojiFont; // a file; empty for Windows' own
     // Colors, "#rrggbb" or "#rrggbbaa"; empty for the usual ones. Glass has only the tint and the highlighted row's; the
     // others are for the panel without it.
     std::string tint, highlight, highlightText, background, text, secondaryText, border;
@@ -96,6 +95,7 @@ struct Config {
     bool previewText = false; // and those with a text or picture of their own
     bool animations = true;
     DisplaySetting display = DisplaySetting::main;
+    int position = 20; // of the panel's top, in hundredths of the display's height from above
     int width = 680;
     DensitySetting density = DensitySetting::normal;
     int radius = 14;       // of the highlighted row; the panel's own follows from it
