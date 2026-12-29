@@ -49,8 +49,6 @@ Ctrl+G with nothing typed or selected just closes, and the row "Search Google" s
 
 Still to adopt from AUI's `docs/aui-changes.md`: `71133fcb` (graphics memory freed when the last window hides; it is in the build). Check
 with `shots` that graphics memory falls when the panel closes, ideally on the laptop's Iris Xe, then take our name out there.
-And `c8a53308`: the symbols are in AUI now, so `.github/workflows/release.yml` needs `keetv2-build-inputs`, its key and
-`AUI_SF_SYMBOLS_EXPORT` no longer (and `docs/plan.md`, Releases).
 
 The command line for other programs is built: `--query`, `--toggle`, `--run` and `--pick` (`docs/command-line.md`). The owner has not used
 `--toggle`, `--run` and `--pick` yet. `./dev.ps1 test` has it in the parts `start`, `handover` and `pick`; `{run ...}` of the trial starts a list there.

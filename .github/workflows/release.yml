@@ -1,7 +1,7 @@
 # Builds, tests and publishes the version in CMakeLists.txt: `gh workflow run release.yml`.
 #
-# By hand only, never for a pull request: it can read AppleUIKit, which is not public yet, with two deploy keys that only
-# read. Nothing of that source goes into the log, an artifact or a cache, as anybody can read those here.
+# By hand only, never for a pull request: it can read AppleUIKit, which is not public yet, with a deploy key that only
+# reads. Nothing of that source goes into the log, an artifact or a cache, as anybody can read those here.
 name: Release
 
 on:
@@ -60,10 +60,9 @@ jobs:
       - name: AppleUIKit
         env:
           AUI_KEY: ${{ secrets.APPLEUIKIT_DEPLOY_KEY }}
-          INPUTS_KEY: ${{ secrets.INPUTS_DEPLOY_KEY }}
         run: |
           git config --global core.autocrlf false
-          function Get-Source([string]$Repository, [string]$Key, [string]$Ref, [string]$Path, [switch]$Lfs) {
+          function Get-Source([string]$Repository, [string]$Key, [string]$Ref, [string]$Path) {
             $file = Join-Path $env:RUNNER_TEMP ([IO.Path]::GetRandomFileName())
             [IO.File]::WriteAllText($file, ($Key -replace "`r", '').TrimEnd() + "`n")
             $env:GIT_SSH_COMMAND = "ssh -i '$($file.Replace('\', '/'))' -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
@@ -71,7 +70,6 @@ jobs:
               New-Item -ItemType Directory -Force -Path $Path | Out-Null
               git -C $Path init -q
               git -C $Path remote add origin "git@github.com:$Repository.git"
-              if ($Lfs) { git -C $Path lfs install --local --skip-repo | Out-Null }
               git -C $Path fetch -q --depth=1 origin $Ref
               if ($LASTEXITCODE) { throw "$Repository $Ref cannot be fetched. Is it pushed?" }
               git -C $Path checkout -q FETCH_HEAD
@@ -81,7 +79,6 @@ jobs:
             }
           }
           Get-Source ThrowTop/AppleUIKit $env:AUI_KEY (Get-Content aui.rev -Raw).Trim() 'C:\custom\code\AppleUIKit'
-          Get-Source ThrowTop/keetv2-build-inputs $env:INPUTS_KEY main 'C:\custom\code\macos27-research' -Lfs
 
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -112,7 +109,7 @@ jobs:
 
       - name: Configure
         run: |
-          ./dev.ps1 configure -CMakeArgument '-DAUI_SF_SYMBOLS_EXPORT=C:/custom/code/macos27-research/sf-symbols/public-attributes-v2.jsonl.gz'
+          ./dev.ps1 configure
           if ($LASTEXITCODE) { throw 'Configuring failed.' }
       - name: Build, test and pack
         run: |

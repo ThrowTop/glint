@@ -141,7 +141,7 @@ Used daily and therefore needed to replace Flow: programs, aliases, ending a pro
   build from here, and starts the new one. Open at login is offered the first time only; later the settings say it.
 - `.github/workflows/release.yml`, started by hand, builds the version of `CMakeLists.txt` and publishes it here; there is no
   repository for releases. It takes AUI at the commit in `aui.rev`, which `dev.ps1` writes, so that commit has to be pushed.
-- It reads AUI and `keetv2-build-inputs` (the symbols) with two read-only deploy keys, secrets of this repository. The log, the
+- It reads AUI, which has the symbols too, with a read-only deploy key, a secret of this repository. The log, the
   artifacts and the cache are public once the repository is: `dev.ps1` shows no code of AUI there.
 - Not signed. Glint does not look for updates itself.
 
