@@ -9,6 +9,7 @@
 #include "lua/state.h"
 #include "platform/windows_actions.h"
 #include "platform/windows_apps.h"
+#include "platform/windows_autostart.h"
 #include "platform/windows_audio.h"
 #include "platform/windows_clipboard.h"
 #include "platform/windows_database.h"
@@ -1444,6 +1445,46 @@ void testApps() {
     expect(host.ask("apps zzqxj").size() == 1, "or says that there is none");
 }
 
+// What starts with Windows is only read, and one value of our own is put there for a moment.
+void testAutostart() {
+    constexpr const wchar_t* run = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+    constexpr const wchar_t* approved = L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run";
+    constexpr const wchar_t* name = L"glint test entry";
+    struct Remove {
+        ~Remove() {
+            RegDeleteKeyValueW(HKEY_CURRENT_USER, run, name);
+            RegDeleteKeyValueW(HKEY_CURRENT_USER, approved, name);
+        }
+    } remove;
+    const std::wstring command = L"\"%SystemRoot%\\no such program.exe\" --quiet";
+    // 2020-01-01. Off from the start, so nothing would start it.
+    const uint64_t ticks = (1577836800ull + 11644473600ull) * 10000000ull;
+    BYTE state[12] = {3};
+    memcpy(state + 4, &ticks, 8);
+    RegSetKeyValueW(HKEY_CURRENT_USER, approved, name, REG_BINARY, state, sizeof(state));
+    RegSetKeyValueW(HKEY_CURRENT_USER, run, name, REG_EXPAND_SZ, command.c_str(), static_cast<DWORD>((command.size() + 1) * sizeof(wchar_t)));
+    const auto find = [&] {
+        const auto start = std::chrono::steady_clock::now();
+        const std::vector<StartupEntry> all = startupEntries();
+        std::println("{} start with Windows, read in {:.0f} ms", all.size(), seconds(start) * 1000);
+        const auto found = std::ranges::find(all, "glint test entry", &StartupEntry::name);
+        return found == all.end() ? StartupEntry() : *found;
+    };
+    const StartupEntry entry = find();
+    expect(entry.place == "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run" && entry.kind == StartupEntry::Kind::registry && !entry.everyone,
+        "What starts with Windows says where that is written");
+    expect(!entry.on && entry.since == 1577836800, "and that it is switched off, since when");
+    expect(entry.missing && entry.program.ends_with("\\no such program.exe") && !entry.program.contains('%') && entry.command.contains('%'),
+        "and that its program is gone");
+
+    Host host({LAUNCHER_EXTENSIONS});
+    auto rows = host.ask("startup glint test entry");
+    expect(rows.size() == 2 && host.reports().empty() && rows[0].accessory == "Registry · Off" && rows[0].opensPreview == false &&
+               std::ranges::contains(rows[0].preview.facts, std::pair<std::string, std::string>("Starts", "No, off since 2020-01-01")),
+        "The extension shows it, and opens no preview by itself");
+    expect(rows[0].actions.size() == 4 && rows[0].actions[1].title == "Start with Windows", "It can be switched on");
+}
+
 // The extension that comes with the launcher, against a copy of this program under a name of its own.
 void testKill() {
     std::wstring self(32768, L'\0');
@@ -2537,7 +2578,7 @@ int main(int count, char** arguments) {
     constexpr std::pair<std::string_view, void (*)()> parts[] = {{"config", testConfig}, {"environment", testEnvironment}, {"limit", testTimeLimit},
         {"extensions", testExtensions}, {"pills", testPills}, {"waiting", testWaiting}, {"session", testSession}, {"opening", testOpening}, {"ranking", testRanking}, {"nofiles", testWithoutFiles}, {"pages", testPages}, {"keys", testKeys},
         {"options", testOptions}, {"bundled", testBundled}, {"define", testDefine},
-        {"files", testFiles}, {"names", testSavedNames}, {"command", testCommandLine}, {"database", testDatabase}, {"processes", testProcesses}, {"audio", testAudio}, {"apps", testApps},
+        {"files", testFiles}, {"names", testSavedNames}, {"command", testCommandLine}, {"database", testDatabase}, {"processes", testProcesses}, {"audio", testAudio}, {"apps", testApps}, {"autostart", testAutostart},
         {"kill", testKill}, {"folder", testDataFolder}, {"windows", testWindows}, {"clipboard", testClipboard}, {"loan", testLoan}, {"start", testStart}, {"handover", testHandover}, {"pick", testPick}};
     const std::string_view name = count == 2 ? arguments[1] : "";
     // What the kill part starts and ends.

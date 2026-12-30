@@ -1,5 +1,6 @@
 #include "app/settings_window.h"
 
+#include "BuildInfo.h"
 #include "app/colors.h"
 #include "app/keys.h"
 #include "app/log_page.h"
@@ -205,6 +206,13 @@ void SettingsWindow::general() {
                 Text("Everything as one file");
                 Text(exported.get().empty() ? "Settings, extensions and history as a zip. Unpacked, it can be chosen as the folder."
                                             : exported.get());
+            });
+    });
+    Section("About", [&] {
+        LabeledContent([] { Button("Copy", [] { copyText("Glint " GLINT_BUILD_TEXT); }); },
+            [] {
+                Text("Version " GLINT_VERSION_TEXT);
+                Text("Glint " GLINT_COMMIT ", AppleUIKit " GLINT_AUI_COMMIT);
             });
     });
 }

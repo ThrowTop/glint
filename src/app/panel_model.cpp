@@ -823,7 +823,9 @@ const Shown* PanelModel::preview() {
 
     const ExtensionPreview& given = row->extension.preview;
     const std::string file = !given.file.empty() ? given.file : given.text.empty() ? row->item.path : "";
-    const std::string key = std::format("{}\n{}\n{}\n{}", row->title, row->subtitle, file, given.text);
+    std::string key = std::format("{}\n{}\n{}\n{}", row->title, row->subtitle, file, given.text);
+    for (const auto& [name, value] : given.facts)
+        key += std::format("\n{}\t{}", name, value);
     if (key == preview_.key) {
         if (preview_.icon && !preview_.image)
             preview_.image = icon(*row);
@@ -837,13 +839,16 @@ const Shown* PanelModel::preview() {
         .color = row->color,
         .text = given.text,
         .code = given.code,
-        .lua = given.lua};
+        .lua = given.lua,
+        .facts = given.facts,
+        .given = !given.facts.empty()};
     // Also ends the wait for the row before.
     const int number = ++previews_;
     if (file.empty())
         return &preview_;
     // As many lines as a file nearly always gets, so that nothing moves when they come.
-    preview_.facts = {{"Kind", " "}, {" ", " "}, {"Changed", " "}};
+    if (!preview_.given)
+        preview_.facts = {{"Kind", " "}, {" ", " "}, {"Changed", " "}};
     // Moving through the rows quickly reads only the last one's file.
     DispatchQueue::main.asyncAfter(DispatchTime::now() + 0.05, whileAlive([this, file, number] {
         if (number != previews_ || !shown_)
@@ -862,6 +867,10 @@ const Shown* PanelModel::preview() {
                         [](void* kept) { delete static_cast<std::shared_ptr<const Picture>*>(kept); },
                         new std::shared_ptr<const Picture>(read.picture));
                     preview_.icon = read.icon;
+                }
+                if (preview_.given) {
+                    redraw();
+                    return;
                 }
                 if (!read.text.empty()) {
                     preview_.text = read.text;

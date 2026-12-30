@@ -3,6 +3,7 @@
 #include "platform/windows_actions.h"
 #include "platform/windows_apps.h"
 #include "platform/windows_audio.h"
+#include "platform/windows_autostart.h"
 #include "platform/windows_clipboard.h"
 #include "platform/windows_database.h"
 #include "platform/windows_desktop.h"
@@ -307,6 +308,51 @@ int appsOf(lua_State* state) {
     return lua_yield(state, 0);
 }
 
+int startupEntriesOf(lua_State* state) {
+    if (!canWait(state))
+        return luaL_error(state, onlyInHandlers);
+    waiting(state, [](std::stop_token stop, const auto&) -> LuaResults {
+        return [all = startupEntries(stop)](lua_State* state) {
+            constexpr const char* kinds[] = {"registry", "once", "policy", "folder", "task", "package"};
+            const auto flag = [state](const char* name, bool value) {
+                lua_pushboolean(state, value);
+                lua_setfield(state, -2, name);
+            };
+            const auto number = [state](const char* name, double value) {
+                lua_pushnumber(state, value);
+                lua_setfield(state, -2, name);
+            };
+            lua_createtable(state, static_cast<int>(all.size()), 0);
+            int position = 0;
+            for (const StartupEntry& entry : all) {
+                lua_createtable(state, 0, 20);
+                setField(state, "kind", kinds[static_cast<size_t>(entry.kind)]);
+                setField(state, "name", entry.name);
+                setField(state, "place", entry.place);
+                setField(state, "command", entry.command);
+                setField(state, "program", entry.program);
+                setField(state, "icon", entry.icon);
+                setField(state, "stateKey", entry.stateKey);
+                setField(state, "stateValue", entry.stateValue);
+                setField(state, "description", entry.description);
+                setField(state, "publisher", entry.publisher);
+                setField(state, "version", entry.version);
+                setField(state, "trigger", entry.trigger);
+                flag("everyone", entry.everyone);
+                flag("on", entry.on);
+                flag("missing", entry.missing);
+                flag("elevated", entry.elevated);
+                number("since", static_cast<double>(entry.since));
+                number("lastRun", static_cast<double>(entry.lastRun));
+                number("lastResult", entry.lastResult);
+                lua_rawseti(state, -2, ++position);
+            }
+            return 1;
+        };
+    });
+    return lua_yield(state, 0);
+}
+
 // Gives nothing when it cannot be read.
 int clipboardHistoryOf(lua_State* state) {
     luaL_optstring(state, 1, "");
@@ -564,7 +610,7 @@ int selectedFilesOf(lua_State* state) {
 
 constexpr ApiFunction functions[] = {
     {"paste", paste}, {"wait", wait}, {"fetch", fetch}, {"database", database}, {"execute", execute},
-    {"findFiles", findFiles}, {"folderSizes", folderSizesOf}, {"apps", appsOf}, {"clipboardHistory", clipboardHistoryOf}, {"restoreClipboard", restoreClipboard}, {"media", mediaOf},
+    {"findFiles", findFiles}, {"folderSizes", folderSizesOf}, {"apps", appsOf}, {"startupEntries", startupEntriesOf}, {"clipboardHistory", clipboardHistoryOf}, {"restoreClipboard", restoreClipboard}, {"media", mediaOf},
     {"controlMedia", controlMediaOf}, {"openPlayer", openPlayerOf}, {"pickColor", pickColorOf}, {"captureRegion", captureRegionOf},
     {"clipboardPicture", clipboardPictureOf}, {"textInPicture", textInPictureOf}, {"selectedText", selectedTextOf},
     {"selectedFiles", selectedFilesOf}, {"processUse", processUseOf}, {"audio", audioOf}, {"setAudio", setAudioOf}};

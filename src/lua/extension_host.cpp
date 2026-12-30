@@ -163,6 +163,24 @@ std::vector<ExtensionRow> Extension::readRows(lua_State* state, uint64_t query) 
                 // true, or "lua".
                 const std::string code = stringField(state, "code");
                 row.preview = {filePath("file"), stringField(state, "text"), booleanField(state, "code"), code == "lua", booleanField(state, "open")};
+                lua_pushstring(state, "open");
+                lua_rawget(state, -2);
+                if (lua_isboolean(state, -1) && !lua_toboolean(state, -1))
+                    row.opensPreview = false;
+                lua_pop(state, 1);
+                lua_pushstring(state, "facts");
+                lua_rawget(state, -2);
+                if (lua_istable(state, -1)) {
+                    for (int j = 1; j <= static_cast<int>(std::min<size_t>(lua_objlen(state, -1), 20)); ++j) {
+                        lua_rawgeti(state, -1, j);
+                        if (lua_istable(state, -1)) {
+                            if (std::vector<std::string> fact = texts(state, lua_gettop(state)); fact.size() == 2)
+                                row.preview.facts.emplace_back(std::move(fact[0]), std::move(fact[1]));
+                        }
+                        lua_pop(state, 1);
+                    }
+                }
+                lua_pop(state, 1);
             } else if (lua_isstring(state, -1)) {
                 row.preview.text = lua_tostring(state, -1);
             } else if (lua_isboolean(state, -1)) {

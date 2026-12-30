@@ -99,7 +99,7 @@ Not tried: Modify with the owner's real editor, and global shortcuts of extensio
   text) still just presses Ctrl+V. The 90 ms for the other program to read are a guess: a slow one could paste the old text.
 - Enter hides the panel before the program is opened: with one that took Windows 80 ms, it was gone after 15 ms in a trial instead of 107.
   Not tried with the owner's programs: whether each still comes to the front, above all one that starts slowly, as the panel is no longer in
-  front by then. The Glint in use here is 1.0.0, with AUI 8c08225.
+  front by then. The Glint in use here is 1.1.0, with AUI 8c08225; 1.0.0 is the release.
 - Some icons of files stay away until the panel closes when Windows does not hand them out the first time (5 of 43 in one trial with a
   cold start). It was so before too: `Pictures` does not ask again. Not fixed; the owner has not named it.
 - The official emoji picker's no-focus text insertion (`TextInputHost.exe`, TSF4) is not usable by Glint: it is the
@@ -140,6 +140,15 @@ started on that desktop took all addresses of the PC unseen. Notifications of a 
 
 **Real keys only while a window of ours is in front** (one Escape too many went to the owner's Paint), and not while the owner
 works. **At the end Glint runs again without `GLINT_DATA`.**
+
+- `startup` reads all places itself (`glint.startupEntries`, `windows_autostart.cpp`): registry, startup folders, tasks except Windows'
+  own, Windows apps, and whether Task Manager has them off. Its preview opens with F1 only and shows `facts` (owner). Switching an entry of the
+  user was tried with a made-up one; not tried: what asks for an administrator (all users, tasks), switching a Windows app, and Show in
+  Registry Editor.
+- The version is told with the commits of Glint and AUI (owner): Settings > General > About, the log, Copy Problems, the file's properties
+  (`cmake/BuildInfo.cmake`). A release has `glint.pdb` beside the installer (owner). That part of the workflow has not run yet. The PDB
+  names functions and files of AUI, but has none of its source.
+- Nothing updates Glint by itself: a newer installer does. Not decided whether it should; it may cost nothing while closed.
 
 ## Decided by the owner
 

@@ -46,6 +46,7 @@ struct ExtensionPreview {
     bool code = false; // the text, in a font with equal widths
     bool lua = false;  // and in the colors of Lua
     bool open = false; // by itself, unless the owner has chosen otherwise
+    std::vector<std::pair<std::string, std::string>> facts; // names and values, in place of those of the file
     bool operator==(const ExtensionPreview&) const = default;
 };
 

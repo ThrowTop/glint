@@ -97,6 +97,7 @@ struct Shown {
     std::string text;
     bool code = false, lua = false;
     std::vector<std::pair<std::string, std::string>> facts;
+    bool given = false; // by an extension, and as long as they are
 };
 
 // What the panel shows and what its keys do. Main thread.

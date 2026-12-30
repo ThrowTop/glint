@@ -20,7 +20,8 @@
 ---@field text? string
 ---@field code? boolean|"lua" The text in a font with equal widths; "lua" also gives it colors.
 ---@field open? boolean It opens by itself, unless the owner has set that previews open only with their key, or `preview = false` for
----the extension.
+---the extension. false: only with its key.
+---@field facts? string[][] `{ { "Name", "Value" }, ... }`, 20 at most: lines below the title, in place of the kind, size and time of its file.
 
 ---@class glint.Content A text, a picture or files.
 ---@field text? string Wrapped; blank lines around it and the indentation that all lines have are left out.
@@ -479,6 +480,31 @@ function glint.endProcess(id, name) end
 ---Waits. The installed programs and Windows apps, the latest first.
 ---@return glint.App[]
 function glint.apps() end
+
+---@class glint.StartupEntry
+---@field kind "registry"|"once"|"policy"|"folder"|"task"|"package"
+---@field name string
+---@field place string Where it is written: the registry key, the file in the startup folder, the task's path, or the key of a Windows app.
+---@field command string As it is written there; of a Windows app the name of what it starts.
+---@field program string Its path; empty when it is not known.
+---@field icon string For `iconOf`.
+---@field everyone boolean For all users of the PC.
+---@field on boolean Off is what Task Manager or the Task Scheduler has switched off.
+---@field since number As os.time: when it was switched off; 0 when it is not known.
+---@field stateKey string The registry key and value that keep whether it is on; empty for a task and for what cannot be switched.
+---@field stateValue string
+---@field missing boolean The program is gone.
+---@field description string These three are what the program's file or the app's package says.
+---@field publisher string
+---@field version string
+---@field trigger string Of a task: "At sign-in, after 30 s".
+---@field elevated boolean The task runs as administrator.
+---@field lastRun number As os.time; 0 when the task has never run.
+---@field lastResult number Of the last run; 0 is good.
+
+---Waits. What starts with Windows, except for tasks of Windows itself: what is on first, then by name.
+---@return glint.StartupEntry[]
+function glint.startupEntries() end
 
 ---Starts a program's own uninstaller. Not for a Windows app.
 ---@param id string

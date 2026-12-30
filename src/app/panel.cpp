@@ -970,9 +970,12 @@ void Panel::preview(const Shown& shown, float height) {
                         .foregroundStyle(secondary(look))
                         .lineLimit(2);
                 for (const auto& [name, value] : shown.facts) {
-                    HStack({.spacing = 8}, [&] {
-                        Text(name).foregroundStyle(secondary(look));
-                        Text(value).lineLimit(1).frame({.maxWidth = infinity, .alignment = Alignment::Trailing});
+                    HStack({.alignment = VerticalAlignment::Top, .spacing = 8}, [&] {
+                        Text(name).foregroundStyle(secondary(look)).lineLimit(1).fixedSize();
+                        Text(value)
+                            .lineLimit(shown.given ? 4 : 1)
+                            .multilineTextAlignment(TextAlignment::Trailing)
+                            .frame({.maxWidth = infinity, .alignment = Alignment::Trailing});
                     }).font(face(props.model, 11));
                 }
             });

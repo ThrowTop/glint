@@ -39,6 +39,8 @@ end)
 - `preview = { text = "...", code = "lua" }` shows Lua with colors. When the preview opens by itself is a setting: for lists of files
   unless the owner chose otherwise. `preview = { text = "...", open = true }` asks for it, `preview = false` keeps a row from opening it, and `glint.extension("name", { preview = true })` or
   `false` in `config.lua` decides it for one extension.
+- `preview = { facts = { { "Name", "Value" } }, open = false }` shows lines of your own below the icon and title. `open = false` leaves the
+  preview closed until its key is pressed. `startup` is the example.
 - `confirm = "What it does"` in an action asks once more. `info` is a line below the actions of a row. `glint.size` and `glint.age` write
   sizes and times, so they look the same everywhere.
 - `glint.settings` are the launcher's own: reading a field gives what counts now, writing one changes it as the settings

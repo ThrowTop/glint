@@ -1,3 +1,4 @@
+#include "BuildInfo.h"
 #include "app/aui_log.h"
 #include "app/panel.h"
 #include "app/pick.h"
@@ -63,7 +64,7 @@ int main() {
     const launcher::Folders folders = launcher::launcherFolders();
     // A trial has one of its own.
     launcher::log::open((GetEnvironmentVariableW(L"GLINT_DATA", nullptr, 0) ? folders.data : folders.cache) / L"glint.log");
-    launcher::log::write(launcher::log::Level::info, "glint", "Glint " GLINT_VERSION_TEXT " started");
+    launcher::log::write(launcher::log::Level::info, "glint", "Glint " GLINT_BUILD_TEXT " started");
     const launcher::AuiLog auiLog;
     launcher::PanelModel panel;
     model = &panel;

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 4.3)
 # The version of the next release.
-project(launcher VERSION 1.0.0 LANGUAGES C CXX RC)
+project(launcher VERSION 1.1.0 LANGUAGES C CXX RC)
 
 set(CMAKE_CXX_EXTENSIONS OFF)
 enable_testing()
@@ -8,6 +8,8 @@ enable_testing()
 function(launcher_target name)
     target_compile_features(${name} PRIVATE cxx_std_23)
     target_compile_options(${name} PRIVATE -Wall -Wextra -Wpedantic -Wno-missing-field-initializers)
+    # For the glint.pdb of a release, which gives crashes their names and lines.
+    target_compile_options(${name} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-gcodeview>)
     target_compile_definitions(${name} PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _WIN32_WINNT=0x0A00)
 endfunction()
 
@@ -26,12 +28,13 @@ add_library(launcher_platform STATIC
     src/platform/windows_program.cpp src/platform/windows_preview.cpp src/platform/windows_files.cpp
     src/platform/windows_names.cpp src/platform/windows_winrt.cpp src/platform/windows_web.cpp src/platform/windows_database.cpp
     src/platform/windows_media.cpp src/platform/windows_audio.cpp src/platform/windows_screen.cpp src/platform/windows_apps.cpp
-    src/platform/control_panel.cpp src/platform/windows_clipboard.cpp src/platform/windows_command.cpp)
+    src/platform/control_panel.cpp src/platform/windows_clipboard.cpp src/platform/windows_command.cpp
+    src/platform/windows_autostart.cpp)
 target_link_libraries(launcher_platform PUBLIC launcher_core PRIVATE ole32 shell32 shlwapi propsys uuid user32 gdi32 advapi32
-    dwmapi winhttp winsqlite3 runtimeobject msi windowscodecs cabinet userenv crypt32)
+    dwmapi winhttp winsqlite3 runtimeobject msi windowscodecs cabinet userenv crypt32 version taskschd)
 launcher_target(launcher_platform)
 set_source_files_properties(src/platform/windows_winrt.cpp src/platform/windows_media.cpp
-    src/platform/windows_screen.cpp src/platform/windows_apps.cpp PROPERTIES COMPILE_OPTIONS "-w") # Windows' headers
+    src/platform/windows_screen.cpp src/platform/windows_apps.cpp src/platform/windows_autostart.cpp PROPERTIES COMPILE_OPTIONS "-w") # Windows' headers
 target_compile_options(launcher_platform PRIVATE -Wno-language-extension-token) # __uuidof
 
 include(cmake/LuaJIT.cmake)
@@ -57,12 +60,21 @@ add_executable(launcher src/app/main.cpp src/app/panel.cpp src/app/panel_model.c
     src/app/settings_window.cpp src/app/glint.rc)
 target_link_libraries(launcher PRIVATE launcher_app AppleUIKit::AppleUIKit AppleUIKit::Syntax)
 target_link_options(launcher PRIVATE -Wl,/SUBSYSTEM:WINDOWS -Wl,/ENTRY:mainCRTStartup)
+# Without the folder of this PC in the program, which names its PDB.
+target_link_options(launcher PRIVATE -Wl,/DEBUG,/OPT:REF,/OPT:ICF,/PDBALTPATH:glint.pdb)
 launcher_target(launcher)
 set_target_properties(launcher PROPERTIES OUTPUT_NAME glint)
 set_source_files_properties(src/app/glint.rc PROPERTIES COMPILE_DEFINITIONS
-    "GLINT_VERSION=${PROJECT_VERSION_MAJOR},${PROJECT_VERSION_MINOR},${PROJECT_VERSION_PATCH},0;GLINT_VERSION_TEXT=\"${PROJECT_VERSION}\"")
-set_source_files_properties(src/app/main.cpp src/app/log_page.cpp PROPERTIES COMPILE_DEFINITIONS
-    "GLINT_VERSION_TEXT=\"${PROJECT_VERSION}\"")
+    "GLINT_VERSION=${PROJECT_VERSION_MAJOR},${PROJECT_VERSION_MINOR},${PROJECT_VERSION_PATCH},0")
+set(LAUNCHER_BUILD_INFO "${CMAKE_CURRENT_BINARY_DIR}/generated/BuildInfo.h")
+add_custom_target(launcher_build_info
+    COMMAND "${CMAKE_COMMAND}" "-DREPO=${CMAKE_CURRENT_SOURCE_DIR}" "-DAUI_DIR=${LAUNCHER_AUI_DIR}"
+        "-DVERSION=${PROJECT_VERSION}" "-DOUT=${LAUNCHER_BUILD_INFO}" -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/BuildInfo.cmake"
+    BYPRODUCTS "${LAUNCHER_BUILD_INFO}"
+    VERBATIM)
+add_dependencies(launcher launcher_build_info)
+target_include_directories(launcher PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
+set_source_files_properties(src/app/glint.rc PROPERTIES OBJECT_DEPENDS "${LAUNCHER_BUILD_INFO}")
 
 # The extensions that come with the launcher, beside it. Anew each time, so one that was taken out goes there too.
 add_custom_target(launcher_extensions ALL
@@ -86,7 +98,7 @@ target_compile_definitions(launcher-app-tests PRIVATE LAUNCHER_EXTENSIONS="${CMA
 add_test(NAME core COMMAND launcher-core-tests)
 set_tests_properties(core PROPERTIES TIMEOUT 20)
 # Each part in a process of its own, so ctest runs them at the same time.
-foreach(part config environment limit extensions pills waiting session opening ranking nofiles pages keys options bundled define files names command database processes audio apps kill folder windows clipboard loan start handover pick)
+foreach(part config environment limit extensions pills waiting session opening ranking nofiles pages keys options bundled define files names command database processes audio apps autostart kill folder windows clipboard loan start handover pick)
     add_test(NAME ${part} COMMAND launcher-app-tests ${part})
     set_tests_properties(${part} PROPERTIES TIMEOUT 20)
 endforeach()

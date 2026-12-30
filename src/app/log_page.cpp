@@ -1,4 +1,5 @@
 #include "app/log_page.h"
+#include "BuildInfo.h"
 
 #include "core/store.h"
 #include "lua/state.h"
@@ -34,7 +35,7 @@ void LogPage::body() {
                 Button("Copy Problems", [this] {
                     const std::string problems = log::problems();
                     copyText(std::format(
-                        "Glint {}\n{}", GLINT_VERSION_TEXT, problems.empty() ? "No warnings or errors.\n" : problems));
+                        "Glint {}\n{}", GLINT_BUILD_TEXT, problems.empty() ? "No warnings or errors.\n" : problems));
                     said = "The warnings and errors are copied.";
                 });
                 Menu("Log File",

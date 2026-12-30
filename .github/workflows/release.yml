@@ -119,7 +119,9 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Glint-${{ steps.version.outputs.version }}
-          path: build/dist/Glint-${{ steps.version.outputs.version }}-Setup.exe
+          path: |
+            build/dist/Glint-${{ steps.version.outputs.version }}-Setup.exe
+            build/release/.work/glint.pdb
 
       - name: Publish
         if: inputs.publish
@@ -128,7 +130,7 @@ jobs:
           NOTES: ${{ inputs.notes }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          $text = "$env:NOTES`n`nDownload **Glint-$env:VERSION-Setup.exe** and start it. It is not signed yet, so Windows may ask: More info, then Run anyway."
+          $text = "$env:NOTES`n`nDownload **Glint-$env:VERSION-Setup.exe** and start it. It is not signed yet, so Windows may ask: More info, then Run anyway.`n`n``glint.pdb`` is only for looking into crashes."
           Set-Content "$env:RUNNER_TEMP\notes.md" $text.Trim()
-          gh release create "v$env:VERSION" "build/dist/Glint-$env:VERSION-Setup.exe" --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title "Glint $env:VERSION" --notes-file "$env:RUNNER_TEMP\notes.md"
+          gh release create "v$env:VERSION" "build/dist/Glint-$env:VERSION-Setup.exe" build/release/.work/glint.pdb --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title "Glint $env:VERSION" --notes-file "$env:RUNNER_TEMP\notes.md"
           if ($LASTEXITCODE) { throw 'The release could not be made.' }
