@@ -32,6 +32,7 @@
 #include <future>
 #include <initializer_list>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <string_view>
 #include <thread>
@@ -40,16 +41,23 @@ namespace launcher {
 namespace {
 
 // Windows can take its time: a drive that sleeps, an administrator's question, a file manager in place of Explorer that
-// never tells it is there. So it is asked on a thread of its own, and what takes longer than this counts as done.
-bool inPassing(std::function<bool()> work) {
-    std::promise<bool> promise;
-    std::future<bool> done = promise.get_future();
-    std::thread([work = std::move(work), promise = std::move(promise)]() mutable {
+// never tells it is there. So it is asked on a thread of its own.
+void inPassing(std::function<bool()> work, Told told) {
+    std::thread([work = std::move(work), told = std::move(told)] {
         const HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
-        promise.set_value(work());
+        const bool worked = work();
+        if (told)
+            told(worked);
         if (SUCCEEDED(com))
             CoUninitialize();
     }).detach();
+}
+
+// What takes longer than this counts as done.
+bool inPassing(std::function<bool()> work) {
+    const auto promise = std::make_shared<std::promise<bool>>();
+    std::future<bool> done = promise->get_future();
+    inPassing(std::move(work), [promise](bool worked) { promise->set_value(worked); });
     return done.wait_for(std::chrono::milliseconds(100)) != std::future_status::ready || done.get();
 }
 
@@ -168,12 +176,16 @@ std::string readBitmap(std::string_view content) {
 
 } // namespace
 
-bool openItem(const std::string& id, OpenMode mode) {
-    return inPassing([file = withBackslashes(toWide(id)), mode] {
+static std::function<bool()> opening(const std::string& id, OpenMode mode) {
+    return [file = withBackslashes(toWide(id)), mode] {
         return execute(file, {}, mode == OpenMode::administrator ? L"runas" : nullptr,
             mode == OpenMode::inBackground ? SW_SHOWMINNOACTIVE : SW_SHOWNORMAL);
-    });
+    };
 }
+
+void openItem(const std::string& id, OpenMode mode, Told told) { inPassing(opening(id, mode), std::move(told)); }
+
+bool openItemAndWait(const std::string& id, OpenMode mode) { return inPassing(opening(id, mode)); }
 
 bool runProgram(const std::string& program, const std::string& arguments, bool hidden) {
     return inPassing([file = toWide(program), rest = toWide(arguments), hidden] {
@@ -202,8 +214,8 @@ static std::filesystem::path editorProgram(const std::string& name) {
     return std::filesystem::exists(program, error) ? program : script;
 }
 
-bool openInEditor(const std::string& editor, const std::vector<std::string>& paths, int line) {
-    return inPassing([editor, paths, line] {
+void openInEditor(const std::string& editor, const std::vector<std::string>& paths, int line) {
+    inPassing([editor, paths, line] {
         const std::filesystem::path program = editorProgram(editor);
         if (program.empty())
             return false;
@@ -217,19 +229,23 @@ bool openInEditor(const std::string& editor, const std::vector<std::string>& pat
                 arguments = {"-g", place};
         }
         return execute(program.wstring(), toWide(commandLine(arguments)), nullptr, SW_SHOWNORMAL);
-    });
+    }, {});
 }
 
-bool showInFolder(const std::string& path) {
-    return inPassing([file = withBackslashes(toWide(path))] {
+static std::function<bool()> showing(const std::string& path) {
+    return [file = withBackslashes(toWide(path))] {
         PIDLIST_ABSOLUTE item = nullptr;
         if (FAILED(SHParseDisplayName(file.c_str(), nullptr, &item, 0, nullptr)))
             return false;
         const HRESULT result = SHOpenFolderAndSelectItems(item, 0, nullptr, 0);
         CoTaskMemFree(item);
         return SUCCEEDED(result);
-    });
+    };
 }
+
+void showInFolder(const std::string& path, Told told) { inPassing(showing(path), std::move(told)); }
+
+bool showInFolderAndWait(const std::string& path) { return inPassing(showing(path)); }
 
 bool copyText(std::string_view text) {
     const std::wstring wide = toWide(text);

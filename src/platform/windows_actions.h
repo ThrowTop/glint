@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <stop_token>
 #include <string>
@@ -11,19 +12,26 @@ namespace launcher {
 
 enum class OpenMode { normal, administrator, inBackground };
 
-// Opens an item by its id, a file or an address. False when Windows refuses or the user says no to running it as
-// administrator, but only when that is known at once: it waits 100 ms at most.
-bool openItem(const std::string& id, OpenMode mode);
+// Is told whether it worked, on a thread of its own and as soon as Windows knows: after an administrator's question it can
+// take long.
+using Told = std::function<void(bool worked)>;
+
+// Opens an item by its id, a file or an address. It does not work when Windows refuses, or the user says no to running it as
+// administrator. Does not wait: a window that was hidden just before goes from the screen only when its thread goes on.
+void openItem(const std::string& id, OpenMode mode, Told told = {});
+// Waits 100 ms at most; what takes longer counts as done. Not for the window's thread.
+bool openItemAndWait(const std::string& id, OpenMode mode);
 
 // Starts a program with arguments, without a console window of its own when it is a console program and hidden.
 bool runProgram(const std::string& program, const std::string& arguments, bool hidden);
 
 // Opens files and folders in an editor: a program's name or path, or when empty the one Windows has for .lua files. A line
-// is for the only file, from 1; 0 for none.
-bool openInEditor(const std::string& editor, const std::vector<std::string>& paths, int line = 0);
+// is for the only file, from 1; 0 for none. Does not wait.
+void openInEditor(const std::string& editor, const std::vector<std::string>& paths, int line = 0);
 
-// Opens the folder a file is in, with the file selected.
-bool showInFolder(const std::string& path);
+// Opens the folder a file is in, with the file selected. The two are as those above.
+void showInFolder(const std::string& path, Told told = {});
+bool showInFolderAndWait(const std::string& path);
 
 bool copyText(std::string_view text);
 

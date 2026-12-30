@@ -292,7 +292,7 @@ private:
     void follow(size_t select);
     void openWith(std::string text);
     // Does what the item or program with this title does. With the panel open it is about what is typed there.
-    bool run(const std::string& title);
+    void run(const std::string& title, std::function<void(bool worked)> done);
     void runAsked();
     void pick(Shortcut::Request& what);
     void leave();

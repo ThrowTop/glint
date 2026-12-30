@@ -103,7 +103,7 @@ bool openPlayer(const std::string& app, const std::string& title) {
     if (best)
         return showWindow(best->id);
     if (!app.ends_with(".exe"))
-        return openItem("shell:AppsFolder\\" + app, OpenMode::normal);
+        return openItemAndWait("shell:AppsFolder\\" + app, OpenMode::normal);
     std::string path;
     const HANDLE all = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
     PROCESSENTRY32W entry{.dwSize = sizeof(entry)};
@@ -119,7 +119,7 @@ bool openPlayer(const std::string& app, const std::string& title) {
         }
     }
     CloseHandle(all);
-    return !path.empty() && openItem(path, OpenMode::normal);
+    return !path.empty() && openItemAndWait(path, OpenMode::normal);
 }
 
 bool controlMedia(const std::string& app, std::string_view action, double value) {

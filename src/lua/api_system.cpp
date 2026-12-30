@@ -17,7 +17,7 @@ namespace {
 
 int open(lua_State* state) {
     luaL_checkstring(state, 1);
-    lua_pushboolean(state, openItem(text(state, 1), OpenMode::normal));
+    lua_pushboolean(state, openItemAndWait(text(state, 1), OpenMode::normal));
     return 1;
 }
 
@@ -55,7 +55,7 @@ int writeWhole(lua_State* state) {
 
 int showFile(lua_State* state) {
     luaL_checkstring(state, 1);
-    lua_pushboolean(state, showInFolder(text(state, 1)));
+    lua_pushboolean(state, showInFolderAndWait(text(state, 1)));
     return 1;
 }
 

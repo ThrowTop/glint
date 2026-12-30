@@ -107,6 +107,8 @@ public:
         std::function<void(std::vector<std::string>)> filesChosen;
         // The window the owner came from gets the keys while the panel stays open, and gives them back.
         std::function<void(bool away)> aside = {};
+        // What was opened with act has worked, or not. The history has it by now, so an empty search can begin with it.
+        std::function<void(bool worked)> opened = {};
         // What extensions show above the panel looks different now.
         std::function<void()> pills = {};
         // What is copied goes into the history, when the extension for it asks. Not for a trial or test: it is the owner's.
@@ -282,10 +284,11 @@ public:
     // The same because the panel is out of sight. Nothing goes on that is not an action.
     void close();
 
-    // Can take a while, so hide the panel first unless staysOpen. False when it did not work.
+    // Hide the panel first unless staysOpen. False when it did not work; what Windows has to open is told later, by opened.
     bool act(size_t row, size_t action);
-    // Does what the item or program with this title does. False when there is none.
-    bool run(const std::string& title, std::string typed = {});
+    // Does what the item or program with this title does, and tells whether it worked: at once, or once Windows knows. It does
+    // not when there is none.
+    void run(const std::string& title, std::string typed, std::function<void(bool worked)> done);
     // What is typed on the search, without the word that calls an extension.
     std::string typed() const;
     // The row an extension wants to be selected first; told once.
@@ -314,6 +317,10 @@ private:
     void endPick(std::optional<size_t> place);
     // The index is the row's on the top page.
     void remember(const std::string& id, std::u32string_view query);
+    // Calls the function on the window's thread once Windows has told, unless the session is gone by then.
+    std::function<void(bool)> later(std::function<void(bool worked)> done) const;
+    // For what act opens: beside telling it, does this when it worked.
+    std::function<void(bool)> opens(std::function<void()> then = {});
     UsedFiles usedFiles() const;
     bool perform(const Row& row, const RowAction& action, size_t index);
 

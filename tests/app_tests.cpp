@@ -844,6 +844,45 @@ void testSession() {
     expect(!session.rows().empty(), "and the rest works");
 }
 
+// Choosing something does not wait for Windows; what came of it follows.
+void testOpening() {
+    const Folders folders = {root / "cache", root / "data", root / "bundled"};
+    // One that is not there, so nothing opens.
+    const std::string gone = toUtf8Text(root / "gone.exe");
+    saveIndex(folders.cache / "index.tsv", {{gone, "Gone", "", gone, ItemKind::application, false, "", {}}});
+    std::filesystem::create_directories(folders.extensions);
+    Loop loop;
+    std::string told;
+    const auto history = [&] {
+        const auto known = loadHistory(folders.data / "history.tsv");
+        return known ? known->records.size() : 0;
+    };
+    Session session(folders, {.post = [&loop](std::function<void()> function) { loop.post(std::move(function)); }, .changed = [] {},
+                                 .opened = [&](bool worked) { told += std::format("{}{},", worked ? "yes" : "no", history()); }});
+    loop.runWhile([&] { return session.loadsExtensions(); });
+    const auto choose = [&](ActionKind kind) {
+        session.setQuery("gone");
+        const std::vector<RowAction>& actions = session.rows().at(0).actions;
+        const auto action = std::ranges::find(actions, kind, &RowAction::kind);
+        const bool begun = action != actions.end() && session.act(0, static_cast<size_t>(action - actions.begin()));
+        session.close();
+        return begun;
+    };
+    expect(choose(ActionKind::open) && told.empty(), "It is begun, and nobody waits");
+    loop.runWhile([&] { return told.empty(); });
+    expect(told == "no0,", "What does not open is told and not remembered: " + told);
+    session.run("Gone", {}, [&](bool worked) { told += worked ? "ran," : "failed,"; });
+    expect(told == "no0,", "The same by its name");
+    loop.runWhile([&] { return told == "no0,"; });
+    expect(told == "no0,failed,", "and who asked is told: " + told);
+    told.clear();
+    // What is opened is only written down from now on.
+    SetEnvironmentVariableW(L"GLINT_DATA", folders.data.c_str());
+    expect(choose(ActionKind::open) && !history(), "Not remembered before it is open");
+    loop.runWhile([&] { return told.empty(); });
+    expect(told == "yes1," && loadHistory(folders.data / "history.tsv")->records.at(0).query == U"gone", "and then for what was typed: " + told);
+}
+
 // Programs, commands and files together, with the extension that finds the files.
 void testRanking() {
     const Folders folders = {root / "cache", root / "data", root / "bundled"};
@@ -910,7 +949,14 @@ void testRanking() {
     }
     ask("f handoff");
     const size_t row = place(daily);
+    const auto remembers = [&](size_t count) {
+        loop.runWhile([&] {
+            const auto known = loadHistory(folders.data / "history.tsv");
+            return !known || known->records.size() != count;
+        });
+    };
     expect(!daily.empty() && row < session.rows().size() && session.act(row, 0), "It is opened");
+    remembers(1);
     expect(ask("hando").starts_with(four) && place(daily) == 0, "and is the first file from then on");
     ask("hand");
     expect(session.rows()[0].title == "HandBrake" && place(daily) == 1, "but below a program that begins so");
@@ -920,6 +966,9 @@ void testRanking() {
     ask("hando");
     const std::string other = session.rows()[1].item.path;
     session.act(1, 0);
+    // What was typed when it was chosen counts, though the panel closes before Windows has opened it.
+    session.close();
+    remembers(2);
     ask("hando");
     expect(place(other) == 0 && place(daily) == 1, "What was chosen for this query counts more");
     expect(loadHistory(folders.data / "history.tsv")->records.size() == 2, "It is saved");
@@ -1601,7 +1650,10 @@ void testOptions() {
 
     answer("one hello there");
     expect(session.typed() == "hello there" && (answer("no such"), session.typed() == "no such"), "What is typed is known without the word");
-    expect(session.run("typed", "some words"), "An item runs by its title");
+    std::string ran;
+    session.run("no such", {}, [&](bool worked) { ran += worked ? "yes," : "no,"; });
+    session.run("typed", "some words", [&](bool worked) { ran += worked ? "yes," : "no,"; });
+    expect(ran == "no,yes,", "An item runs by its title: " + ran);
     loop.runWhile([&] { return session.activities().empty() || session.activities()[0].state == Activity::State::running; });
     const Activity said = session.activities().at(0);
     expect(said.title == "some words" && said.details == "a\tb" && said.opens && !said.seen, "and is told what was typed");
@@ -2483,7 +2535,7 @@ void testClipboard() {
 
 int main(int count, char** arguments) {
     constexpr std::pair<std::string_view, void (*)()> parts[] = {{"config", testConfig}, {"environment", testEnvironment}, {"limit", testTimeLimit},
-        {"extensions", testExtensions}, {"pills", testPills}, {"waiting", testWaiting}, {"session", testSession}, {"ranking", testRanking}, {"nofiles", testWithoutFiles}, {"pages", testPages}, {"keys", testKeys},
+        {"extensions", testExtensions}, {"pills", testPills}, {"waiting", testWaiting}, {"session", testSession}, {"opening", testOpening}, {"ranking", testRanking}, {"nofiles", testWithoutFiles}, {"pages", testPages}, {"keys", testKeys},
         {"options", testOptions}, {"bundled", testBundled}, {"define", testDefine},
         {"files", testFiles}, {"names", testSavedNames}, {"command", testCommandLine}, {"database", testDatabase}, {"processes", testProcesses}, {"audio", testAudio}, {"apps", testApps},
         {"kill", testKill}, {"folder", testDataFolder}, {"windows", testWindows}, {"clipboard", testClipboard}, {"loan", testLoan}, {"start", testStart}, {"handover", testHandover}, {"pick", testPick}};
@@ -2519,7 +2571,7 @@ int main(int count, char** arguments) {
     const auto part = std::ranges::find(parts, name, &std::pair<std::string_view, void (*)()>::first);
     if (part == std::end(parts)) {
         std::println(
-            "Name a part: config, environment, limit, extensions, waiting, session, ranking, nofiles, pages, processes, kill, folder, windows, clipboard, loan, start, handover, pick");
+            "Name a part: config, environment, limit, extensions, waiting, session, opening, ranking, nofiles, pages, processes, kill, folder, windows, clipboard, loan, start, handover, pick");
         return 2;
     }
     if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED)))

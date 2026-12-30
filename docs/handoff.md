@@ -97,6 +97,9 @@ Not tried: Modify with the owner's real editor, and global shortcuts of extensio
   Tested on a clipboard of its own (part `loan`), never with real keys: the owner should copy a picture, formatted text from Word and cells from Excel, paste
   a `sym` each time, and see that the clipboard is as before and Win+V has nothing new. The `c`-history paste (`glint.paste()` with no
   text) still just presses Ctrl+V. The 90 ms for the other program to read are a guess: a slow one could paste the old text.
+- Enter hides the panel before the program is opened: with one that took Windows 80 ms, it was gone after 15 ms in a trial instead of 107.
+  Not tried with the owner's programs: whether each still comes to the front, above all one that starts slowly, as the panel is no longer in
+  front by then.
 - The official emoji picker's no-focus text insertion (`TextInputHost.exe`, TSF4) is not usable by Glint: it is the
   `Windows.UI.Input.Preview.Text` / internal `Windows.Internal.UI.Input.Text` API, gated behind the `foregroundTextAccess` capability
   and a Store-issued Limited Access token. A test build created the objects but the input service kept access at "none" and inserted no

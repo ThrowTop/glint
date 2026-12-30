@@ -256,11 +256,13 @@ void Session::startExtensions() {
             .start =
                 [this, post](std::string title) {
                     post([this, title = std::move(title)] {
-                        if (!run(title)) {
+                        run(title, {}, [this, title](bool worked) {
+                            if (worked)
+                                return;
                             extensionProblems_.push_back(std::format("There is nothing called \"{}\" to start.", title));
                             log::write(log::Level::warning, "glint", extensionProblems_.back());
                             callbacks_.changed();
-                        }
+                        });
                     });
                 },
             .choose =
@@ -775,16 +777,36 @@ std::string Session::typed() const {
     return !keyword.empty() && std::ranges::contains(commands_, keyword, &ExtensionCommand::keyword) ? rest : query;
 }
 
-bool Session::run(const std::string& title, std::string typed) {
+void Session::run(const std::string& title, std::string typed, std::function<void(bool)> done) {
     const auto command = std::ranges::find_if(commands_,
         [&](const ExtensionCommand& command) { return command.keyword.empty() && sameText(command.title, title); });
     if (command != commands_.end())
-        return runCommand(idOf(*command), std::move(typed));
+        return done(runCommand(idOf(*command), std::move(typed)));
     const Item* const item = search_.named(title);
     if (!item)
-        return false;
-    const OpenWindow* const window = windowOf(*item);
-    return (window && showWindow(window->id)) || openItem(item->id, OpenMode::normal);
+        return done(false);
+    if (const OpenWindow* const window = windowOf(*item); window && showWindow(window->id))
+        return done(true);
+    openItem(item->id, OpenMode::normal, later(std::move(done)));
+}
+
+std::function<void(bool)> Session::later(std::function<void(bool)> done) const {
+    // Called on another thread, which can outlive this.
+    return [post = callbacks_.post, weak = std::weak_ptr(self_), done = std::move(done)](bool worked) {
+        post([weak, done, worked] {
+            if (weak.lock())
+                done(worked);
+        });
+    };
+}
+
+std::function<void(bool)> Session::opens(std::function<void()> then) {
+    return later([this, then = std::move(then)](bool worked) {
+        if (worked && then)
+            then();
+        if (callbacks_.opened)
+            callbacks_.opened(worked);
+    });
 }
 
 void Session::remember(const std::string& id, std::u32string_view query) {
@@ -811,25 +833,27 @@ bool Session::perform(const Row& row, const RowAction& action, size_t index) {
     case ActionKind::switchTo:
     case ActionKind::open:
     case ActionKind::openAsAdministrator: {
+        // The query as it is now: the panel closes meanwhile.
+        const auto chosen = [this, id = row.item.id, title = row.title, query = folded_] {
+            remember(id, query);
+            extensions_->happened("choose", title);
+        };
         // A window can have closed since.
-        const bool shown = action.kind == ActionKind::switchTo && showWindow(row.window);
-        const OpenMode mode =
-            action.kind == ActionKind::openAsAdministrator ? OpenMode::administrator : OpenMode::normal;
-        if (!shown && !openItem(row.item.id, mode))
-            return false;
-        remember(row.item.id, folded_);
-        extensions_->happened("choose", row.title);
+        if (action.kind == ActionKind::switchTo && showWindow(row.window))
+            chosen();
+        else
+            openItem(row.item.id, action.kind == ActionKind::openAsAdministrator ? OpenMode::administrator : OpenMode::normal, opens(chosen));
         return true;
     }
-    case ActionKind::openOlder: return openItem(row.item.older, OpenMode::normal);
+    case ActionKind::openOlder: openItem(row.item.older, OpenMode::normal, opens()); return true;
     case ActionKind::openFile:
-        if (!openItem(row.item.id, OpenMode::normal))
-            return false;
-        if (row.extension.learn)
-            remember(row.item.id, fold(typed()).letters);
+        openItem(row.item.id, OpenMode::normal, opens([this, learns = row.extension.learn, id = row.item.id, query = fold(typed()).letters] {
+            if (learns)
+                remember(id, query);
+        }));
         return true;
     case ActionKind::closeWindow: return closeWindow(row.window);
-    case ActionKind::showInFolder: return showInFolder(row.item.path);
+    case ActionKind::showInFolder: showInFolder(row.item.path, opens()); return true;
     case ActionKind::copyPath: return copyText(row.item.path);
     case ActionKind::copyOfActivity: {
         const auto known = std::ranges::find(activities_, row.activity, &Activity::id);

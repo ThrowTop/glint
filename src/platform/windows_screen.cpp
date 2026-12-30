@@ -122,7 +122,7 @@ std::optional<std::string> clipboardPicture(const std::string& folder) {
 
 std::optional<std::string> captureRegion(const std::string& folder, std::stop_token stop) {
     const DWORD before = GetClipboardSequenceNumber();
-    if (!openItem("ms-screenclip:", OpenMode::normal))
+    if (!openItemAndWait("ms-screenclip:", OpenMode::normal))
         return std::nullopt;
     // Windows does not tell when the owner gives up, but Escape does it.
     for (int waited = 0; waited < 60'000 && !stop.stop_requested(); waited += 30) {

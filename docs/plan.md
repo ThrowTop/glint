@@ -22,6 +22,9 @@ Open at Login; static or no glass; animations or none; tiles; height on the scre
 Enter does a row's first action; the right arrow, with the cursor at the end of the text, shows them all.
 
 - A program: go to its window or open, open another, run as administrator (where Windows can), show in folder, copy path, keep on top.
+- What Windows opens is asked for on a thread of its own, and nothing waits for it, because the panel goes from the screen only when the
+  window's thread is done (`openItem`). A failure beeps, and the history takes it once it has worked. Lua and `--run` are told
+  what came of it within 100 ms, after which it counts as done.
 - Keep on Top is for the query typed: that row then comes first for it, above what was chosen before. Several are possible,
   the latest first. With nothing typed it keeps a row on the empty panel.
 - A command or item of an extension: use it, its settings (the window opens at that extension), keep on top.

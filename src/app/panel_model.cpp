@@ -44,6 +44,11 @@ NSImage imageOf(const std::shared_ptr<const IconPixels>& pixels) {
 
 constexpr float pageTurn = 0.28f;
 
+void beepUnless(bool worked) {
+    if (!worked)
+        MessageBeep(MB_ICONWARNING);
+}
+
 } // namespace
 
 PanelModel::PanelModel()
@@ -66,6 +71,16 @@ PanelModel::PanelModel()
                       follow(0);
                   },
               .aside = [this](bool away) { stepAside(away); },
+              .opened =
+                  [this](bool worked) {
+                      if (!worked)
+                          MessageBeep(MB_ICONWARNING);
+                      // The next opening begins with what was used last, laid out before.
+                      else if (!shown_ && !session_.depth() && session_.query().empty()) {
+                          session_.setQuery("");
+                          follow(0);
+                      }
+                  },
               .pills =
                   [this] {
                       if (shown_)
@@ -391,8 +406,7 @@ void PanelModel::request(Shortcut::Request what) {
         return pick(what);
     const std::string use = !what.task && what.shortcut && what.shortcut <= hotkeys_.size() ? hotkeys_[what.shortcut - 1].use : "";
     if (use.starts_with("run ")) {
-        if (!run(use.substr(4)))
-            MessageBeep(MB_ICONWARNING);
+        run(use.substr(4), beepUnless);
         return;
     }
     const std::string wanted = what.task ? what.text : use.starts_with("query ") ? use.substr(6) : "";
@@ -409,22 +423,30 @@ void PanelModel::request(Shortcut::Request what) {
         openWith(wanted);
 }
 
-bool PanelModel::run(const std::string& title) {
+void PanelModel::run(const std::string& title, std::function<void(bool)> done) {
     // A list of another program stays, and what is typed there is only for it.
     if (!shown_ || picking())
-        return session_.run(title);
+        return session_.run(title, {}, std::move(done));
     std::string typed = session_.typed();
     hide();
-    return session_.run(title, std::move(typed));
+    session_.run(title, std::move(typed), std::move(done));
 }
 
 void PanelModel::runAsked() {
     if (!session_.ready())
         return;
     for (const Shortcut::Request& each : std::exchange(asked_, {})) {
-        const Answer answer = !session_.knows(each.text) ? Answer::unknown : run(each.text) ? Answer::done : Answer::failed;
-        if (each.answer)
-            each.answer(answer, 0);
+        const auto answer = [once = std::make_shared<std::function<void(Answer, size_t)>>(each.answer)](Answer what) {
+            if (const auto tell = std::exchange(*once, {}))
+                tell(what, 0);
+        };
+        if (!session_.knows(each.text)) {
+            answer(Answer::unknown);
+            continue;
+        }
+        run(each.text, [answer](bool worked) { answer(worked ? Answer::done : Answer::failed); });
+        // Windows can ask the owner something first, and nobody should wait for that.
+        DispatchQueue::main.asyncAfter(DispatchTime::now() + 0.1, [answer] { answer(Answer::done); });
     }
 }
 
@@ -1001,7 +1023,7 @@ void PanelModel::open(size_t row, size_t action) {
     leave();
     if (!picking())
         leftQuery_.clear(); // it is done with
-    // Out of sight first: opening a program can take a while. The rows are needed until it is done.
+    // Out of sight first. It goes from the screen when this thread is done, so nothing may wait here.
     shown_ = false;
     opened_ = 0;
     if (const auto panel = window())
@@ -1082,8 +1104,7 @@ bool PanelModel::command(const std::string& name) {
     else if (name.starts_with("query "))
         openWith(name.substr(6));
     else if (name.starts_with("run ")) {
-        if (!run(name.substr(4)))
-            MessageBeep(MB_ICONWARNING);
+        run(name.substr(4), beepUnless);
     } else if (name.starts_with("action ")) {
         const std::optional<size_t> action = session_.actionNamed(selected.get(), std::string_view(name).substr(7));
         if (!action)
@@ -1145,8 +1166,10 @@ void PanelModel::openFileOf(uint64_t activity, bool inFolder) {
         return;
     const std::string file = known->file;
     hide();
-    if (!(inFolder ? showInFolder(file) : openItem(file, OpenMode::normal)))
-        MessageBeep(MB_ICONWARNING);
+    if (inFolder)
+        showInFolder(file, beepUnless);
+    else
+        openItem(file, OpenMode::normal, beepUnless);
 }
 
 void PanelModel::copyOf(uint64_t activity) {
