@@ -53,6 +53,13 @@ void inPassing(std::function<bool()> work, Told told) {
     }).detach();
 }
 
+// What is opened may come to the front by itself. Told to Windows by who asks, before the panel leaves the front: on the
+// thread above it could be too late. It holds until the next key or click.
+void mayComeToFront() {
+    if (!GetEnvironmentVariableW(L"GLINT_DATA", nullptr, 0))
+        AllowSetForegroundWindow(ASFW_ANY);
+}
+
 // What takes longer than this counts as done.
 bool inPassing(std::function<bool()> work) {
     const auto promise = std::make_shared<std::promise<bool>>();
@@ -183,7 +190,11 @@ static std::function<bool()> opening(const std::string& id, OpenMode mode) {
     };
 }
 
-void openItem(const std::string& id, OpenMode mode, Told told) { inPassing(opening(id, mode), std::move(told)); }
+void openItem(const std::string& id, OpenMode mode, Told told) {
+    if (mode != OpenMode::inBackground)
+        mayComeToFront();
+    inPassing(opening(id, mode), std::move(told));
+}
 
 bool openItemAndWait(const std::string& id, OpenMode mode) { return inPassing(opening(id, mode)); }
 
@@ -215,6 +226,7 @@ static std::filesystem::path editorProgram(const std::string& name) {
 }
 
 void openInEditor(const std::string& editor, const std::vector<std::string>& paths, int line) {
+    mayComeToFront();
     inPassing([editor, paths, line] {
         const std::filesystem::path program = editorProgram(editor);
         if (program.empty())
@@ -243,7 +255,10 @@ static std::function<bool()> showing(const std::string& path) {
     };
 }
 
-void showInFolder(const std::string& path, Told told) { inPassing(showing(path), std::move(told)); }
+void showInFolder(const std::string& path, Told told) {
+    mayComeToFront();
+    inPassing(showing(path), std::move(told));
+}
 
 bool showInFolderAndWait(const std::string& path) { return inPassing(showing(path)); }
 
