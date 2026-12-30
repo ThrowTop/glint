@@ -9,7 +9,7 @@
 
 
 namespace launcher {
-void notify(const std::string& title, const std::string& text) {
+void notify(const std::string& title, const std::string& text, const std::string& address) {
     // Windows shows messages only of programs it knows by a name, which is this entry.
     constexpr wchar_t app[] = L"Glint";
     constexpr wchar_t name[] = L"Glint";
@@ -21,6 +21,11 @@ void notify(const std::string& title, const std::string& text) {
         const auto lines = content.GetElementsByTagName(L"text");
         lines.Item(0).AppendChild(content.CreateTextNode(toWide(title)));
         lines.Item(1).AppendChild(content.CreateTextNode(toWide(text)));
+        if (!address.empty()) {
+            const auto toast = content.DocumentElement();
+            toast.SetAttribute(L"activationType", L"protocol");
+            toast.SetAttribute(L"launch", toWide(address));
+        }
         ToastNotificationManager::CreateToastNotifier(app).Show(ToastNotification(content));
     });
 }

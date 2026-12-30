@@ -15,6 +15,9 @@ namespace launcher {
 using Version = std::array<int, 3>;
 std::optional<Version> versionOf(std::string_view text); // "1.2.3" or "v1.2.3", nothing else
 
+// The page that says what is new in it.
+std::string pageOf(std::string_view version);
+
 // Whether the installer put this program here. Any other copy, such as a build, never updates itself.
 bool isInstalled();
 

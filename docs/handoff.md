@@ -23,7 +23,8 @@ and `layout` stays for now (owner). Seen in trials; the owner has not used them 
 Pills with buttons come from Lua (`glint.pill`; `PillView`, `ExtensionHost::askPill`), and the one of what plays is a part of `media`. Its
 buttons have no glass of their own (owner): a circle, and light on the pill that follows the pointer; the pill itself grows where it is
 pressed (`Surface::pressable`). Tried with a made-up player only: its buttons. Not tried: going to a window that is open. In a trial the
-panel is sometimes hidden from the start: it closes for want of the focus, which nothing has on that desktop. Run it again.
+panel is sometimes hidden from the start: it closes for want of the focus, which nothing has on that desktop. Run it again; when it
+is so each time, build with the `onChange(appearsActive…)` in `Panel::body` out for the trial only.
 
 The owner's own `gif` (Paste Image as GIF, for Discord) is in their data folder, not here. What they ask for themselves goes there, without a
 build or a new version; into `extensions` only when they say so (owner).
@@ -100,8 +101,8 @@ Not tried: Modify with the owner's real editor, and global shortcuts of extensio
 - Enter hides the panel before the program is opened: with one that took Windows 80 ms, it was gone after 15 ms in a trial instead of 107.
   Not tried with the owner's programs: whether each still comes to the front, above all one that starts slowly, as the panel is no longer in
   front by then. The Glint in use here is 1.1.0, with AUI 8c08225; 1.0.0 is the release.
-- Some icons of files stay away until the panel closes when Windows does not hand them out the first time (5 of 43 in one trial with a
-  cold start). It was so before too: `Pictures` does not ask again. Not fixed; the owner has not named it.
+- Windows answers `E_PENDING` for icons of files that it still loads; `Pictures` asks again after 40, 150 and 600 ms (10 of 10 came at the second
+  try in a trial).
 - The official emoji picker's no-focus text insertion (`TextInputHost.exe`, TSF4) is not usable by Glint: it is the
   `Windows.UI.Input.Preview.Text` / internal `Windows.Internal.UI.Input.Text` API, gated behind the `foregroundTextAccess` capability
   and a Store-issued Limited Access token. A test build created the objects but the input service kept access at "none" and inserted no
@@ -124,9 +125,6 @@ Not tried: Modify with the owner's real editor, and global shortcuts of extensio
   Explorer, and pointing and clicking in rows of different heights with the real mouse.
 - `define` is a search of words, wished by a friend of the owner. Its preview opens by itself (owner). Seen in trials only; neither has used it yet.
 - The owner deletes `C:\custom\code\launcher` and the T3 project "launcher" after the next restart.
-
-Seen while filming: as the panel grows or shrinks, the list sticks out a few points at the round lower corners, because it is cut to a
-rectangle (`.clipped()` in `src/app/panel.cpp`), not to the shape of the glass. Not fixed.
 
 When the owner says not to stop, go on with the queue without a closing report.
 
@@ -169,6 +167,7 @@ works. **At the end Glint runs again without `GLINT_DATA`.**
 ## Waiting for the owner
 
 - The repository is public since 2026-12-30 and 1.0.0 is the first release (owner); AUI stays private. The next one: raise the version,
+  write its part of `docs/whats-new.md` (AGENTS.md, Releases),
   push both with the owner's leave, AUI at least up to `aui.rev`, then `gh workflow run release.yml`. The secret `INPUTS_DEPLOY_KEY` is
   no longer used and can be deleted.
 - The README stays as it is for now (owner). Its pictures are from the first film (`C:\custom\media\editing\projects\glint-release`). New

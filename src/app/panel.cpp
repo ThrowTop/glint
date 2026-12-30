@@ -1092,6 +1092,8 @@ void Panel::body() {
             .padding(Edge::Set::Horizontal, Look::padding)
             .frame({.width = width})
             .foregroundStyle(surface.ink)
+            // While the height changes the list reaches into the round corners.
+            .clipShape(RoundedRectangle{look.panelRadius()})
             .overlay(surface.border), RoundedRectangle{look.panelRadius()})
             .animation(model->motion(0.2f), height)
             .animation(model->motion(0.28f), width);

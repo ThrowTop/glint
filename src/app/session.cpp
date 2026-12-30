@@ -1,4 +1,5 @@
 #include "app/session_parts.h"
+#include "app/update.h"
 
 #include "core/calculator.h"
 #include "core/log.h"
@@ -239,6 +240,13 @@ void Session::startExtensions() {
                             callbacks_.restart();
                     });
                 },
+            .lookForUpdate =
+                [this, post] {
+                    post([this] {
+                        if (callbacks_.lookForUpdate)
+                            callbacks_.lookForUpdate();
+                    });
+                },
             .openWith =
                 [this, post](std::string text) {
                     post([this, text = std::move(text)]() mutable {
@@ -440,6 +448,7 @@ void Session::fillSearch(Page& page) {
         row.subtitle = std::format("Glint {} is ready", update_);
         row.symbol = "arrow.clockwise";
         row.actions.push_back({ActionKind::update, "Restart to Update", "arrow.clockwise"});
+        row.actions.push_back({ActionKind::whatsNew, "What's New", "sparkles"});
         page.own.push_back(std::move(row));
         page.good = page.own.size();
     }
@@ -905,6 +914,7 @@ bool Session::perform(const Row& row, const RowAction& action, size_t index) {
                 callbacks_.update();
         });
         return true;
+    case ActionKind::whatsNew: openItem(pageOf(update_), OpenMode::normal, opens()); return true;
     case ActionKind::extensionSettings: {
         const auto command = std::ranges::find(commands_, row.item.id, idOf);
         if (command == commands_.end())

@@ -338,6 +338,9 @@ function glint.keys() end
 ---Starts Glint anew. What extensions are doing ends. Not needed after a change of PATH: Glint follows those by itself.
 function glint.restart() end
 
+---Looks for a newer version of Glint and downloads it. A notification says what came of it; the owner chooses when to restart.
+function glint.checkForUpdates() end
+
 ---Opens the settings window.
 function glint.openSettings() end
 

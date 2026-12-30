@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <format>
+#include <iterator>
 #include <optional>
 #include <span>
 #include <utility>
@@ -22,6 +23,8 @@ namespace launcher {
 namespace {
 
 constexpr size_t threadCount = 6;
+// Windows answers E_PENDING while it still loads an icon, above all the first time. Then it is asked again after these.
+constexpr std::chrono::milliseconds pauses[] = {std::chrono::milliseconds(40), std::chrono::milliseconds(150), std::chrono::milliseconds(600)};
 constexpr size_t seenCount = 64; // more than the rows that a list keeps ready
 constexpr size_t keptCount = 64; // small ones while the panel is closed; the graphics card takes far more for each than its 16 KB
 
@@ -134,8 +137,19 @@ void Pictures::read(const std::shared_ptr<Work>& work) {
     const HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
     std::unique_lock lock(work->mutex);
     while (!work->wanted.empty() && !stop.stop_requested()) {
-        const Wanted next = std::move(work->wanted.front());
-        work->wanted.pop_front();
+        const auto now = std::chrono::steady_clock::now();
+        const auto ready = std::ranges::find_if(work->wanted, [&](const Wanted& each) { return each.from <= now; });
+        if (ready == work->wanted.end()) {
+            // One is enough to wait for those to be asked for again.
+            if (work->running > 1)
+                break;
+            lock.unlock();
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            lock.lock();
+            continue;
+        }
+        Wanted next = std::move(*ready);
+        work->wanted.erase(ready);
         lock.unlock();
         Work::Read made{.key = next.key};
         if (next.source == Source::icon) {
@@ -151,8 +165,13 @@ void Pictures::read(const std::shared_ptr<Work>& work) {
             made.image = image(CGImageSource(URL::fileURLWithPath(next.of)), next.size);
         }
         lock.lock();
-        if (!made.icon && !made.image)
+        if (!made.icon && !made.image) {
+            if (next.source == Source::icon && next.tries < static_cast<int>(std::size(pauses))) {
+                next.from = std::chrono::steady_clock::now() + pauses[next.tries++];
+                work->wanted.push_back(std::move(next));
+            }
             continue;
+        }
         work->done.push_back(std::move(made));
         // Several that are done at nearly the same time are shown together.
         if (!std::exchange(work->told, true)) {

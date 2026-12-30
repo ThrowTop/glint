@@ -2,6 +2,7 @@
 
 #include "aui.h"
 
+#include <chrono>
 #include <cstdint>
 #include <deque>
 #include <functional>
@@ -48,6 +49,8 @@ private:
         std::string of;
         int size;
         uint64_t round; // when it was asked for the last time; always for what is not given up
+        int tries = 0;  // that failed
+        std::chrono::steady_clock::time_point from = {}; // not to be read before
     };
     static constexpr uint64_t always = UINT64_MAX;
     struct Work;

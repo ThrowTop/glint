@@ -1493,6 +1493,8 @@ void testUpdate() {
         "The empty search has a row for it");
     loop.runWhile([&] { return !updates; });
     expect(updates == 1, "which updates");
+    expect(session.rows().back().actions.size() == 2 && session.rows().back().actions[1].title == "What's New" &&
+               pageOf("2.0.1") == "https://github.com/ThrowTop/glint/releases/tag/v2.0.1", "and tells what is new");
 }
 
 // What starts with Windows is only read, and one value of our own is put there for a moment.

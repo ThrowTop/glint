@@ -25,6 +25,15 @@ compacted, and keep them current, without history.
   (`C:\custom\code\hw\hyprwin\src\lua`).
 - It registers its own shortcut with Windows (`RegisterHotKey`).
 
+## Releases
+
+- What is new is written by hand in `docs/whats-new.md`, under the version's number, for the people who use Glint (owner): new
+  features and fixes that they notice, a line or two each, in plain words. Never a list of commits, nor one made from them, and
+  nothing about code, builds or tests.
+- It is written with the change itself, not only before a release. The release workflow stops when the version has none.
+- The first look after an update is that page, so it says also what somebody has to do by hand.
+- Push and release only when the owner says so. `docs/plan.md`, "Releases", has how it works.
+
 ## Working with AUI
 
 AUI is a separate repository with its own rules: `C:\custom\code\AppleUIKit`. As in keetv2 (owner):

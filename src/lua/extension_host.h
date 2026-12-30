@@ -177,6 +177,7 @@ public:
         // One asks for the settings window.
         std::function<void()> settings;
         std::function<void()> restart = {}; // the same for starting the launcher anew
+        std::function<void()> lookForUpdate = {}; // or for a newer version
         // One opens the launcher with this in the field.
         std::function<void(std::string)> openWith;
         // One shows what can be done with these files.
@@ -248,6 +249,10 @@ public:
     void restart() const {
         if (callbacks_.restart)
             callbacks_.restart();
+    }
+    void lookForUpdate() const {
+        if (callbacks_.lookForUpdate)
+            callbacks_.lookForUpdate();
     }
     void openWith(std::string text) const {
         if (callbacks_.openWith)

@@ -209,7 +209,13 @@ void SettingsWindow::general() {
             });
     });
     Section("About", [&] {
-        LabeledContent([] { Button("Copy", [] { copyText("Glint " GLINT_BUILD_TEXT); }); },
+        LabeledContent([model] {
+            HStack({.spacing = 8}, [&] {
+                if (model->updateReady().empty())
+                    Button("What's New", [model] { model->showWhatsNew(); });
+                Button("Copy", [] { copyText("Glint " GLINT_BUILD_TEXT); });
+            });
+        },
             [] {
                 Text("Version " GLINT_VERSION_TEXT);
                 Text("Glint " GLINT_COMMIT ", AppleUIKit " GLINT_AUI_COMMIT);
@@ -228,9 +234,12 @@ void SettingsWindow::general() {
         LabeledContent(
             [&] {
                 if (model->updateReady().empty())
-                    Button("Check Now", [model] { model->lookForUpdate(true); }).disabled(model->updating.get());
+                    Button("Check Now", [model] { model->lookForUpdate(PanelModel::Asked::inSettings); }).disabled(model->updating.get());
                 else
-                    Button("Restart to Update", [model] { model->installUpdate(); });
+                    HStack({.spacing = 8}, [&] {
+                        Button("What's New", [model] { model->showWhatsNew(); });
+                        Button("Restart to Update", [model] { model->installUpdate(); });
+                    });
             },
             [&] {
                 Text(model->updateReady().empty() ? "Newer version" : "Glint " + model->updateReady() + " is ready");

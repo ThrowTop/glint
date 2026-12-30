@@ -50,6 +50,7 @@ enum class ActionKind {
     stopActivity, // or removes one that has ended
     pick,         // of a list that another program gave
     update,       // to the version that is ready
+    whatsNew,     // in that version
 };
 
 struct RowAction {
@@ -103,6 +104,7 @@ public:
         std::function<void(std::string extension)> settings;
         std::function<void()> restart = {}; // the same for starting the launcher anew
         std::function<void()> update = {}; // or for the version that waits
+        std::function<void()> lookForUpdate = {}; // or for looking whether there is one
         // One opens the launcher with this in the field.
         std::function<void(std::string)> openWith;
         // Or shows what can be done with these files, through showFiles.

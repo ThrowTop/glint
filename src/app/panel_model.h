@@ -190,7 +190,10 @@ public:
     const std::string& updateReady() const { return session_.update(); }
     aui::ObservationTracked<std::string> updateSaid; // what came of looking for one
     aui::ObservationTracked<bool> updating = false;  // looking or downloading
-    void lookForUpdate(bool asked);
+    enum class Asked { no, inSettings, inSearch }; // inSearch: a notification says what came of it
+    void lookForUpdate(Asked asked);
+    // Of the version that waits, or else of this one.
+    void showWhatsNew();
     void installUpdate();
     // The desktop's, for the sample of the panel. Empty until it is read.
     aui::NSImage wallpaper();

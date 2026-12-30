@@ -147,7 +147,9 @@ Used daily and therefore needed to replace Flow: programs, aliases, ending a pro
   repository for releases. It takes AUI at the commit in `aui.rev`, which `dev.ps1` writes, so that commit has to be pushed.
 - It reads AUI, which has the symbols too, with a read-only deploy key, a secret of this repository. The log, the
   artifacts and the cache are public once the repository is: `dev.ps1` shows no code of AUI there.
-- Not signed. Glint does not look for updates itself.
+- What is new comes from `docs/whats-new.md` (`tools/whats-new.ps1`); without a part for the version the workflow stops at once. "What's
+  New" in the settings, on the row of an update and in the notification after one opens the release's page.
+- Not signed. An installed copy gets its updates itself (`src/app/update.h`).
 
 ## Next
 

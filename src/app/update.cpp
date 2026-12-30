@@ -72,6 +72,10 @@ std::optional<Version> versionOf(std::string_view text) {
     return text.empty() ? std::optional(version) : std::nullopt;
 }
 
+std::string pageOf(std::string_view version) {
+    return std::format("https://github.com/ThrowTop/glint/releases/tag/v{}", version);
+}
+
 bool isInstalled() {
     std::wstring path(32768, L'\0');
     path.resize(GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size())));

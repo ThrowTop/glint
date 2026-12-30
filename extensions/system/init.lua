@@ -26,6 +26,7 @@ end
 
 item("Glint Settings", "gearshape", "launcher preferences options config", glint.openSettings, "Glint")
 item("Restart Glint", "arrow.clockwise", "reload launcher", glint.restart, "Glint")
+item("Check for Updates", "arrow.down.circle", "glint newer version upgrade", glint.checkForUpdates, "Glint")
 item("Lock", "lock", "lock screen", function() user.LockWorkStation() end)
 item("Sleep", "moon", "standby suspend", function() ffi.load("powrprof").SetSuspendState(0, 0, 0) end)
 item("Restart", "restart", "reboot", run("shutdown", "/r /t 0"))

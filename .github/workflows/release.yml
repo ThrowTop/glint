@@ -11,10 +11,6 @@ on:
         description: Publish it as a release (off - only build and test)
         type: boolean
         default: true
-      notes:
-        description: What is new, as Markdown
-        type: string
-        default: ''
 
 permissions:
   contents: write
@@ -54,6 +50,8 @@ jobs:
           if ($LASTEXITCODE) { throw 'The releases cannot be read.' }
           $taken = @($releases | Where-Object { $_ -match '^v\d+\.\d+\.\d+$' -and [version]$version -le [version]$_.TrimStart('v') })
           if ($env:PUBLISH -eq 'true' -and $taken) { throw "$($taken[0]) is out already. Raise the version in CMakeLists.txt." }
+          # Written by hand, never made from commits. Asked for now, not after the build.
+          ./tools/whats-new.ps1 $version | Set-Content "$env:RUNNER_TEMP\whats-new.md"
           "version=$version" >> $env:GITHUB_OUTPUT
 
       # At the places that dev.ps1 and AppleUIKit's CMake files name. The commit is the one this version was made with.
@@ -127,10 +125,10 @@ jobs:
         if: inputs.publish
         env:
           GH_TOKEN: ${{ github.token }}
-          NOTES: ${{ inputs.notes }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          $text = "$env:NOTES`n`nDownload **Glint-$env:VERSION-Setup.exe** and start it. It is not signed yet, so Windows may ask: More info, then Run anyway.`n`n``glint.pdb`` is only for looking into crashes."
+          $new = Get-Content -Raw "$env:RUNNER_TEMP\whats-new.md"
+          $text = "$new`nDownload **Glint-$env:VERSION-Setup.exe** and start it. It is not signed yet, so Windows may ask: More info, then Run anyway.`n`n``glint.pdb`` is only for looking into crashes."
           Set-Content "$env:RUNNER_TEMP\notes.md" $text.Trim()
           gh release create "v$env:VERSION" "build/dist/Glint-$env:VERSION-Setup.exe" build/release/.work/glint.pdb --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title "Glint $env:VERSION" --notes-file "$env:RUNNER_TEMP\notes.md"
           if ($LASTEXITCODE) { throw 'The release could not be made.' }

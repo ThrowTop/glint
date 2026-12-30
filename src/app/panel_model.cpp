@@ -62,6 +62,7 @@ PanelModel::PanelModel()
               .settings = [this](std::string extension) { openSettings(std::move(extension)); },
               .restart = [this] { restart(); },
               .update = [this] { installUpdate(); },
+              .lookForUpdate = [this] { lookForUpdate(Asked::inSearch); },
               .openWith =
                   [this](std::string text) {
                       if (!shown_)
@@ -114,7 +115,7 @@ void PanelModel::start(bool quietly) {
         std::thread([this, alive = std::weak_ptr(alive_), folder = session_.folders().cache / L"update"] {
             const UpdateState state = readUpdate(folder, GLINT_VERSION_TEXT);
             if (state.updated)
-                notify("Glint was updated", "This is version " GLINT_VERSION_TEXT ".");
+                notify("Glint was updated", "This is version " GLINT_VERSION_TEXT ". Click to see what's new.", pageOf(GLINT_VERSION_TEXT));
             if (!state.ready.empty())
                 DispatchQueue::main.async(guard(alive, [this, state] { takeUpdate(state.ready); }));
         }).detach();
@@ -171,18 +172,25 @@ void PanelModel::takeUpdate(const std::string& version) {
     redraw();
 }
 
-void PanelModel::lookForUpdate(bool asked) {
+void PanelModel::lookForUpdate(Asked asked) {
     const auto now = std::chrono::system_clock::now();
-    if (!installed_ || updating.get() || (!asked && (!session_.config().updates || now < nextUpdate_)))
+    if (asked == Asked::inSearch) {
+        if (!installed_)
+            notify("Glint " GLINT_VERSION_TEXT, "Only a copy that was installed gets updates.");
+        else if (!updateReady().empty())
+            notify(std::format("Glint {} is ready", updateReady()), "\"Restart to Update\" is in the panel. Click to see what's new.",
+                pageOf(updateReady()));
+    }
+    if (!installed_ || updating.get() || (asked == Asked::inSearch && !updateReady().empty()) || (asked == Asked::no && (!session_.config().updates || now < nextUpdate_)))
         return;
     // Also when it fails, as without a connection.
     nextUpdate_ = now + std::chrono::hours(1);
-    if (asked) {
+    if (asked != Asked::no) {
         updating = true;
         updateSaid = "Looking for a newer version…";
     }
     std::thread([this, alive = std::weak_ptr(alive_), folder = session_.folders().cache / L"update", asked, now] {
-        if (!asked) {
+        if (asked == Asked::no) {
             const auto next = std::chrono::system_clock::from_time_t(lastUpdateCheck(folder)) + std::chrono::days(1);
             // A clock that was wrong does not put it off for longer.
             if (next > now && next <= now + std::chrono::days(1)) {
@@ -194,14 +202,24 @@ void PanelModel::lookForUpdate(bool asked) {
         DispatchQueue::main.async(guard(alive, [this, result, asked] {
             if (result.problem.empty())
                 nextUpdate_ = std::chrono::system_clock::now() + std::chrono::days(1);
-            if (asked) {
+            if (asked != Asked::no) {
                 updating = false;
                 updateSaid = !result.problem.empty() ? result.problem : result.version.empty() ? "This is the newest version." : "";
             }
             if (!result.version.empty())
                 takeUpdate(result.version);
+            if (asked != Asked::inSearch)
+                return;
+            if (!result.version.empty())
+                lookForUpdate(asked); // says that it is ready
+            else
+                notify("Glint " GLINT_VERSION_TEXT, updateSaid.get());
         }));
     }).detach();
+}
+
+void PanelModel::showWhatsNew() {
+    openItem(pageOf(updateReady().empty() ? GLINT_VERSION_TEXT : updateReady()), OpenMode::normal, {});
 }
 
 void PanelModel::installUpdate() {
@@ -596,7 +614,7 @@ void PanelModel::show() {
             return;
         session_.refresh();
         wasRefreshing_ = true;
-        lookForUpdate(false);
+        lookForUpdate(Asked::no);
     }));
 }
 
