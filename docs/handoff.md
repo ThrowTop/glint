@@ -99,8 +99,7 @@ Not tried: Modify with the owner's real editor, and global shortcuts of extensio
   text) still just presses Ctrl+V. The 90 ms for the other program to read are a guess: a slow one could paste the old text.
 - Enter hides the panel before the program is opened: with one that took Windows 80 ms, it was gone after 15 ms in a trial instead of 107.
   Not tried with the owner's programs: whether each still comes to the front, above all one that starts slowly, as the panel is no longer in
-  front by then. The Glint in use is still the build before this one and the two other changes of 2026-12-30: `./dev.ps1` puts
-  them there, with AUI's newest commit, which they were not tried with (75e395f was).
+  front by then. The Glint in use here is 1.0.0, with AUI 8c08225.
 - Some icons of files stay away until the panel closes when Windows does not hand them out the first time (5 of 43 in one trial with a
   cold start). It was so before too: `Pictures` does not ask again. Not fixed; the owner has not named it.
 - The official emoji picker's no-focus text insertion (`TextInputHost.exe`, TSF4) is not usable by Glint: it is the
@@ -154,13 +153,12 @@ works. **At the end Glint runs again without `GLINT_DATA`.**
 
 ## Waiting for the owner
 
-- Not now, and do not ask: the owner says when to publish. The README and its pictures are made, from the
-  first film (`C:\custom\media\editing\projects\glint-release`). New films, loops and a mosaic of features, made on the owner's wish on
-  2026-12-29 without any old shot: `C:\custom\media\editing\projects\glint-showcase` (its README; the owner has to choose, and says
-  whether the covers of games may be public). None of them is in the README yet. Making the repository public, then the first release: `gh workflow run release.yml`. Private until the owner says so; AUI stays private.
-  The whole workflow has passed with `-f publish=false` (a327d8b, version 0.6.1, with AUI 75e395fc; all is pushed up to there).
-  Before the next run both have to be pushed again, AUI at least up to `aui.rev`, with the owner's leave. The secret
-  `INPUTS_DEPLOY_KEY` is no longer used and can be deleted.
+- The repository is public since 2026-12-30 and 1.0.0 is the first release (owner); AUI stays private. The next one: raise the version,
+  push both with the owner's leave, AUI at least up to `aui.rev`, then `gh workflow run release.yml`. The secret `INPUTS_DEPLOY_KEY` is
+  no longer used and can be deleted.
+- The README stays as it is for now (owner). Its pictures are from the first film (`C:\custom\media\editing\projects\glint-release`). New
+  films, loops and a mosaic of features: `C:\custom\media\editing\projects\glint-showcase` (its README; the owner has to choose, and says
+  whether the covers of games may be public). None of them is in the README yet.
 
 ## Queue
 
