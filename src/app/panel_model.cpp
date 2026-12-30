@@ -781,7 +781,7 @@ int PanelModel::pageStep(bool down) const {
 
 NSImage PanelModel::wallpaper() {
     if (!wallpaper_ && !wallpaperFile_.empty())
-        wallpaper_ = pictures_.find(Pictures::Source::image, wallpaperFile_, 1280);
+        wallpaper_ = pictures_.find(Pictures::Source::lasting, wallpaperFile_, 1280);
     return wallpaper_;
 }
 

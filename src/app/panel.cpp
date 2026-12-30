@@ -757,6 +757,24 @@ bool Panel::key(const KeyPress& press) {
     return false;
 }
 
+namespace {
+
+// A row of a page and where it stands, for a list that builds only some of them.
+struct Place {
+    size_t index;
+    const Row* row;
+};
+
+std::vector<Place> placesOf(const Session::Page& page) {
+    std::vector<Place> places;
+    places.reserve(page.rows.size());
+    for (const Row& row : page.rows)
+        places.push_back({places.size(), &row});
+    return places;
+}
+
+} // namespace
+
 // The selected row stops above the panel's round corners; what is scrolled passes below.
 constexpr auto edgeRoom = [] { Rectangle{}.fill(Color::Clear).frame({.height = Look::padding}); };
 
@@ -767,16 +785,19 @@ void Panel::list(const Session::Page& page, bool top, float height) {
     // The rows of a page below can have become fewer.
     selected = page.rows.empty() ? 0 : std::min(selected, page.rows.size() - 1);
     // By place, not by item: with every letter the rows are other ones, at once and without moving.
-    std::vector<RowView::Props> rows;
+    const std::vector<Place> rows = placesOf(page);
     const bool actions = page.kind == Session::Page::Kind::actions;
     const auto more = [](const Row& row) { return row.actions.size() > 1 || row.asks; };
     const bool chevron = std::ranges::any_of(page.rows, more);
     // Then rows have different heights, and tell them.
     const bool content = PanelModel::showsContent(page);
-    for (const Row& row : page.rows) {
-        rows.push_back({.model = model,
+    // Only for the rows near those in sight, whose icons are read then: there can be hundreds.
+    const auto show = [&](const Place& place) {
+        const Row& row = *place.row;
+        const bool isSelected = place.index == selected;
+        View<RowView>(RowView::Props{.model = model,
             .look = look,
-            .index = rows.size(),
+            .index = place.index,
             .page = content ? std::optional(page.id) : std::nullopt,
             .content = row.extension.content,
             .image = row.extension.content.empty() ? model->icon(row) : NSImage(),
@@ -790,11 +811,11 @@ void Panel::list(const Session::Page& page, bool top, float height) {
             .marked = model->marked(row),
             .pinned = row.pinned,
             .running = row.running,
-            .more = rows.size() == selected && more(row),
+            .more = isSelected && more(row),
             .chevron = chevron,
             .plain = row.plain,
-            .selected = (content || !look.highlightText.empty()) && rows.size() == selected});
-    }
+            .selected = (content || !look.highlightText.empty()) && isSelected});
+    };
     PanelModel::Band band{selected, static_cast<float>(selected) * (look.rowHeight + Look::rowSpacing), look.rowHeight};
     if (content) {
         if (const PanelModel::Band known = model->band(page.id); known.height > 0)
@@ -810,10 +831,7 @@ void Panel::list(const Session::Page& page, bool top, float height) {
                         .frame({.height = band.height})
                         .offset(0, band.top)
                         .animation(props.model->motion(0.14f), band.row);
-                LazyVStack({.spacing = Look::rowSpacing}, [&] {
-                    ForEach(rows, &RowView::Props::index,
-                        [](const RowView::Props& row) { View<RowView>(RowView::Props(row)); });
-                })
+                LazyVStack({.spacing = Look::rowSpacing}, [&] { ForEach(rows, &Place::index, show); })
                     .onGeometryChange(
                         [id = content ? std::optional(page.id) : std::nullopt](const GeometryProxy& proxy) {
                             return std::pair(id, static_cast<float>(proxy.size.height));
@@ -844,17 +862,19 @@ void Panel::tiles(const Session::Page& page, bool top, float height) {
     const size_t columns = Session::columnsOf(page);
     size_t selected = top ? model->selected.get() : model->pages()[size_t(&page - model->pages().data()) + 1].left;
     selected = std::min(selected, page.rows.size() - 1);
-    std::vector<TileView::Props> tiles;
-    for (const Row& row : page.rows)
-        tiles.push_back({.model = model,
+    const std::vector<Place> places = placesOf(page);
+    const auto show = [&](const Place& place) {
+        const Row& row = *place.row;
+        View<TileView>(TileView::Props{.model = model,
             .look = look,
-            .index = tiles.size(),
+            .index = place.index,
             .columns = columns,
             .image = model->tile(row),
             .title = row.title,
             .symbol = row.symbol,
             .color = row.color,
             .accessory = row.accessory});
+    };
     const float width = look.tileWidth(columns), tall = look.tileHeight(columns);
     const std::vector<GridItem> grid(columns, GridItem{.size = GridItem::Size::fixed(width), .spacing = Look::tileSpacing});
     ScrollViewReader([&](ScrollViewProxy proxy) {
@@ -866,9 +886,7 @@ void Panel::tiles(const Session::Page& page, bool top, float height) {
                     .offset(static_cast<float>(selected % columns) * (width + Look::tileSpacing),
                         static_cast<float>(selected / columns) * (tall + Look::tileSpacing))
                     .animation(props.model->motion(0.14f), selected);
-                LazyVGrid(grid, {.alignment = HorizontalAlignment::Leading, .spacing = Look::tileSpacing}, [&] {
-                    ForEach(tiles, &TileView::Props::index, [](const TileView::Props& tile) { View<TileView>(TileView::Props(tile)); });
-                });
+                LazyVGrid(grid, {.alignment = HorizontalAlignment::Leading, .spacing = Look::tileSpacing}, [&] { ForEach(places, &Place::index, show); });
             })
                 .frame({.maxWidth = infinity, .alignment = Alignment::Leading});
         })
@@ -1035,6 +1053,7 @@ void Panel::tasks() {
 
 void Panel::body() {
     PanelModel* model = props.model;
+    model->beginPictures();
     const std::vector<Session::Page>& pages = model->pages();
     const std::string info = model->info();
     const std::string notice = info.empty() ? model->notice() : info;
@@ -1089,6 +1108,7 @@ void Panel::body() {
             if (!active && !model->aside())
                 model->hide();
         });
+    model->endPictures();
 }
 
 void PanelSample::body() {

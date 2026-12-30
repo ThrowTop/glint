@@ -122,6 +122,9 @@ public:
     aui::NSImage icon(const Row& row);
     // The same for a tile, large.
     aui::NSImage tile(const Row& row);
+    // Around building all rows that are shown (Pictures).
+    void beginPictures() { pictures_.begin(); }
+    void endPictures() { pictures_.end(); }
     // One shown in a row, this many pixels at its longer side. Only for rows in sight; the body runs again when it is there.
     aui::NSImage pictureInRow(const std::string& file, int size);
 

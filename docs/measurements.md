@@ -31,6 +31,15 @@ good for the size of a number, not for its last digit.
 | Panel or settings open, nothing touched | 0 ms of CPU time (2026-12-27) |
 | Collecting Lua's garbage and `_heapmin` on closing | gave nothing, so that is not done |
 
+Rows built each time the panel is, and icons read, in trials of 2026-12-30, before and after lists build only the rows near those in sight:
+
+| List | Rows built each time | Icons read |
+| --- | --- | --- |
+| `f`, 60 files, opened | 60, now 17 (29 the first time) | 65, now 21 |
+| `f`, four queries typed quickly, one page down and up | 60, now 17 | 139, now 58 |
+| `define`, 150 words | 150, now 17 | |
+| `--pick` with 300 entries | 300, now 17 | |
+
 Memory on the laptop, real keys, 2026-12-27, each thing done 12 times in a new trial copy: private bytes / private working set in MB. The
 second is what Task Manager shows. On the Iris Xe the graphics memory is part of both; on NVIDIA it is not, but the driver keeps memory of its own.
 

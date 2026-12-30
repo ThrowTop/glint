@@ -52,7 +52,13 @@ struct Pictures::Work {
         CGImage image;
     };
     std::mutex mutex;
-    std::deque<Wanted> wanted;
+    std::deque<Wanted> wanted; // the next one first
+
+    // Behind those of the same time, before earlier ones.
+    void want(Wanted&& what) {
+        const auto place = what.round == always ? wanted.begin() : std::ranges::find_if(wanted, [&](const Wanted& each) { return each.round < what.round; });
+        wanted.insert(place, std::move(what));
+    }
     std::vector<Read> done;
     size_t running = 0;
     bool told = false;
@@ -74,20 +80,41 @@ NSImage Pictures::find(Source source, const std::string& of, int size) {
     if (source == Source::seen)
         use(key);
     const auto [found, added] = images_.try_emplace(key);
-    found->second.used = ++uses_;
-    if (!added)
-        return found->second.image;
+    Kept& kept = found->second;
+    kept.used = ++uses_;
+    const uint64_t round = source == Source::seen || source == Source::lasting ? always : round_;
+    const bool again = std::exchange(kept.round, round) != round;
+    if (kept.image || (!added && !again))
+        return kept.image;
     const std::lock_guard lock(work_->mutex);
-    Wanted wanted{std::move(key), source, of, size};
-    if (source == Source::seen)
-        work_->wanted.push_front(std::move(wanted));
-    else
-        work_->wanted.push_back(std::move(wanted));
+    if (!added) {
+        const auto waits = std::ranges::find(work_->wanted, key, &Wanted::key);
+        // Otherwise it is being read, or cannot be.
+        if (waits != work_->wanted.end()) {
+            Wanted wanted = std::move(*waits);
+            work_->wanted.erase(waits);
+            wanted.round = round;
+            work_->want(std::move(wanted));
+        }
+        return {};
+    }
+    work_->want({std::move(key), source, of, size, round});
     if (work_->running < threadCount) {
         ++work_->running;
         std::thread([work = work_] { read(work); }).detach();
     }
     return {};
+}
+
+void Pictures::end() {
+    const std::lock_guard lock(work_->mutex);
+    std::erase_if(work_->wanted, [&](const Wanted& wanted) {
+        if (wanted.round >= round_)
+            return false;
+        // Not known any more, or it would never be read.
+        images_.erase(wanted.key);
+        return true;
+    });
 }
 
 void Pictures::use(const std::string& key) {

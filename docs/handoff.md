@@ -99,7 +99,10 @@ Not tried: Modify with the owner's real editor, and global shortcuts of extensio
   text) still just presses Ctrl+V. The 90 ms for the other program to read are a guess: a slow one could paste the old text.
 - Enter hides the panel before the program is opened: with one that took Windows 80 ms, it was gone after 15 ms in a trial instead of 107.
   Not tried with the owner's programs: whether each still comes to the front, above all one that starts slowly, as the panel is no longer in
-  front by then.
+  front by then. The Glint in use is still the build before this one and the two other changes of 2026-12-30: `./dev.ps1` puts
+  them there, with AUI's newest commit, which they were not tried with (75e395f was).
+- Some icons of files stay away until the panel closes when Windows does not hand them out the first time (5 of 43 in one trial with a
+  cold start). It was so before too: `Pictures` does not ask again. Not fixed; the owner has not named it.
 - The official emoji picker's no-focus text insertion (`TextInputHost.exe`, TSF4) is not usable by Glint: it is the
   `Windows.UI.Input.Preview.Text` / internal `Windows.Internal.UI.Input.Text` API, gated behind the `foregroundTextAccess` capability
   and a Store-issued Limited Access token. A test build created the objects but the input service kept access at "none" and inserted no
