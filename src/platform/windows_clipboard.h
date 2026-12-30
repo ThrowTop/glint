@@ -4,6 +4,7 @@
 
 #include <atomic>
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -28,9 +29,59 @@ public:
     ~ClipboardAside();
     ClipboardAside(const ClipboardAside&) = delete;
     ClipboardAside& operator=(const ClipboardAside&) = delete;
+    // What is there now was copied by somebody else, so it is recorded.
+    void leave() { left_ = true; }
 
 private:
     uint32_t before_;
+    bool left_ = false;
+};
+
+// The clipboard, lent to Glint for a moment: to paste something, or to read what is selected in another program. When this
+// ends, however that is, all that was there is put back, out of the histories, unless somebody copied something else meanwhile.
+//
+// Not kept is what only its owner can hand out or understand: private formats, those that it draws itself, files that lie
+// nowhere yet, and links and embedded objects of a running program. A program can make what it copied only when it is asked
+// for. That takes time and memory, so there is a limit of a second and 256 MB: first come text, files and pictures, and what
+// is past it is lost. When it would be all of these, the clipboard is not lent, and so nothing is lost.
+class ClipboardLoan {
+public:
+    ClipboardLoan();
+    ~ClipboardLoan();
+    ClipboardLoan(const ClipboardLoan&) = delete;
+    ClipboardLoan& operator=(const ClipboardLoan&) = delete;
+
+    // False when what is there cannot be kept. Then nothing may take its place.
+    explicit operator bool() const { return lent_; }
+    // A text in its place that no history records.
+    bool put(std::string_view text);
+    // Whether a program that was asked to copy has done it.
+    bool taken();
+    // Reads what that copied: the function is called with the clipboard open. False when another program has it open.
+    bool read(const std::function<void()>& work);
+
+private:
+    struct Free {
+        void operator()(void* memory) const;
+    };
+    struct FreePicture {
+        void operator()(void* picture) const;
+    };
+    struct Part {
+        unsigned format = 0;
+        size_t place = 0; // the one that says most is the first
+        std::unique_ptr<void, Free> memory;
+        std::unique_ptr<void, FreePicture> picture; // instead: a metafile
+    };
+    bool keep();
+    void putBack();
+
+    ClipboardAside aside_;
+    const bool trial_; // neither reads nor writes: the clipboard is the owner's there too
+    bool lent_ = false;
+    std::vector<Part> parts_;
+    uint32_t before_ = 0; // its number with what was there
+    uint32_t ours_ = 0;   // and with what Glint, or whom it asked, has put there; 0 for nothing
 };
 
 // What was copied, in a folder on this PC that only this user can read (DPAPI). In memory only while it is looked at.

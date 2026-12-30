@@ -1,5 +1,6 @@
 #include "platform/windows_clipboard.h"
 
+#include "core/log.h"
 #include "core/store.h"
 #include "platform/windows_actions.h"
 #include "platform/windows_text.h"
@@ -17,6 +18,7 @@
 #include <chrono>
 #include <cstring>
 #include <format>
+#include <initializer_list>
 #include <utility>
 
 namespace launcher {
@@ -224,9 +226,260 @@ std::string pictureOfClipboard() {
 
 ClipboardAside::ClipboardAside() : before_(GetClipboardSequenceNumber()) { asideMutex.lock(); }
 ClipboardAside::~ClipboardAside() {
-    if (const DWORD number = GetClipboardSequenceNumber(); number != before_)
+    if (const DWORD number = GetClipboardSequenceNumber(); number != before_ && !left_)
         asideNumber = number;
     asideMutex.unlock();
+}
+
+namespace {
+
+// Another program can have it open for a moment.
+bool openClipboard(ULONGLONG patience) {
+    for (const ULONGLONG end = GetTickCount64() + patience; !OpenClipboard(nullptr); Sleep(5)) {
+        if (GetTickCount64() >= end)
+            return false;
+    }
+    return true;
+}
+
+HGLOBAL memoryOf(const void* content, size_t size) {
+    const HGLOBAL memory = GlobalAlloc(GMEM_MOVEABLE, size);
+    void* const to = memory ? GlobalLock(memory) : nullptr;
+    if (!to) {
+        GlobalFree(memory);
+        return nullptr;
+    }
+    std::memcpy(to, content, size);
+    GlobalUnlock(memory);
+    return memory;
+}
+
+bool setOnClipboard(UINT format, const void* content, size_t size) {
+    const HGLOBAL memory = memoryOf(content, size);
+    if (memory && SetClipboardData(format, memory))
+        return true;
+    GlobalFree(memory);
+    return false;
+}
+
+// The first tells by being there that watchers leave the content alone; the zero of the second keeps it out of Windows' history.
+UINT excludedFormat() {
+    static const UINT format = RegisterClipboardFormatW(L"ExcludeClipboardContentFromMonitorProcessing");
+    return format;
+}
+UINT includedFormat() {
+    static const UINT format = RegisterClipboardFormatW(L"CanIncludeInClipboardHistory");
+    return format;
+}
+// On what Glint lent the clipboard for. Its number alone does not tell: it can also rise when somebody reads.
+UINT loanFormat() {
+    static const UINT format = RegisterClipboardFormatW(L"Glint Loan");
+    return format;
+}
+
+constexpr ULONGLONG longestKeeping = 1000; // ms
+constexpr size_t mostKept = 256u << 20;    // two pictures of 7680 x 4320 are 253 MB
+
+enum class Worth {
+    sign, // counts by being there: who may record it, or that whole lines were copied
+    main, // text, files and pictures
+    more,
+    none // cannot be kept, or Windows makes it from another one
+};
+
+Worth worthOf(UINT format) {
+    switch (format) {
+    case CF_UNICODETEXT:
+    case CF_HDROP:
+    case CF_DIB:
+    case CF_DIBV5:
+    case CF_ENHMETAFILE: return Worth::main;
+    // Handles. Windows makes each from one of the above, and those from it, so one is always there.
+    case CF_BITMAP:
+    case CF_PALETTE:
+    case CF_METAFILEPICT: return Worth::none;
+    default: break;
+    }
+    // Only their owner knows what they are, and draws or frees them.
+    if ((format >= CF_OWNERDISPLAY && format <= CF_DSPENHMETAFILE) || (format >= CF_PRIVATEFIRST && format <= CF_GDIOBJLAST))
+        return Worth::none;
+    wchar_t text[256] = L"";
+    if (format < 0xC000 || !GetClipboardFormatNameW(format, text, 256))
+        return Worth::more;
+    const auto is = [&](std::initializer_list<const wchar_t*> names) {
+        return std::ranges::any_of(names, [&](const wchar_t* name) { return _wcsicmp(text, name) == 0; });
+    };
+    // The two of Visual Studio, which other editors have too, come without content.
+    if (is({L"ExcludeClipboardContentFromMonitorProcessing", L"CanIncludeInClipboardHistory", L"CanUploadToCloudClipboard",
+            L"Clipboard Viewer Ignore", L"MSDEVColumnSelect", L"MSDEVLineSelect"}))
+        return Worth::sign;
+    if (is({L"HTML Format", L"Rich Text Format", L"PNG"}))
+        return Worth::main;
+    // The first two lead to the object of the program that copied, which ends with the next copy. Asking Office for the links
+    // changes the document, and for the objects it can show a message. What files from a mail or another PC have in them
+    // comes piece by piece, and without it their names are of no use.
+    if (is({L"DataObject", L"Ole Private Data", L"Link Source", L"Link Source Descriptor", L"ObjectLink", L"OwnerLink", L"Native",
+            L"Embed Source", CFSTR_FILECONTENTS, CFSTR_FILEDESCRIPTORW, CFSTR_FILEDESCRIPTORA, L"Glint Loan"}))
+        return Worth::none;
+    return Worth::more;
+}
+
+} // namespace
+
+void ClipboardLoan::Free::operator()(void* memory) const { GlobalFree(memory); }
+void ClipboardLoan::FreePicture::operator()(void* picture) const { DeleteEnhMetaFile(static_cast<HENHMETAFILE>(picture)); }
+
+ClipboardLoan::ClipboardLoan() : trial_(GetEnvironmentVariableW(L"GLINT_DATA", nullptr, 0) != 0) {
+    if (trial_) {
+        lent_ = true;
+        return;
+    }
+    if (!openClipboard(500))
+        return;
+    lent_ = keep();
+    CloseClipboard();
+}
+
+// With the clipboard open.
+bool ClipboardLoan::keep() {
+    parts_.clear();
+    // It would have to be asked for what it has not made yet, and does not answer.
+    if (const HWND owner = GetClipboardOwner(); owner && IsHungAppWindow(owner))
+        return false;
+    struct Wanted {
+        UINT format;
+        Worth worth;
+        size_t place;
+    };
+    std::vector<Wanted> all;
+    for (UINT format = 0; (format = EnumClipboardFormats(format));) {
+        if (const Worth worth = worthOf(format); worth != Worth::none)
+            all.push_back({format, worth, all.size()});
+    }
+    std::ranges::stable_sort(all, {}, &Wanted::worth);
+    const ULONGLONG end = GetTickCount64() + longestKeeping;
+    size_t room = mostKept, lost = 0;
+    bool mainKept = false, mainLost = false;
+    for (const Wanted& each : all) {
+        const bool sign = each.worth == Worth::sign;
+        Part part{.format = each.format, .place = each.place};
+        size_t size = 0;
+        const bool late = !sign && GetTickCount64() > end;
+        // Makes the owner produce it, when it has not yet.
+        const HANDLE data = late ? nullptr : GetClipboardData(each.format);
+        if (data && each.format == CF_ENHMETAFILE) {
+            size = GetEnhMetaFileBits(static_cast<HENHMETAFILE>(data), 0, nullptr);
+            if (size <= room)
+                part.picture.reset(CopyEnhMetaFileW(static_cast<HENHMETAFILE>(data), nullptr));
+        } else if (data) {
+            size = GlobalSize(data);
+            if (const void* const content = size && size <= room ? GlobalLock(data) : nullptr) {
+                part.memory.reset(memoryOf(content, size));
+                GlobalUnlock(data);
+            }
+        }
+        // It has to be there again, whatever it says.
+        if (constexpr DWORD nothing = 0; sign && !part.memory)
+            part.memory.reset(memoryOf(&nothing, sizeof(nothing)));
+        if (part.memory || part.picture) {
+            room -= std::min(size, room);
+            mainKept = mainKept || each.worth == Worth::main;
+            parts_.push_back(std::move(part));
+        } else if (late || size) {
+            ++lost;
+            mainLost = mainLost || each.worth == Worth::main;
+        }
+    }
+    std::ranges::sort(parts_, {}, &Part::place);
+    before_ = GetClipboardSequenceNumber();
+    if (mainLost && !mainKept) {
+        log::write(log::Level::warning, "clipboard", "What was copied is too large, or takes too long, to be put back later, so it was left there");
+        parts_.clear();
+        return false;
+    }
+    if (lost)
+        log::write(log::Level::info, "clipboard", std::format("{} of the forms of what was copied were too large or took too long to keep", lost));
+    return true;
+}
+
+bool ClipboardLoan::put(std::string_view text) {
+    if (trial_)
+        return true;
+    if (!lent_ || !openClipboard(500))
+        return false;
+    // Somebody copied since. Then that is what comes back.
+    if (GetClipboardSequenceNumber() != before_ && !(lent_ = keep())) {
+        CloseClipboard();
+        return false;
+    }
+    const std::wstring wide = toWide(text);
+    constexpr DWORD no = 0;
+    EmptyClipboard();
+    const bool copied = setOnClipboard(CF_UNICODETEXT, wide.c_str(), (wide.size() + 1) * sizeof(wchar_t));
+    for (const UINT format : {excludedFormat(), includedFormat(), loanFormat()})
+        setOnClipboard(format, &no, sizeof(no));
+    ours_ = GetClipboardSequenceNumber();
+    CloseClipboard();
+    return copied;
+}
+
+bool ClipboardLoan::taken() {
+    const DWORD number = GetClipboardSequenceNumber();
+    if (trial_ || number == before_)
+        return false;
+    ours_ = number;
+    return true;
+}
+
+bool ClipboardLoan::read(const std::function<void()>& work) {
+    if (trial_ || !openClipboard(50))
+        return false;
+    work();
+    ours_ = GetClipboardSequenceNumber();
+    CloseClipboard();
+    return true;
+}
+
+// With the clipboard open.
+void ClipboardLoan::putBack() {
+    EmptyClipboard();
+    size_t lost = 0;
+    for (Part& part : parts_) {
+        if (!SetClipboardData(part.format, part.memory ? part.memory.get() : part.picture.get())) {
+            ++lost;
+            continue;
+        }
+        // It is Windows' now.
+        (void)part.memory.release();
+        (void)part.picture.release();
+    }
+    // The histories have it since it was copied.
+    constexpr DWORD no = 0;
+    for (const UINT format : {excludedFormat(), includedFormat()}) {
+        if (!parts_.empty() && !IsClipboardFormatAvailable(format))
+            setOnClipboard(format, &no, sizeof(no));
+    }
+    if (lost)
+        log::write(log::Level::warning, "clipboard", std::format("{} of {} forms of what was copied could not be put back", lost, parts_.size()));
+}
+
+ClipboardLoan::~ClipboardLoan() {
+    if (trial_ || !lent_) {
+        aside_.leave();
+        return;
+    }
+    if (GetClipboardSequenceNumber() == before_)
+        return;
+    // The program that it was pasted into can still be reading.
+    if (!openClipboard(3000)) {
+        log::write(log::Level::warning, "clipboard", "Another program does not let go of the clipboard, so what was copied could not be put back");
+        return;
+    }
+    if (ours_ && (GetClipboardSequenceNumber() == ours_ || IsClipboardFormatAvailable(loanFormat())))
+        putBack();
+    else
+        aside_.leave();
+    CloseClipboard();
 }
 
 bool isProtected(const std::filesystem::path& file) { return file.extension() == clipEnding; }

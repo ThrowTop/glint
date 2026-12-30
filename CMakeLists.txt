@@ -78,7 +78,7 @@ function(launcher_test_program name)
 endfunction()
 
 launcher_test_program(core launcher_core)
-launcher_test_program(app launcher_app ole32)
+launcher_test_program(app launcher_app ole32 gdi32)
 
 target_compile_options(launcher-app-tests PRIVATE -Wno-language-extension-token) # __uuidof
 target_compile_definitions(launcher-app-tests PRIVATE LAUNCHER_EXTENSIONS="${CMAKE_CURRENT_SOURCE_DIR}/extensions")
@@ -86,9 +86,11 @@ target_compile_definitions(launcher-app-tests PRIVATE LAUNCHER_EXTENSIONS="${CMA
 add_test(NAME core COMMAND launcher-core-tests)
 set_tests_properties(core PROPERTIES TIMEOUT 20)
 # Each part in a process of its own, so ctest runs them at the same time.
-foreach(part config environment limit extensions pills waiting session ranking nofiles pages keys options bundled define files names command database processes audio apps kill folder windows clipboard start handover pick)
+foreach(part config environment limit extensions pills waiting session ranking nofiles pages keys options bundled define files names command database processes audio apps kill folder windows clipboard loan start handover pick)
     add_test(NAME ${part} COMMAND launcher-app-tests ${part})
     set_tests_properties(${part} PROPERTIES TIMEOUT 20)
 endforeach()
+# Without rights of an administrator all window stations made here are the same one, and so is its clipboard.
+set_tests_properties(clipboard loan PROPERTIES RESOURCE_LOCK clipboard)
 # It measures one busy thread, which needs a processor for itself: a PC with few has none left beside the others.
 set_tests_properties(processes PROPERTIES RUN_SERIAL TRUE)

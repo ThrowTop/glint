@@ -317,7 +317,7 @@ function glint.notify(title, text) end
 function glint.commands() end
 
 ---Waits. The files selected in Explorer or a program like it, which was in front; empty when there are none. What was copied
----before is on the clipboard again afterwards, if it was text or files.
+---before is on the clipboard again afterwards.
 ---@return string[]
 function glint.selectedFiles() end
 
@@ -505,6 +505,7 @@ function glint.copy(text) end
 
 ---Waits. Pastes what is on the clipboard, or this text, into the window the owner came from. When the
 ---panel stays open (`again`, `keepOpen`) that window gets the keys for a moment, and the panel then has them again.
+---A text is on the clipboard only for that moment. false when it was not pasted.
 ---@param text? string
 ---@return boolean
 function glint.paste(text) end

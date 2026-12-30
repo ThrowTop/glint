@@ -1,6 +1,5 @@
 #include "platform/windows_desktop.h"
 
-#include "platform/windows_actions.h"
 #include "platform/windows_clipboard.h"
 #include "platform/windows_text.h"
 
@@ -16,6 +15,7 @@
 
 #include <memory>
 #include <mutex>
+#include <optional>
 
 namespace launcher {
 namespace {
@@ -46,8 +46,9 @@ bool isTerminal(HWND window) {
     return false;
 }
 
-// Presses Ctrl and a letter in the window the owner was in, once the launcher has gone from the front.
-bool pressInFront(WORD letter, std::stop_token stop, const StepAside& aside) {
+// Presses Ctrl and a letter in the window the owner was in, once the launcher has gone from the front. Just before, when
+// nothing else is in the way, it gets the clipboard ready; false gives up.
+bool pressInFront(WORD letter, std::stop_token stop, const StepAside& aside, const std::function<bool()>& ready = {}) {
     const auto held = [](int key) { return (GetAsyncKeyState(key) & 0x8000) != 0; };
     // Keys of the shortcut that chose this would change what the letter means. Shift can stay down, to do it several times.
     const auto released = [&] {
@@ -59,16 +60,23 @@ bool pressInFront(WORD letter, std::stop_token stop, const StepAside& aside) {
         return process && process != GetCurrentProcessId();
     };
     bool asked = false;
-    for (int waited = 0; !released() || !away(); waited += 5) {
-        if (waited >= 2000 || stop.stop_requested())
-            return false;
-        // Not before: a key that is still held would go on there.
-        if (aside && !asked && released()) {
-            asked = true;
-            aside(true);
+    int waited = 0;
+    const auto clear = [&] {
+        for (; !released() || !away(); waited += 5) {
+            if (waited >= 2000 || stop.stop_requested())
+                return false;
+            // Not before: a key that is still held would go on there.
+            if (aside && !asked && released()) {
+                asked = true;
+                aside(true);
+            }
+            Sleep(5);
         }
-        Sleep(5);
-    }
+        return true;
+    };
+    // Again, because it can take a moment.
+    if (!clear() || (ready && (!ready() || !clear())))
+        return false;
     // Copies too, and nothing else.
     if (letter == 'C' && isTerminal(GetForegroundWindow()))
         letter = VK_INSERT;
@@ -156,18 +164,40 @@ bool showWindow(uint64_t id) {
 
 bool closeWindow(uint64_t id) { return PostMessageW(handle(id), WM_SYSCOMMAND, SC_CLOSE, 0); }
 
-std::string clipboardText() {
+namespace {
+
+// With the clipboard open.
+std::string textThere() {
     std::string result;
-    if (!OpenClipboard(nullptr))
-        return result;
     if (const HANDLE data = GetClipboardData(CF_UNICODETEXT)) {
         if (const auto text = static_cast<const wchar_t*>(GlobalLock(data))) {
             result = toUtf8(text);
             GlobalUnlock(data);
         }
     }
-    CloseClipboard();
     return result;
+}
+
+std::vector<std::string> filesThere() {
+    std::vector<std::string> files;
+    if (const auto drop = static_cast<HDROP>(GetClipboardData(CF_HDROP))) {
+        for (UINT i = 0; i < DragQueryFileW(drop, 0xFFFFFFFF, nullptr, 0); ++i) {
+            std::wstring path(DragQueryFileW(drop, i, nullptr, 0) + 1, L'\0');
+            path.resize(DragQueryFileW(drop, i, path.data(), static_cast<UINT>(path.size())));
+            files.push_back(toUtf8(path.c_str()));
+        }
+    }
+    return files;
+}
+
+} // namespace
+
+std::string clipboardText() {
+    if (!OpenClipboard(nullptr))
+        return {};
+    std::string text = textThere();
+    CloseClipboard();
+    return text;
 }
 
 namespace {
@@ -193,74 +223,46 @@ bool pasteIntoFront(std::stop_token stop, const std::string* text, const StepAsi
     // No text means the clipboard is already what should be pasted (an entry from the history): just press Ctrl+V.
     if (!text)
         return pressInFront('V', stop, aside);
-    // A symbol or a snippet is put on the clipboard only long enough to paste it, out of every history, and then
-    // what the owner had copied is put back. So the picker does not take over the clipboard.
-    const ClipboardAside keep;
-    const std::string hadText = clipboardText();
-    const std::vector<std::string> hadFiles = clipboardFiles();
-    if (!copyTextApart(*text) || !pressInFront('V', stop, aside))
+    // A symbol or a snippet is on the clipboard only long enough to paste it, so the picker does not take that over.
+    std::optional<ClipboardLoan> loan;
+    if (!pressInFront('V', stop, aside, [&] { return loan.emplace() && loan->put(*text); }))
         return false;
-    // The program reads the clipboard a moment after the keys reach it; its own is put back only once it has.
+    // The program reads the clipboard a moment after the keys reach it; what was there is put back only once it has.
     Sleep(90);
-    if (!hadFiles.empty())
-        copyFiles(hadFiles);
-    else if (!hadText.empty())
-        copyText(hadText);
     return true;
 }
 
 namespace {
 
-// Copies what is selected in the window the owner was in, reads it, and puts back the text or files that were there.
+// Copies what is selected in the window the owner was in, reads it with the clipboard open, and puts back what was there.
 template <typename Read>
 auto copySelection(std::stop_token stop, const StepAside& stepAside, const Read& read) -> decltype(read()) {
     const std::lock_guard lock(pressing);
     const Return back{stepAside};
-    const ClipboardAside aside;
-    const std::string text = clipboardText();
-    const std::vector<std::string> files = clipboardFiles();
-    const DWORD number = GetClipboardSequenceNumber();
-    if (!pressInFront('C', stop, stepAside))
+    std::optional<ClipboardLoan> loan;
+    if (!pressInFront('C', stop, stepAside, [&] { return static_cast<bool>(loan.emplace()); }))
         return {};
-    for (int waited = 0; GetClipboardSequenceNumber() == number; waited += 10) {
+    for (int waited = 0; !loan->taken(); waited += 10) {
         if (waited >= 700 || stop.stop_requested())
             return {};
         Sleep(10);
     }
     // Some programs empty the clipboard first and fill it a moment later.
-    auto found = read();
-    for (int i = 0; i < 20 && found.empty(); ++i) {
-        Sleep(10);
-        found = read();
+    decltype(read()) found;
+    for (int i = 0; i <= 20 && found.empty(); ++i) {
+        if (i)
+            Sleep(10);
+        loan->read([&] { found = read(); });
     }
-    if (!files.empty())
-        copyFiles(files);
-    else if (!text.empty())
-        copyText(text);
     return found;
 }
 
 } // namespace
 
-std::vector<std::string> clipboardFiles() {
-    std::vector<std::string> files;
-    if (!OpenClipboard(nullptr))
-        return files;
-    if (const auto drop = static_cast<HDROP>(GetClipboardData(CF_HDROP))) {
-        for (UINT i = 0; i < DragQueryFileW(drop, 0xFFFFFFFF, nullptr, 0); ++i) {
-            std::wstring path(DragQueryFileW(drop, i, nullptr, 0) + 1, L'\0');
-            path.resize(DragQueryFileW(drop, i, path.data(), static_cast<UINT>(path.size())));
-            files.push_back(toUtf8(path.c_str()));
-        }
-    }
-    CloseClipboard();
-    return files;
-}
-
-std::string selectedText(std::stop_token stop, const StepAside& aside) { return copySelection(stop, aside, clipboardText); }
+std::string selectedText(std::stop_token stop, const StepAside& aside) { return copySelection(stop, aside, textThere); }
 
 std::vector<std::string> selectedFiles(std::stop_token stop, const StepAside& aside) {
-    return copySelection(stop, aside, clipboardFiles);
+    return copySelection(stop, aside, filesThere);
 }
 
 std::string wallpaperFile() {

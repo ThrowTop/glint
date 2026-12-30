@@ -90,13 +90,13 @@ Not tried: Modify with the owner's real editor, and global shortcuts of extensio
   while Shift is held too: `Panel::key` strips a `shift+` prefix before the tiles' left/right, so Shift+Left/Right no longer fall through to
   the field and select its text (owner). Tried with real keys (single taps) on a text field in round 3, and Shift+Right in an offscreen
   trial; not tried with Shift truly held down.
-- A pasted `sym` or snippet (`glint.paste(text)`) no longer takes over the clipboard or lands in any history: the text is put
-  on the clipboard marked out of sight (`copyTextApart` writes `ExcludeClipboardContentFromMonitorProcessing` and
-  `CanIncludeInClipboardHistory`=0, within a `ClipboardAside`), pasted, and after ~90 ms what the owner had copied (text or files) is
-  put back (`pasteIntoFront`). The `c`-history paste (`glint.paste()` with no text) still just presses Ctrl+V on the clipboard it was
-  told to set. Not verifiable in a trial (`GLINT_DATA` makes clipboard writes no-ops): the owner should copy something, paste a `sym`
-  into a field, and confirm the clipboard is unchanged and neither Win+V nor `c` recorded it. A picture on the clipboard is not
-  restored (matches `copySelection`); its place would be taken by the pasted text.
+- A pasted `sym` or snippet (`glint.paste(text)`) and `glint.selectedText`/`selectedFiles` only borrow the clipboard (`ClipboardLoan`,
+  `windows_clipboard.h`, which says what cannot be kept): it is taken just before the keys are pressed, and all that was there, pictures and
+  formatting too, comes back however it ends, unless somebody copied something newer. The pasted text and what comes back are marked, so
+  neither Win+V nor `c` records them again. Above 256 MB or a second nothing is pasted, instead of losing what was copied; the log says so.
+  Tested on a clipboard of its own (part `loan`), never with real keys: the owner should copy a picture, formatted text from Word and cells from Excel, paste
+  a `sym` each time, and see that the clipboard is as before and Win+V has nothing new. The `c`-history paste (`glint.paste()` with no
+  text) still just presses Ctrl+V. The 90 ms for the other program to read are a guess: a slow one could paste the old text.
 - The official emoji picker's no-focus text insertion (`TextInputHost.exe`, TSF4) is not usable by Glint: it is the
   `Windows.UI.Input.Preview.Text` / internal `Windows.Internal.UI.Input.Text` API, gated behind the `foregroundTextAccess` capability
   and a Store-issued Limited Access token. A test build created the objects but the input service kept access at "none" and inserted no

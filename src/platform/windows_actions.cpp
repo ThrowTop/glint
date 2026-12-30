@@ -236,19 +236,6 @@ bool copyText(std::string_view text) {
     return putOnClipboard(CF_UNICODETEXT, wide.c_str(), (wide.size() + 1) * sizeof(wchar_t));
 }
 
-bool copyTextApart(std::string_view text) {
-    const std::wstring wide = toWide(text);
-    // Its mere presence tells other clipboard watchers to leave this one alone; the zero keeps it out of Windows' history.
-    static const UINT excluded = RegisterClipboardFormatW(L"ExcludeClipboardContentFromMonitorProcessing");
-    static const UINT included = RegisterClipboardFormatW(L"CanIncludeInClipboardHistory");
-    const DWORD no = 0;
-    return putOnClipboard({
-        {CF_UNICODETEXT, {reinterpret_cast<const char*>(wide.c_str()), (wide.size() + 1) * sizeof(wchar_t)}},
-        {excluded, {reinterpret_cast<const char*>(&no), sizeof(no)}},
-        {included, {reinterpret_cast<const char*>(&no), sizeof(no)}},
-    });
-}
-
 bool copyFiles(const std::vector<std::string>& paths) {
     const DROPFILES header{.pFiles = sizeof(DROPFILES), .fWide = TRUE};
     std::string content(reinterpret_cast<const char*>(&header), sizeof(header));

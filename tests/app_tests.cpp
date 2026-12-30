@@ -12,6 +12,7 @@
 #include "platform/windows_audio.h"
 #include "platform/windows_clipboard.h"
 #include "platform/windows_database.h"
+#include "platform/windows_desktop.h"
 #include "platform/windows_environment.h"
 #include "platform/windows_files.h"
 #include "platform/windows_names.h"
@@ -1937,6 +1938,297 @@ size_t filesIn(const std::filesystem::path& folder) {
     return count;
 }
 
+// What is on the clipboard under this format, or nothing.
+std::string onClipboard(UINT format) {
+    std::string content;
+    for (int i = 0; i < 100 && !OpenClipboard(nullptr); ++i)
+        Sleep(10);
+    if (const HANDLE data = GetClipboardData(format)) {
+        content.assign(static_cast<const char*>(GlobalLock(data)), GlobalSize(data));
+        GlobalUnlock(data);
+    }
+    CloseClipboard();
+    return content;
+}
+
+// The window of a program that makes what it copied only when it is asked for.
+class LateOwner {
+public:
+    struct Late {
+        Format format;
+        std::chrono::milliseconds takes{};
+    };
+    explicit LateOwner(std::vector<Late> all) : all_(std::move(all)), thread_([this] {
+        WNDCLASSW type{.lpfnWndProc = window, .lpszClassName = L"glint.tests.late"};
+        RegisterClassW(&type);
+        const HWND own = CreateWindowExW(0, type.lpszClassName, nullptr, 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, nullptr, nullptr);
+        SetWindowLongPtrW(own, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(this));
+        OpenClipboard(own);
+        EmptyClipboard();
+        for (const Late& each : all_)
+            SetClipboardData(each.format.id, nullptr);
+        CloseClipboard();
+        id_ = GetCurrentThreadId();
+        MSG message;
+        while (GetMessageW(&message, nullptr, 0, 0) > 0)
+            DispatchMessageW(&message);
+        DestroyWindow(own);
+    }) {
+        while (!id_)
+            Sleep(1);
+    }
+    ~LateOwner() {
+        PostThreadMessageW(id_, WM_QUIT, 0, 0);
+        thread_.join();
+    }
+    std::atomic<int> made = 0;
+
+private:
+    static LRESULT CALLBACK window(HWND own, UINT message, WPARAM first, LPARAM second) {
+        const auto self = reinterpret_cast<LateOwner*>(GetWindowLongPtrW(own, GWLP_USERDATA));
+        if (message != WM_RENDERFORMAT || !self)
+            return DefWindowProcW(own, message, first, second);
+        for (const Late& each : self->all_) {
+            if (each.format.id != first)
+                continue;
+            std::this_thread::sleep_for(each.takes);
+            const HGLOBAL memory = GlobalAlloc(GMEM_MOVEABLE, each.format.content.size());
+            std::memcpy(GlobalLock(memory), each.format.content.data(), each.format.content.size());
+            GlobalUnlock(memory);
+            SetClipboardData(each.format.id, memory);
+            ++self->made;
+        }
+        return 0;
+    }
+    std::vector<Late> all_;
+    std::atomic<DWORD> id_ = 0;
+    std::thread thread_;
+};
+
+// What was copied comes back whole after Glint has used the clipboard.
+void testLoan() {
+    if (stationName(GetProcessWindowStation()) == "WinSta0")
+        return runElsewhere();
+    const auto formats = [] {
+        std::vector<UINT> all;
+        for (int i = 0; i < 100 && !OpenClipboard(nullptr); ++i)
+            Sleep(10);
+        for (UINT format = 0; (format = EnumClipboardFormats(format));)
+            all.push_back(format);
+        CloseClipboard();
+        return all;
+    };
+    const auto text = [] {
+        const std::string content = onClipboard(CF_UNICODETEXT);
+        return content.empty() ? std::string("(none)") : toUtf8Text(reinterpret_cast<const wchar_t*>(content.c_str()));
+    };
+    const auto same = [](const Format& format) {
+        // Windows can hand out some bytes more.
+        return onClipboard(format.id).substr(0, format.content.size()) == format.content;
+    };
+    const auto has = [](const wchar_t* name) { return IsClipboardFormatAvailable(RegisterClipboardFormatW(name)) != 0; };
+    const auto lend = [&](std::string_view what) {
+        ClipboardLoan loan;
+        expect(loan && loan.put("\u263A") && text() == "\u263A" && has(L"ExcludeClipboardContentFromMonitorProcessing") &&
+                   has(L"CanIncludeInClipboardHistory"),
+            std::format("{}: a text is there for a moment, out of the histories", what));
+    };
+    ClipboardHistory history(root / "clipboard");
+
+    const DWORD move = 2;
+    const std::vector<Format> rich{named(L"HTML Format", "Version:0.9 <b>bold</b>"), named(L"Rich Text Format", "{\\rtf1 bold}"),
+        unicodeText(L"bold \u0416"), named(L"Glint Tests", std::string("\0\1\2", 3)), bitmapOf(30, 20, 0x102030),
+        dropOf({"C:\\no such\\a.txt"}), named(L"Preferred DropEffect", std::string(reinterpret_cast<const char*>(&move), 4))};
+    std::vector<Format> all = rich;
+    all.push_back({CF_PRIVATEFIRST, "a handle"});
+    copyAs(all);
+    const std::vector<UINT> before = formats();
+    lend("Many");
+    expect(std::ranges::all_of(rich, same), "All forms are there again");
+    std::vector<UINT> after = formats();
+    after.resize(std::min(after.size(), rich.size()));
+    expect(std::ranges::equal(after, rich, {}, {}, &Format::id), "in their order");
+    expect(!IsClipboardFormatAvailable(CF_PRIVATEFIRST) && !has(L"Glint Loan"), "without what only their owner understands");
+    expect(IsClipboardFormatAvailable(CF_BITMAP) && IsClipboardFormatAvailable(CF_TEXT), "and Windows makes the others of them");
+    expect(!recordClipboard(history), "Coming back is not another copy");
+    lend("Again");
+    expect(std::ranges::all_of(rich, same), "and once more");
+
+    const Format photo = bitmapOf(3840, 2160, 0x405060);
+    copyAs({photo});
+    auto start = std::chrono::steady_clock::now();
+    {
+        ClipboardLoan loan;
+        std::println("Keeping 3840 x 2160 took {:.0f} ms", seconds(start) * 1000);
+        expect(loan.put("x"), "In place of a picture");
+        start = std::chrono::steady_clock::now();
+    }
+    std::println("Putting it back took {:.1f} ms", seconds(start) * 1000);
+    expect(same(photo) && text() == "(none)", "A picture is there again, and nothing else");
+
+    // Marks of a password store count by being there.
+    for (const wchar_t* mark : {L"ExcludeClipboardContentFromMonitorProcessing", L"CanIncludeInClipboardHistory", L"Clipboard Viewer Ignore"}) {
+        copyAs({unicodeText(L"password"), named(mark, std::string(4, '\0'))});
+        lend("Private");
+        expect(text() == "password" && has(mark), "What is private stays so");
+    }
+
+    // Handles instead of memory.
+    const HDC canvas = CreateEnhMetaFileW(nullptr, nullptr, nullptr, nullptr);
+    Rectangle(canvas, 1, 2, 30, 40);
+    const HENHMETAFILE drawing = CloseEnhMetaFile(canvas);
+    const UINT size = GetEnhMetaFileBits(drawing, 0, nullptr);
+    OpenClipboard(nullptr);
+    EmptyClipboard();
+    SetClipboardData(CF_ENHMETAFILE, drawing);
+    SetClipboardData(CF_BITMAP, CreateBitmap(12, 8, 1, 32, nullptr));
+    CloseClipboard();
+    lend("Handles");
+    OpenClipboard(nullptr);
+    BITMAP points{};
+    expect(GetEnhMetaFileBits(static_cast<HENHMETAFILE>(GetClipboardData(CF_ENHMETAFILE)), 0, nullptr) == size && size, "A drawing is there again");
+    expect(GetObjectW(GetClipboardData(CF_BITMAP), sizeof(points), &points) && points.bmWidth == 12 && points.bmHeight == 8, "and a bitmap");
+    CloseClipboard();
+
+    // However it ends.
+    copyAs(rich);
+    DWORD number = GetClipboardSequenceNumber();
+    {
+        const ClipboardLoan loan;
+    }
+    expect(GetClipboardSequenceNumber() == number, "Unused, it changes nothing");
+    std::stop_source stop;
+    stop.request_stop();
+    const std::string symbol = "x";
+    expect(!pasteIntoFront(stop.get_token(), &symbol) && std::ranges::all_of(rich, same), "A paste that fails changes nothing");
+    copyAs({});
+    lend("Empty");
+    expect(formats().empty(), "What was empty is so again");
+
+    // Others.
+    copyAs({unicodeText(L"old")});
+    {
+        ClipboardLoan loan;
+        loan.put("x");
+        copyAs({unicodeText(L"newer")});
+    }
+    expect(text() == "newer" && recordClipboard(history), "What somebody copied meanwhile stays, and is recorded");
+    {
+        ClipboardLoan loan;
+        copyAs({unicodeText(L"newest")});
+        loan.put("x");
+    }
+    expect(text() == "newest", "also just before");
+    {
+        ClipboardLoan loan;
+        loan.put("x");
+        for (const UINT format : {CF_TEXT, CF_OEMTEXT, CF_LOCALE})
+            onClipboard(static_cast<UINT>(format));
+    }
+    expect(text() == "newest", "Reading is no copy");
+    const auto hold = [](std::chrono::milliseconds time) {
+        auto held = std::make_shared<std::atomic<bool>>(false);
+        std::thread holder([time, held] {
+            const HWND window = CreateWindowExW(0, L"STATIC", nullptr, 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, nullptr, nullptr);
+            OpenClipboard(window);
+            *held = true;
+            std::this_thread::sleep_for(time);
+            CloseClipboard();
+            DestroyWindow(window);
+        });
+        while (!*held)
+            Sleep(1);
+        return holder;
+    };
+    std::thread holder = hold(900ms);
+    {
+        ClipboardLoan loan;
+        expect(!loan && !loan.put("x"), "One that is in use is not lent");
+    }
+    holder.join();
+    expect(text() == "newest", "and stays as it is");
+    {
+        ClipboardLoan loan;
+        loan.put("x");
+        holder = hold(900ms);
+    }
+    holder.join();
+    expect(text() == "newest", "In use at the end, it is waited for");
+
+    // What another program copies when it is asked to.
+    copyAs(rich);
+    {
+        ClipboardLoan loan;
+        expect(!loan.taken(), "Nothing is selected yet");
+        copyAs({unicodeText(L"selected")});
+        std::string read;
+        expect(loan.taken() && loan.read([&] {
+            read = toUtf8Text(static_cast<const wchar_t*>(GlobalLock(GetClipboardData(CF_UNICODETEXT))));
+        }) && read == "selected", "The selection is read");
+    }
+    expect(std::ranges::all_of(rich, same), "and then what was there is back");
+
+    // What is made only when it is asked for.
+    {
+        const Format other = named(L"Glint Tests", "other"), more = named(L"Glint Tests 2", "more"), last = named(L"Glint Tests 3", "last");
+        const LateOwner owner({{other, 700ms}, {more, 700ms}, {last, 700ms}, {rich[2]}, {rich[0]}});
+        start = std::chrono::steady_clock::now();
+        lend("Late");
+        expect(seconds(start) < 2, "Slow ones are waited for a second only");
+        expect(same(rich[2]) && same(rich[0]) && same(other) && same(more) && !has(L"Glint Tests 3") && owner.made == 4,
+            "What matters comes first, and what is late is left out");
+    }
+    {
+        const BITMAPINFOHEADER header{.biSize = sizeof(header), .biWidth = 9000, .biHeight = 8000, .biPlanes = 1, .biBitCount = 32};
+        Format large{CF_DIB, std::string(reinterpret_cast<const char*>(&header), sizeof(header))};
+        large.content.resize(sizeof(header) + size_t(9000) * 8000 * 4);
+        copyAs({large, named(L"Glint Tests", "other")});
+        ClipboardLoan loan;
+        expect(!loan && !loan.put("x"), "One that is too large is not given up for this");
+    }
+    expect(IsClipboardFormatAvailable(CF_DIB), "and is still there");
+
+    // The object of a program that uses OLE, as Office, browsers and Explorer do.
+    std::atomic<DWORD> id = 0;
+    std::thread program([&] {
+        OleInitialize(nullptr);
+        Microsoft::WRL::ComPtr<IDataObject> object;
+        SHCreateDataObject(nullptr, 0, nullptr, nullptr, IID_PPV_ARGS(&object));
+        for (const Format& format : {rich[0], rich[2], named(L"Embed Source", "of a program")}) {
+            FORMATETC kind{.cfFormat = static_cast<CLIPFORMAT>(format.id), .dwAspect = DVASPECT_CONTENT, .lindex = -1, .tymed = TYMED_HGLOBAL};
+            STGMEDIUM medium{.tymed = TYMED_HGLOBAL};
+            medium.hGlobal = GlobalAlloc(GMEM_MOVEABLE, format.content.size());
+            std::memcpy(GlobalLock(medium.hGlobal), format.content.data(), format.content.size());
+            GlobalUnlock(medium.hGlobal);
+            object->SetData(&kind, &medium, TRUE);
+        }
+        expect(OleSetClipboard(object.Get()) == S_OK, "The test can copy an object");
+        id = GetCurrentThreadId();
+        MSG message;
+        while (GetMessageW(&message, nullptr, 0, 0) > 0)
+            DispatchMessageW(&message);
+        object.Reset();
+        OleUninitialize();
+    });
+    while (!id)
+        Sleep(1);
+    lend("Object");
+    PostThreadMessageW(id, WM_QUIT, 0, 0);
+    program.join();
+    OleInitialize(nullptr);
+    {
+        Microsoft::WRL::ComPtr<IDataObject> object;
+        FORMATETC kind{.cfFormat = static_cast<CLIPFORMAT>(rich[0].id), .dwAspect = DVASPECT_CONTENT, .lindex = -1, .tymed = TYMED_HGLOBAL};
+        STGMEDIUM medium{};
+        expect(OleGetClipboard(&object) == S_OK && object->GetData(&kind, &medium) == S_OK &&
+                   std::string(static_cast<const char*>(GlobalLock(medium.hGlobal))).starts_with(rich[0].content),
+            "Programs with OLE read it, also without the one that copied");
+        ReleaseStgMedium(&medium);
+        expect(text() == "bold \u0416" && !has(L"DataObject") && !has(L"Embed Source"), "and nothing leads to an object that is gone");
+    }
+    OleUninitialize();
+}
+
 void testClipboard() {
     if (stationName(GetProcessWindowStation()) == "WinSta0")
         return runElsewhere();
@@ -2063,17 +2355,6 @@ void testClipboard() {
     std::ranges::transform(large, large.begin(), [](char c) { return c >= 'a' && c <= 'z' ? static_cast<char>(c - 'a' + 'A') : c; });
     expect(records({dropOf({directory, large, one})}) && history.find("copied files", 9)->size() == 1 && history.find("", 9)->at(0).id == files.id,
         "The same files in another order are the same");
-    const auto onClipboard = [](UINT format) {
-        std::string content;
-        for (int i = 0; i < 100 && !OpenClipboard(nullptr); ++i)
-            Sleep(10);
-        if (const HANDLE data = GetClipboardData(format)) {
-            content.assign(static_cast<const char*>(GlobalLock(data)), GlobalSize(data));
-            GlobalUnlock(data);
-        }
-        CloseClipboard();
-        return content;
-    };
     copyAs({unicodeText(L"between")});
     const std::string effect = (expect(history.copy(files.id) == Copied::yes, "They are copied"),
         onClipboard(RegisterClipboardFormatW(L"Preferred DropEffect")));
@@ -2205,7 +2486,7 @@ int main(int count, char** arguments) {
         {"extensions", testExtensions}, {"pills", testPills}, {"waiting", testWaiting}, {"session", testSession}, {"ranking", testRanking}, {"nofiles", testWithoutFiles}, {"pages", testPages}, {"keys", testKeys},
         {"options", testOptions}, {"bundled", testBundled}, {"define", testDefine},
         {"files", testFiles}, {"names", testSavedNames}, {"command", testCommandLine}, {"database", testDatabase}, {"processes", testProcesses}, {"audio", testAudio}, {"apps", testApps},
-        {"kill", testKill}, {"folder", testDataFolder}, {"windows", testWindows}, {"clipboard", testClipboard}, {"start", testStart}, {"handover", testHandover}, {"pick", testPick}};
+        {"kill", testKill}, {"folder", testDataFolder}, {"windows", testWindows}, {"clipboard", testClipboard}, {"loan", testLoan}, {"start", testStart}, {"handover", testHandover}, {"pick", testPick}};
     const std::string_view name = count == 2 ? arguments[1] : "";
     // What the kill part starts and ends.
     if (name == "wait") {
@@ -2238,7 +2519,7 @@ int main(int count, char** arguments) {
     const auto part = std::ranges::find(parts, name, &std::pair<std::string_view, void (*)()>::first);
     if (part == std::end(parts)) {
         std::println(
-            "Name a part: config, environment, limit, extensions, waiting, session, ranking, nofiles, pages, processes, kill, folder, windows, clipboard, start, handover, pick");
+            "Name a part: config, environment, limit, extensions, waiting, session, ranking, nofiles, pages, processes, kill, folder, windows, clipboard, loan, start, handover, pick");
         return 2;
     }
     if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED)))
