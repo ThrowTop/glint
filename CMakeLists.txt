@@ -45,8 +45,8 @@ target_link_libraries(launcher_lua PUBLIC launcher_core luajit PRIVATE launcher_
 launcher_target(launcher_lua)
 
 # What the panel shows and does, without AppleUIKit.
-add_library(launcher_app STATIC src/app/session.cpp src/app/session_rows.cpp src/app/session_settings.cpp src/app/pick.cpp)
-target_link_libraries(launcher_app PUBLIC launcher_lua launcher_platform PRIVATE ole32)
+add_library(launcher_app STATIC src/app/session.cpp src/app/session_rows.cpp src/app/session_settings.cpp src/app/pick.cpp src/app/update.cpp)
+target_link_libraries(launcher_app PUBLIC launcher_lua launcher_platform PRIVATE ole32 bcrypt)
 launcher_target(launcher_app)
 
 # Put there by dev.ps1.
@@ -98,7 +98,7 @@ target_compile_definitions(launcher-app-tests PRIVATE LAUNCHER_EXTENSIONS="${CMA
 add_test(NAME core COMMAND launcher-core-tests)
 set_tests_properties(core PROPERTIES TIMEOUT 20)
 # Each part in a process of its own, so ctest runs them at the same time.
-foreach(part config environment limit extensions pills waiting session opening ranking nofiles pages keys options bundled define files names command database processes audio apps autostart kill folder windows clipboard loan start handover pick)
+foreach(part config environment limit extensions pills waiting session opening ranking nofiles pages keys options bundled define files names command database processes audio apps autostart update kill folder windows clipboard loan start handover pick)
     add_test(NAME ${part} COMMAND launcher-app-tests ${part})
     set_tests_properties(${part} PROPERTIES TIMEOUT 20)
 endforeach()

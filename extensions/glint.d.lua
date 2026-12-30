@@ -228,6 +228,7 @@ function glint.option(name, option) end
 ---@field previewFiles boolean|nil With "auto", in lists of files.
 ---@field previewText boolean|nil With "auto", in lists with a text or picture.
 ---@field remember integer|nil Seconds.
+---@field updates boolean|nil Looks for a newer version, once a day at most.
 ---@field display "main"|"pointer"|"active"|nil
 ---@field position integer|nil 5 to 50: how far down the panel is, in percent of the display's height.
 ---@field editor string|nil

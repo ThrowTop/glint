@@ -113,10 +113,10 @@ void readSetting(Config& config, std::string_view name, std::string_view value) 
         good = value == "true" || value == "false";
         if (good)
             (name == "previewFiles" ? config.previewFiles : config.previewText) = value == "true";
-    } else if (name == "animations") {
+    } else if (name == "animations" || name == "updates") {
         good = value == "true" || value == "false";
         if (good)
-            config.animations = value == "true";
+            (name == "animations" ? config.animations : config.updates) = value == "true";
     } else {
         config.problems.push_back(std::format("there is no setting \"{}\"", name));
     }
@@ -516,6 +516,7 @@ std::map<std::string, std::string> settingsOf(const Config& config) {
         {"previewFiles", truth(config.previewFiles)},
         {"previewText", truth(config.previewText)},
         {"animations", truth(config.animations)},
+        {"updates", truth(config.updates)},
         {"display", config.display == DisplaySetting::main      ? "main"
                     : config.display == DisplaySetting::pointer ? "pointer"
                                                                 : "active"},

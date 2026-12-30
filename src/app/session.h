@@ -49,6 +49,7 @@ enum class ActionKind {
     extension,    // the function of an extension
     stopActivity, // or removes one that has ended
     pick,         // of a list that another program gave
+    update,       // to the version that is ready
 };
 
 struct RowAction {
@@ -101,6 +102,7 @@ public:
         // The settings window is asked for, with the extension to show there, or none.
         std::function<void(std::string extension)> settings;
         std::function<void()> restart = {}; // the same for starting the launcher anew
+        std::function<void()> update = {}; // or for the version that waits
         // One opens the launcher with this in the field.
         std::function<void(std::string)> openWith;
         // Or shows what can be done with these files, through showFiles.
@@ -303,6 +305,10 @@ public:
     void refresh();
     bool refreshing() const { return refreshing_; }
 
+    // A newer version of Glint is ready: the empty search has a row for it from the next time on. Empty for none.
+    void setUpdate(std::string version) { update_ = std::move(version); }
+    const std::string& update() const { return update_; }
+
 private:
     const Page& top() const { return pages_.back(); }
     Page& top() { return pages_.back(); }
@@ -358,6 +364,7 @@ private:
     std::vector<ExtensionCommand> commands_;
     std::vector<ExtensionOption> options_;
     size_t commandLoads_ = 0;
+    std::string update_;
     bool startsLater_ = false;
     bool unsaved_ = false; // choices
     bool loadingCommands_ = false; // those of before are still shown

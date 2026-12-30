@@ -147,8 +147,14 @@ works. **At the end Glint runs again without `GLINT_DATA`.**
   Registry Editor.
 - The version is told with the commits of Glint and AUI (owner): Settings > General > About, the log, Copy Problems, the file's properties
   (`cmake/BuildInfo.cmake`). A release has `glint.pdb` beside the installer (owner). That part of the workflow has not run yet. The PDB
-  names functions and files of AUI, but has none of its source.
-- Nothing updates Glint by itself: a newer installer does. Not decided whether it should; it may cost nothing while closed.
+  names functions and files of AUI, but has none of its source; the owner agrees.
+- Glint updates itself (owner; `src/app/update.h`), after keetv2's way: an installed copy asks GitHub once a day at most, after the panel's
+  first picture, downloads the installer into `%LOCALAPPDATA%\glint\update` and checks its SHA-256. "Restart to Update" is then the last row of its own on
+  the empty panel and in Settings > General > About. The setting is `updates`. A build is not installed, so the owner's own copy here never
+  updates. The installer moves the old one aside whole (`Glint.previous`) and puts it back when it fails.
+  Tried for real: 0.9.0 got 1.0.0 from GitHub; a file in use; a setup that had died half way. Not tried: a failure while files are copied, and
+  the notification "Glint was updated". 1.0.0 and older cannot do it: 1.1.0 has to be installed by hand once. There is no signature: who can change a release on
+  GitHub reaches every copy, as with keetv2.
 
 ## Decided by the owner
 

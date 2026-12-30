@@ -1,5 +1,8 @@
 #include "app/panel_model.h"
 
+#include "BuildInfo.h"
+#include "app/update.h"
+
 #include "app/keys.h"
 #include "core/log.h"
 #include "lua/config_file.h"
@@ -7,6 +10,7 @@
 #include "platform/windows_desktop.h"
 #include "platform/windows_startup.h"
 #include "platform/windows_text.h"
+#include "platform/windows_winrt.h"
 
 #include <windows.h>
 
@@ -57,6 +61,7 @@ PanelModel::PanelModel()
               .changed = [this] { changed(); },
               .settings = [this](std::string extension) { openSettings(std::move(extension)); },
               .restart = [this] { restart(); },
+              .update = [this] { installUpdate(); },
               .openWith =
                   [this](std::string text) {
                       if (!shown_)
@@ -104,6 +109,15 @@ void PanelModel::start(bool quietly) {
     if (!session_.itemCount())
         session_.refresh();
     wasRefreshing_ = session_.refreshing();
+    installed_ = isInstalled();
+    if (installed_)
+        std::thread([this, alive = std::weak_ptr(alive_), folder = session_.folders().cache / L"update"] {
+            const UpdateState state = readUpdate(folder, GLINT_VERSION_TEXT);
+            if (state.updated)
+                notify("Glint was updated", "This is version " GLINT_VERSION_TEXT ".");
+            if (!state.ready.empty())
+                DispatchQueue::main.async(guard(alive, [this, state] { takeUpdate(state.ready); }));
+        }).detach();
     // Without its shortcut nothing else would tell.
     if (!shortcutProblem_.empty() && !quietly)
         show();
@@ -145,6 +159,59 @@ void PanelModel::restart() {
         NSApplication::terminate();
     else
         MessageBeep(MB_ICONWARNING);
+}
+
+void PanelModel::takeUpdate(const std::string& version) {
+    session_.setUpdate(version);
+    // Rows on the screen stay as they are.
+    if (!shown_ && !session_.depth() && session_.query().empty()) {
+        session_.setQuery("");
+        follow(0);
+    }
+    redraw();
+}
+
+void PanelModel::lookForUpdate(bool asked) {
+    const auto now = std::chrono::system_clock::now();
+    if (!installed_ || updating.get() || (!asked && (!session_.config().updates || now < nextUpdate_)))
+        return;
+    // Also when it fails, as without a connection.
+    nextUpdate_ = now + std::chrono::hours(1);
+    if (asked) {
+        updating = true;
+        updateSaid = "Looking for a newer version…";
+    }
+    std::thread([this, alive = std::weak_ptr(alive_), folder = session_.folders().cache / L"update", asked, now] {
+        if (!asked) {
+            const auto next = std::chrono::system_clock::from_time_t(lastUpdateCheck(folder)) + std::chrono::days(1);
+            // A clock that was wrong does not put it off for longer.
+            if (next > now && next <= now + std::chrono::days(1)) {
+                DispatchQueue::main.async(guard(alive, [this, next] { nextUpdate_ = next; }));
+                return;
+            }
+        }
+        const UpdateResult result = getUpdate(folder, GLINT_VERSION_TEXT);
+        DispatchQueue::main.async(guard(alive, [this, result, asked] {
+            if (result.problem.empty())
+                nextUpdate_ = std::chrono::system_clock::now() + std::chrono::days(1);
+            if (asked) {
+                updating = false;
+                updateSaid = !result.problem.empty() ? result.problem : result.version.empty() ? "This is the newest version." : "";
+            }
+            if (!result.version.empty())
+                takeUpdate(result.version);
+        }));
+    }).detach();
+}
+
+void PanelModel::installUpdate() {
+    if (launcher::installUpdate(session_.folders().cache / L"update")) {
+        NSApplication::terminate();
+        return;
+    }
+    takeUpdate("");
+    updateSaid = "The update could not be started. The log says why.";
+    notify("Glint was not updated", "The settings can look for the update again.");
 }
 
 void PanelModel::watchLog(bool on) {
@@ -529,6 +596,7 @@ void PanelModel::show() {
             return;
         session_.refresh();
         wasRefreshing_ = true;
+        lookForUpdate(false);
     }));
 }
 

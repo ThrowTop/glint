@@ -426,10 +426,22 @@ void Session::fillSearch(Page& page) {
         page.own.push_back(std::move(row));
         page.good = 1;
     }
-    const size_t room = static_cast<size_t>(config_.results) - std::min<size_t>(config_.results, page.own.size());
+    const bool updates = page.query.empty() && !update_.empty();
+    const size_t taken = page.own.size() + updates;
+    const size_t room = static_cast<size_t>(config_.results) - std::min<size_t>(config_.results, taken);
     for (const Result& found : search_.find(page.query, history_, pins_, now(), room)) {
         page.own.push_back(rowFor(*found.item));
         page.good += !found.weak;
+    }
+    // Last, so that Enter on an empty search does what it always does.
+    if (updates) {
+        Row row;
+        row.title = "Restart to Update";
+        row.subtitle = std::format("Glint {} is ready", update_);
+        row.symbol = "arrow.clockwise";
+        row.actions.push_back({ActionKind::update, "Restart to Update", "arrow.clockwise"});
+        page.own.push_back(std::move(row));
+        page.good = page.own.size();
     }
 }
 
@@ -886,6 +898,13 @@ bool Session::perform(const Row& row, const RowAction& action, size_t index) {
         return true;
     }
     case ActionKind::pick: endPick(row.place); return true;
+    case ActionKind::update:
+        // Later: the panel closes first.
+        callbacks_.post([this] {
+            if (callbacks_.update)
+                callbacks_.update();
+        });
+        return true;
     case ActionKind::extensionSettings: {
         const auto command = std::ranges::find(commands_, row.item.id, idOf);
         if (command == commands_.end())

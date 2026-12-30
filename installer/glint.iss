@@ -33,10 +33,6 @@ OutputBaseFilename=Glint-{#AppVersion}-Setup
 Compression=lzma2/max
 SolidCompression=yes
 
-[InstallDelete]
-; What no longer comes with it goes. The user's own extensions are in the data folder.
-Type: filesandordirs; Name: "{app}\extensions"
-
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
 
@@ -59,11 +55,12 @@ const
   RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
 
 var
-  FirstInstall: Boolean;
+  FirstInstall, Updates, MovedAside, Installed: Boolean;
 
 function InitializeSetup: Boolean;
 begin
-  FirstInstall := not FileExists(ExpandConstant('{localappdata}\Programs\Glint\unins000.exe'));
+  FirstInstall := not FileExists(ExpandConstant('{localappdata}\Programs\Glint\unins000.exe'))
+    and not DirExists(ExpandConstant('{localappdata}\Programs\Glint.previous'));
   Result := True;
 end;
 
@@ -102,10 +99,71 @@ begin
     Sleep(1000);
 end;
 
+// The old one is moved aside whole, so what a version no longer has goes, and an update that fails leaves all of it as it was.
+// The user's own extensions are in the data folder.
+function Previous: String;
+begin
+  Result := RemoveBackslash(ExpandConstant('{app}')) + '.previous';
+end;
+
+procedure RestorePrevious;
+begin
+  DelTree(ExpandConstant('{app}'), True, True, True);
+  if RenameFile(Previous, ExpandConstant('{app}')) then
+    Log('The one before is back')
+  else
+    Log('The one before could not be put back from ' + Previous);
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Attempt: Integer;
 begin
   Result := '';
+  // As Glint itself starts it (src/app/update.cpp).
+  Updates := WizardSilent and not FirstInstall;
+  if DirExists(Previous) then
+  begin
+    // A setup before this one died in between.
+    if FileExists(ExpandConstant('{app}\glint.exe')) then
+      DelTree(Previous, True, True, True)
+    else
+      RestorePrevious;
+  end;
+  if not FileExists(ExpandConstant('{app}\glint.exe')) then
+    Exit;
   StopInstalled;
+  for Attempt := 1 to 10 do
+  begin
+    MovedAside := RenameFile(ExpandConstant('{app}'), Previous);
+    if MovedAside then
+      Exit;
+    Sleep(500);
+  end;
+  Result := 'A file of Glint is in use, so nothing was changed. Close the program that uses it and run this again.';
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssPostInstall then
+  begin
+    Installed := True;
+    if DirExists(Previous) and not DelTree(Previous, True, True, True) then
+      Log('The one before could not be deleted; the next setup does it');
+  end;
+end;
+
+procedure DeinitializeSetup;
+var
+  Code: Integer;
+begin
+  if Installed then
+    Exit;
+  if MovedAside then
+    RestorePrevious;
+  // An update that failed has ended Glint, and nobody sees why: the one that is there goes on.
+  if Updates and FileExists(ExpandConstant('{app}\glint.exe')) then
+    Exec(ExpandConstant('{app}\glint.exe'), '', '', SW_SHOWNORMAL, ewNoWait, Code);
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);

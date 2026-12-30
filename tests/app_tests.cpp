@@ -3,6 +3,7 @@
 
 #include "app/pick.h"
 #include "app/session.h"
+#include "app/update.h"
 #include "core/store.h"
 #include "lua/config_file.h"
 #include "lua/flow_import.h"
@@ -1445,6 +1446,55 @@ void testApps() {
     expect(host.ask("apps zzqxj").size() == 1, "or says that there is none");
 }
 
+// Without GitHub: what it answers, and what waits in the folder.
+void testUpdate() {
+    expect(versionOf("v1.10.2") == Version{1, 10, 2} && versionOf("1.2.3") < versionOf("1.10.0"), "Versions are compared by their numbers");
+    for (const char* wrong : {"", "1.2", "1.2.3.4", "1.2.3-beta", "1..3", "-1.2.3", "v1.2.x", "..\\1.2.3"})
+        expect(!versionOf(wrong), std::string("No version: ") + wrong);
+    const std::string content = "an installer", hash = sha256Of(content);
+    expect(sha256Of("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "SHA-256 is right");
+    const auto answer = [&](std::string_view address, std::string_view digest) {
+        return readRelease(std::format(R"({{"tag_name":"v2.0.1","assets":[{{"name":"glint.pdb","size":5}},{{"name":"Glint-2.0.1-Setup.exe",
+            "size":12,"digest":"{}","browser_download_url":"{}"}}]}})", digest, address));
+    };
+    const std::string good = "https://github.com/ThrowTop/glint/releases/download/v2.0.1/Glint-2.0.1-Setup.exe";
+    const auto release = answer(good, "sha256:" + hash);
+    expect(release && release->version == "2.0.1" && release->address == good && release->sha256 == hash && release->size == 12,
+        "A release names its installer");
+    expect(answer("https://example.com/Glint-2.0.1-Setup.exe", "sha256:" + hash)->address.empty() && answer(good, "")->address.empty(),
+        "but not one from elsewhere, or one that cannot be checked");
+    expect(!readRelease("<html>") && !readRelease("{}") && !readRelease(R"({"tag_name":"latest"})"), "Anything else is no release");
+
+    const auto folder = root / L"update";
+    expect(readUpdate(folder, "1.0.0").ready.empty() && !lastUpdateCheck(folder) && !installUpdate(folder), "There is nothing at first");
+    replaceFile(folder / "Glint-2.0.1-Setup.exe", content);
+    replaceFile(folder / "Glint-1.5.0-Setup.exe", "older");
+    replaceFile(folder / "ready.txt", "2.0.1\n" + hash);
+    expect(readUpdate(folder, "1.0.0").ready == "2.0.1" && !std::filesystem::exists(folder / "Glint-1.5.0-Setup.exe") &&
+               std::filesystem::exists(folder / "Glint-2.0.1-Setup.exe"), "What is ready waits, and older ones go");
+    UpdateState state = readUpdate(folder, "2.0.1");
+    expect(state.updated && state.ready.empty() && !std::filesystem::exists(folder / "Glint-2.0.1-Setup.exe"), "After the update it is told");
+    expect(!readUpdate(folder, "2.0.1").updated, "once");
+    replaceFile(folder / "Glint-2.0.1-Setup.exe", "something else");
+    replaceFile(folder / "ready.txt", "2.0.1\n" + hash);
+    expect(!installUpdate(folder) && readUpdate(folder, "1.0.0").ready.empty(), "An installer that was changed is not started");
+
+    const Folders folders = {root / "cache", root / "data", root / "bundled"};
+    saveIndex(folders.cache / "index.tsv", {{"id:one", "Portal", "", "C:\\one.exe", ItemKind::application, false, "", {}}});
+    Loop loop;
+    int updates = 0;
+    Session session(folders, {.post = [&loop](std::function<void()> function) { loop.post(std::move(function)); }, .changed = [] {},
+                                 .update = [&] { ++updates; }});
+    session.setUpdate("2.0.1");
+    session.setQuery("portal");
+    expect(session.rows().size() == 1, "What is typed is found without it");
+    session.setQuery("");
+    expect(!session.rows().empty() && session.rows().back().title == "Restart to Update" && session.act(session.rows().size() - 1, 0),
+        "The empty search has a row for it");
+    loop.runWhile([&] { return !updates; });
+    expect(updates == 1, "which updates");
+}
+
 // What starts with Windows is only read, and one value of our own is put there for a moment.
 void testAutostart() {
     constexpr const wchar_t* run = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
@@ -2578,7 +2628,7 @@ int main(int count, char** arguments) {
     constexpr std::pair<std::string_view, void (*)()> parts[] = {{"config", testConfig}, {"environment", testEnvironment}, {"limit", testTimeLimit},
         {"extensions", testExtensions}, {"pills", testPills}, {"waiting", testWaiting}, {"session", testSession}, {"opening", testOpening}, {"ranking", testRanking}, {"nofiles", testWithoutFiles}, {"pages", testPages}, {"keys", testKeys},
         {"options", testOptions}, {"bundled", testBundled}, {"define", testDefine},
-        {"files", testFiles}, {"names", testSavedNames}, {"command", testCommandLine}, {"database", testDatabase}, {"processes", testProcesses}, {"audio", testAudio}, {"apps", testApps}, {"autostart", testAutostart},
+        {"files", testFiles}, {"names", testSavedNames}, {"command", testCommandLine}, {"database", testDatabase}, {"processes", testProcesses}, {"audio", testAudio}, {"apps", testApps}, {"autostart", testAutostart}, {"update", testUpdate},
         {"kill", testKill}, {"folder", testDataFolder}, {"windows", testWindows}, {"clipboard", testClipboard}, {"loan", testLoan}, {"start", testStart}, {"handover", testHandover}, {"pick", testPick}};
     const std::string_view name = count == 2 ? arguments[1] : "";
     // What the kill part starts and ends.

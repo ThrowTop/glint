@@ -94,6 +94,7 @@ struct Config {
     bool previewFiles = true; // for which lists it opens by itself: those of files and folders,
     bool previewText = false; // and those with a text or picture of their own
     bool animations = true;
+    bool updates = true;   // looks for a newer version, once a day at most and only when the panel opens
     DisplaySetting display = DisplaySetting::main;
     int position = 20; // of the panel's top, in hundredths of the display's height from above
     int width = 680;

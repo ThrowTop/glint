@@ -184,6 +184,14 @@ public:
     aui::ObservationTracked<std::string> askedExtension;
     // Ends what extensions are doing.
     void restart();
+
+    // Of Glint itself, for the settings window. Only an installed copy gets any.
+    bool getsUpdates() const { return installed_; }
+    const std::string& updateReady() const { return session_.update(); }
+    aui::ObservationTracked<std::string> updateSaid; // what came of looking for one
+    aui::ObservationTracked<bool> updating = false;  // looking or downloading
+    void lookForUpdate(bool asked);
+    void installUpdate();
     // The desktop's, for the sample of the panel. Empty until it is read.
     aui::NSImage wallpaper();
     bool chosen(const std::string& name) const { return session_.choices().contains(name); }
@@ -291,6 +299,7 @@ public:
 
 private:
     void changed();
+    void takeUpdate(const std::string& version);
     void useShortcut();
     // Shows what the session has, after its page or query changed.
     void follow(size_t select);
@@ -347,6 +356,8 @@ private:
     std::vector<Shortcut::Request> asked_; // to run, once what there is to run is known
     size_t opened_ = 0; // by which shortcut
     bool wasRefreshing_ = false;
+    bool installed_ = false;
+    std::chrono::system_clock::time_point nextUpdate_; // not before
     std::string shortcutProblem_;
     std::vector<Session::Key> hotkeys_;   // besides the one of the panel
     std::vector<std::string> registered_; // all of them, the panel's first

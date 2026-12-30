@@ -39,14 +39,13 @@ bool setStartsWithWindows(bool starts) {
         static_cast<DWORD>((value.size() + 1) * sizeof(wchar_t)));
 }
 
-bool startLauncher(std::wstring_view arguments) {
+bool startProgram(std::wstring line) {
     // What is started normally gets the environment of the one that starts it, which can be days old.
     std::wstring environment;
     // A trial is one because of its own.
     if (!GetEnvironmentVariableW(L"GLINT_DATA", nullptr, 0))
         for (const auto& [name, value] : windowsEnvironment())
             environment.append(name).append(L"=").append(value).push_back(L'\0');
-    std::wstring line = command() + L" " + std::wstring(arguments);
     STARTUPINFOW startup{.cb = sizeof(startup)};
     PROCESS_INFORMATION process{};
     // It stays when the program that this one was started by ends all that belongs to it, where Windows allows that.
@@ -62,6 +61,8 @@ bool startLauncher(std::wstring_view arguments) {
     }
     return started;
 }
+
+bool startLauncher(std::wstring_view arguments) { return startProgram(command() + L" " + std::wstring(arguments)); }
 
 bool startAgain() { return startLauncher(L"--restarted " + std::to_wstring(GetCurrentProcessId())); }
 

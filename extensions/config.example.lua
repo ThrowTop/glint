@@ -26,6 +26,7 @@ glint.settings = {
     remember = 0,             -- for how many seconds after closing the query is still there
     display = "main",         -- or "pointer", "active": where the pointer or the active window is
     position = 20,            -- how far down the panel is, in percent of the display's height, 5 to 50
+    updates = true,           -- gets a newer version once a day at most, when the panel opens; you choose when to restart
     editor = "code",          -- otherwise the program Windows opens .lua files with
 }
 

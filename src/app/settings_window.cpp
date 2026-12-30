@@ -214,6 +214,29 @@ void SettingsWindow::general() {
                 Text("Version " GLINT_VERSION_TEXT);
                 Text("Glint " GLINT_COMMIT ", AppleUIKit " GLINT_AUI_COMMIT);
             });
+        if (!model->getsUpdates()) {
+            LabeledContent("Updates", [] { Text("Only for a copy that was installed").foregroundStyle(ShapeStyle::Secondary); });
+            return;
+        }
+        Toggle(Binding<bool>([on = config.updates] { return on; },
+                   [model](bool on) { model->choose("updates", on ? "true" : "false"); }),
+            [] {
+                Text("Get updates");
+                Text("Looks once a day at most, when the panel opens. You choose when to restart.");
+            })
+            .disabled(config.written.contains("updates"));
+        LabeledContent(
+            [&] {
+                if (model->updateReady().empty())
+                    Button("Check Now", [model] { model->lookForUpdate(true); }).disabled(model->updating.get());
+                else
+                    Button("Restart to Update", [model] { model->installUpdate(); });
+            },
+            [&] {
+                Text(model->updateReady().empty() ? "Newer version" : "Glint " + model->updateReady() + " is ready");
+                if (!model->updateSaid.get().empty())
+                    Text(model->updateSaid.get());
+            });
     });
 }
 
